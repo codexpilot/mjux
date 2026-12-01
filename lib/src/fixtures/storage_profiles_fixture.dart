@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/data.dart' as jdata;
@@ -29,13 +30,27 @@ class StorageProfilesFixture {
   final Map<String, jux.UIDef> registry;
 
   static Future<StorageProfilesFixture> load() async {
-    final workspaceJson = await _loadJson('example/fixtures/storage_profiles_workspace.json');
-    final fullViewJson = await _loadJson('example/fixtures/storage_profiles_view.json');
-    final collectionJson = await _loadJson('example/fixtures/storage_profile_collection.json');
-    final inspectionJson = await _loadJson('example/fixtures/storage_profile_inspection.json');
-    final formJson = await _loadJson('example/fixtures/storage_profile_form.json');
-    final schemaJson = await _loadJson('example/fixtures/storage_profile_schema.json');
-    final dataJson = await _loadJson('example/fixtures/storage_profile_data.json');
+    final workspaceJson = await _loadJson(
+      'example/fixtures/storage_profiles_workspace.json',
+    );
+    final fullViewJson = await _loadJson(
+      'example/fixtures/storage_profiles_view.json',
+    );
+    final collectionJson = await _loadJson(
+      'example/fixtures/storage_profile_collection.json',
+    );
+    final inspectionJson = await _loadJson(
+      'example/fixtures/storage_profile_inspection.json',
+    );
+    final formJson = await _loadJson(
+      'example/fixtures/storage_profile_form.json',
+    );
+    final schemaJson = await _loadJson(
+      'example/fixtures/storage_profile_schema.json',
+    );
+    final dataJson = await _loadJson(
+      'example/fixtures/storage_profile_data.json',
+    );
 
     final workspace = jux.WorkspaceDef.fromJson(workspaceJson);
     final fullView = jux.SurfaceDef.fromJson(fullViewJson);
@@ -98,32 +113,50 @@ class FixtureQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000: // List operation
-        return List<Map<String, dynamic>>.from(data);
+        return _table(data);
       case 2001: // Save operation
         final id = params['i'] as int?;
         if (id == null) {
           // Create new
-          final newId = data.isEmpty ? 1 : data.map((r) => r['i'] as int).reduce((a, b) => a > b ? a : b) + 1;
+          final newId = data.isEmpty
+              ? 1
+              : data.map((r) => r['i'] as int).reduce((a, b) => a > b ? a : b) +
+                    1;
           final newRecord = Map<String, dynamic>.from(params);
           newRecord['i'] = newId;
           data.add(newRecord);
-          return newRecord;
+          return _table([newRecord]);
         } else {
           // Update existing
           final index = data.indexWhere((r) => r['i'] == id);
           if (index >= 0) {
             data[index] = Map<String, dynamic>.from(params);
-            return data[index];
+            return _table([data[index]]);
           }
           throw Exception('Record not found: $id');
         }
       case 2002: // Get operation
         final id = params['i'] as int;
-        final record = data.firstWhere((r) => r['i'] == id,
-            orElse: () => throw Exception('Record not found: $id'));
-        return record;
+        final record = data.firstWhere(
+          (r) => r['i'] == id,
+          orElse: () => throw Exception('Record not found: $id'),
+        );
+        return _table([record]);
       default:
         throw Exception('Unknown query ID: $queryId');
     }
   }
+
+  jdata.JxTable _table(List<Map<String, dynamic>> rows) => jdata.JxTable(
+    meta: jdata.Meta(
+      i: 2000,
+      d: 0,
+      c: 'storage_profile',
+      n: 'Storage Profile',
+      mtx: 0,
+      schema: const [{}],
+    ),
+    data: [List.unmodifiable(rows.map(Map<String, dynamic>.unmodifiable))],
+    parents: const [[]],
+  );
 }

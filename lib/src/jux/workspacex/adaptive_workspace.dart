@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' as jux;
+import 'package:jcore/data.dart' as jcore;
 import '../panelx/panel_builders.dart';
 
 /// Breakpoint for desktop vs mobile layout (pixels).
@@ -16,6 +17,24 @@ const double kDesktopBreakpoint = 768.0;
 /// - Selection, draft, and panel history maintained
 /// - Command binding through panel builders
 /// - Back button consumes panel history first
+/// - JCore cache enrollment for model data
+///
+/// Cache Integration:
+/// The workspace enrolls in DbContext's cache for the specified model.
+/// When new data arrives, `_currentTable` and `_currentRevision` are updated.
+///
+/// To access cached data in panels:
+/// ```dart
+/// // Get root rows
+/// final rows = _currentTable?.groupRows(0) ?? [];
+///
+/// // Access a field value
+/// final name = _currentTable?.fieldByCode(0, rowIndex, 'n');
+/// final amount = _currentTable?.fieldByCode(0, rowIndex, 'amt');
+///
+/// // Get child rows (if multi-group query)
+/// final childRows = _currentTable?.groupRows(1) ?? [];
+/// ```
 ///
 /// Usage:
 /// ```dart
@@ -30,6 +49,8 @@ const double kDesktopBreakpoint = 768.0;
 ///   fullView: fullViewDef,
 ///   viewModel: composedViewModel,
 ///   panelRegistry: registry,
+///   modelId: 2001,
+///   dbContext: DbContext.instance,
 /// )
 /// ```
 class AdaptiveWorkspace extends StatefulWidget {
@@ -39,6 +60,8 @@ class AdaptiveWorkspace extends StatefulWidget {
     required this.fullView,
     required this.viewModel,
     required this.panelRegistry,
+    required this.modelId,
+    this.dbContext,
     this.onBack,
   });
 
@@ -46,6 +69,8 @@ class AdaptiveWorkspace extends StatefulWidget {
   final jux.SurfaceDef fullView;
   final jux.ComposedViewModel viewModel;
   final Map<String, jux.PanelDef> panelRegistry;
+  final int modelId;
+  final jcore.DbContext? dbContext;
   final VoidCallback? onBack;
 
   @override
@@ -56,10 +81,19 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
   late String _activeDestination;
   final List<String> _panelHistory = [];
   final List<String> _destinationHistory = [];
+  late final jcore.DbContext _dbContext;
+  late final String _uiId;
+  jcore.JxTable? _currentTable;
+  int _currentRevision = 0;
 
   @override
   void initState() {
     super.initState();
+
+    // Initialize DbContext and unique UI identifier
+    _dbContext = widget.dbContext ?? jcore.DbContext.instance;
+    _uiId = 'adaptive_workspace_${widget.key?.toString() ?? hashCode.toString()}';
+
     _activeDestination = widget.workspace.initialDestination;
     _destinationHistory.add(_activeDestination);
 
@@ -73,12 +107,25 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     // Listen to view model changes
     widget.viewModel.addListener(_onViewModelChanged);
 
+    // Enroll in DbContext cache for this model
+    _dbContext.bindModel(
+      modelId: widget.modelId,
+      uiId: _uiId,
+      callback: _onTableUpdated,
+    );
+
     // Load initial data
     widget.viewModel.load();
   }
 
   @override
   void dispose() {
+    // Cancel DbContext cache enrollment
+    _dbContext.unbindModel(
+      modelId: widget.modelId,
+      uiId: _uiId,
+    );
+
     widget.viewModel.removeListener(_onViewModelChanged);
     super.dispose();
   }
@@ -88,6 +135,21 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
       setState(() {});
     }
   }
+
+  void _onTableUpdated(jcore.JxTable table, int revision) {
+    if (mounted) {
+      setState(() {
+        _currentTable = table;
+        _currentRevision = revision;
+      });
+    }
+  }
+
+  /// Access the cached table data for custom rendering.
+  jcore.JxTable? get cachedTable => _currentTable;
+
+  /// Access the current cache revision number.
+  int get cacheRevision => _currentRevision;
 
   bool _isDesktop(BuildContext context) {
     return MediaQuery.of(context).size.width >= kDesktopBreakpoint;

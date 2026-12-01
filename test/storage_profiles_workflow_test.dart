@@ -311,6 +311,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: AdaptiveWorkspace(
+            modelId: 2000, // Storage profiles model ID for cache enrollment
             workspace: workspace,
             fullView: fullView,
             viewModel: vm,

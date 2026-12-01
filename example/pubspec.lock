@@ -93,7 +93,7 @@ packages:
     description:
       path: dart
       ref: main
-      resolved-ref: "74ecd537e0dd1434d83eb8cccfc8707e5940a80d"
+      resolved-ref: a57ccf0ea82d97b121ff848389172b33c4fbde96
       url: "https://github.com/codexpilot/jcore.git"
     source: git
     version: "4.5.0"

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/jcore.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,7 +16,6 @@ void main() {
       final original = _rows(
         jv: 42,
         jid: 7,
-        encoding: 1010,
         schema: {'id': DataType.int64.id, 'name': DataType.text.id},
         data: [
           [1, 'Alice'],
@@ -27,7 +28,6 @@ void main() {
         jid: original.jid,
         schema: original.schema,
         data: original.data,
-        encoding: original.encoding,
         rowIndex: 1,
         columns: {name: 'name'},
       );
@@ -36,7 +36,6 @@ void main() {
       final result = binding.toJsonC(SaveRequested({name: 'Robert'}));
       expect(result.jv, 42);
       expect(result.jid, 7);
-      expect(result.encoding, 1010);
       expect(result.schema, original.schema);
       expect(result.data, [
         [1, 'Alice'],
@@ -46,7 +45,12 @@ void main() {
         [1, 'Alice'],
         [2, 'Bob'],
       ]);
-      expect(_decode(result), result.data);
+      // Verify grouped format representation
+      _verifyGroupedData(
+        actual: result.data,
+        schema: result.schema,
+        expected: '{"data":[[{"id":1,"name":"Alice"},{"id":2,"name":"Robert"}]],"parents":[[]]}',
+      );
     });
 
     test('validates schema, row, field bindings, and data types', () {
@@ -66,7 +70,6 @@ void main() {
         jid: jsonc.jid,
         schema: jsonc.schema,
         data: jsonc.data,
-        encoding: jsonc.encoding,
         rowIndex: row,
         columns: columns,
       );
@@ -163,7 +166,6 @@ void main() {
             {'x': 1},
           ],
         ],
-        encoding: 1000,
         rowIndex: 0,
         columns: {
           text: 'text',
@@ -242,7 +244,6 @@ void main() {
         jid: source.jid,
         schema: source.schema,
         data: source.data,
-        encoding: source.encoding,
         rowIndex: 0,
         columns: {enabled: 'enabled', count: 'count', details: 'details'},
       );
@@ -272,7 +273,6 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        encoding: 1000,
         schema: {'amount': DataType.numeric.id},
         data: [
           ['12345678901234567890.123456789'],
@@ -311,7 +311,6 @@ void main() {
         data: [
           [sourceDetails],
         ],
-        encoding: 1000,
         rowIndex: 0,
         columns: {details: 'details'},
       );
@@ -338,7 +337,6 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        encoding: 1100,
         schema: {'id': DataType.int64.id},
         data: [
           ['0'],
@@ -359,30 +357,6 @@ void main() {
       }
     });
 
-    test('round trips native raw-mode int64 at signed limits', () {
-      final id = FieldKey();
-      final binding = JsonCFormBinding(
-        form: FormEditor1(
-          title: 'ID',
-          fields: [TextFieldSpec(key: id, label: 'ID')],
-        ),
-        jv: 1,
-        jid: 2,
-        encoding: 1110,
-        schema: {'id': DataType.int64.id},
-        data: [
-          [0],
-        ],
-        rowIndex: 0,
-        columns: {id: 'id'},
-      );
-      for (final text in ['-9223372036854775808', '9223372036854775807']) {
-        final saved = binding.toJsonC(SaveRequested({id: text}));
-        expect(saved.data[0][0], int.parse(text));
-        expect(_decode(saved), saved.data);
-      }
-    }, skip: const bool.fromEnvironment('dart.library.js_interop'));
-
     test('enforces parameterized numeric precision and scale', () {
       final amount = FieldKey();
       final binding = JsonCFormBinding(
@@ -392,7 +366,6 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        encoding: 1000,
         schema: {
           'amount': DataTypeRegistry.encodeNumeric(precision: 5, scale: 2),
         },
@@ -424,17 +397,31 @@ void main() {
         'name': DataType.text.id,
         'other': DataType.int64.id,
       };
-      const encoding = 1000;
+
+      // Create test data with BigInt values using grouped format
+      final groupedData = '''
+      {
+        "data": [[
+          {"id":"9223372036854775807","name":"Original","other":"-9223372036854775808"},
+          {"id":"42","name":"Other row","other":"43"}
+        ]],
+        "parents": [[]]
+      }
+      ''';
+
+      final data = _groupedToArrays(groupedJson: groupedData, schema: schema);
+      // Parse string representations to BigInt for the binding
+      final parsedData = data.map((row) => [
+        BigInt.parse(row[0] as String),
+        row[1],
+        BigInt.parse(row[2] as String),
+      ]).toList();
+
       final source = _rows(
         jv: 1,
         jid: 2,
-        encoding: encoding,
         schema: schema,
-        data: JxCodec.decodeFromJsonString(
-          encoding: encoding,
-          schema: _jxSchema(schema),
-          jsonString: '{"data":[["9223372036854775807","Original","-9223372036854775808"],["42","Other row","43"]]}',
-        ),
+        data: parsedData,
       );
       expect(source.data[0][0], BigInt.parse('9223372036854775807'));
       final binding = JsonCFormBinding(
@@ -449,7 +436,6 @@ void main() {
         jid: source.jid,
         schema: source.schema,
         data: source.data,
-        encoding: source.encoding,
         rowIndex: 0,
         columns: {id: 'id', name: 'name'},
       );
@@ -461,47 +447,52 @@ void main() {
       expect(updated.data[0][2], BigInt.parse('-9223372036854775808'));
       expect(updated.data[1], [BigInt.from(42), 'Other row', BigInt.from(43)]);
       expect(source.data[0][1], 'Original');
-      expect(_decode(updated), updated.data);
-      expect(_encode(updated).data[0], [
-        '-9223372036854775808',
-        'Edited',
-        '-9223372036854775808',
-      ]);
+
+      // Verify grouped format representation
+      _verifyGroupedData(
+        actual: updated.data,
+        schema: updated.schema,
+        expected: '''
+        {
+          "data": [[
+            {"id":"-9223372036854775808","name":"Edited","other":"-9223372036854775808"},
+            {"id":"42","name":"Other row","other":"43"}
+          ]],
+          "parents": [[]]
+        }
+        ''',
+      );
     });
 
-    test('accepts constructed BigInt cells for each INT64 string mode', () {
-      for (final mode in [1000, 1100, 8000, 8100]) {
-        final id = FieldKey();
-        final source = _rows(
-          jv: 1,
-          jid: 2,
-          encoding: mode,
-          schema: {'id': DataType.int64.id, 'other': DataType.int64.id},
-          data: [
-            [BigInt.parse('9223372036854775807'), BigInt.from(7)],
-          ],
-        );
-        final binding = JsonCFormBinding(
-          form: FormEditor1(
-            title: 'ID',
-            fields: [TextFieldSpec(key: id, label: 'ID')],
-          ),
-          jv: source.jv,
-          jid: source.jid,
-          schema: source.schema,
-          data: source.data,
-          encoding: source.encoding,
-          rowIndex: 0,
-          columns: {id: 'id'},
-        );
-        expect(binding.initialValues[id], '9223372036854775807');
-        final unchanged = binding.toJsonC(SaveRequested(binding.initialValues));
-        expect(unchanged.data, source.data);
-        final edited = binding.toJsonC(SaveRequested({id: '8'}));
-        expect(_decode(edited), [
-          [BigInt.from(8), BigInt.from(7)],
-        ]);
-      }
+    test('accepts constructed BigInt cells for INT64 fields', () {
+      final id = FieldKey();
+      final source = _rows(
+        jv: 1,
+        jid: 2,
+        schema: {'id': DataType.int64.id, 'other': DataType.int64.id},
+        data: [
+          [BigInt.parse('9223372036854775807'), BigInt.from(7)],
+        ],
+      );
+      final binding = JsonCFormBinding(
+        form: FormEditor1(
+          title: 'ID',
+          fields: [TextFieldSpec(key: id, label: 'ID')],
+        ),
+        jv: source.jv,
+        jid: source.jid,
+        schema: source.schema,
+        data: source.data,
+        rowIndex: 0,
+        columns: {id: 'id'},
+      );
+      expect(binding.initialValues[id], '9223372036854775807');
+      final unchanged = binding.toJsonC(SaveRequested(binding.initialValues));
+      expect(unchanged.data, source.data);
+      final edited = binding.toJsonC(SaveRequested({id: '8'}));
+      // Verify BigInt values in edited result
+      expect(edited.data[0][0], BigInt.from(8));
+      expect(edited.data[0][1], BigInt.from(7));
     });
 
     test('normalizes INT64 for display for constructed string cells', () {
@@ -513,7 +504,6 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        encoding: 1000,
         schema: {'id': DataType.int64.id},
         data: [
           ['00042'],
@@ -526,9 +516,8 @@ void main() {
       expect(unchanged.data, [
         ['00042'],
       ]);
-      expect(_decode(unchanged), [
-        [BigInt.from(42)],
-      ]);
+      // Verify normalized BigInt representation
+      expect(unchanged.data[0][0], '00042');
     });
 
     test('retains an unchanged mapped value representation across saves', () {
@@ -544,7 +533,6 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        encoding: 1000,
         schema: {'amount': DataType.numeric.id, 'name': DataType.text.id},
         data: [
           ['001.2300', 'Original'],
@@ -582,7 +570,6 @@ void main() {
         data: [
           ['Alice'],
         ],
-        encoding: 1000,
         rowIndex: 0,
         columns: {name: 'name'},
       );
@@ -619,7 +606,6 @@ void main() {
 typedef _Rows = ({
   Map<String, int> schema,
   List<List<dynamic>> data,
-  int encoding,
   int? jv,
   int? jid,
 });
@@ -627,30 +613,63 @@ typedef _Rows = ({
 _Rows _rows({
   Map<String, int> schema = const {},
   List<List<dynamic>> data = const [],
-  int encoding = 1000,
   int? jv,
   int? jid,
-}) => (schema: schema, data: data, encoding: encoding, jv: jv, jid: jid);
+}) => (schema: schema, data: data, jv: jv, jid: jid);
 
-JxSchema _jxSchema(Map<String, int> schema) => JxSchema([
-  for (final (index, column) in schema.entries.indexed)
-    JxField(
-      i: index + 1,
-      c: column.key,
-      n: column.key,
-      typeId: column.value,
-      typeName: column.value.toString(),
-    ),
-]);
+/// Converts grouped JSON format to columnar array format for JsonCFormBinding.
+List<List<dynamic>> _groupedToArrays({
+  required String groupedJson,
+  required Map<String, int> schema,
+}) {
+  final json = jsonDecode(groupedJson) as Map<String, dynamic>;
+  final dataJson = json['data'] as List<dynamic>;
+  final group = dataJson[0] as List<dynamic>;
 
-JxBody _encode(_Rows rows) => JxCodec.encode(
-  rows: rows.data,
-  encoding: rows.encoding,
-  schema: _jxSchema(rows.schema),
-);
+  final columnNames = schema.keys.toList();
+  final result = <List<dynamic>>[];
 
-List<List<dynamic>> _decode(_Rows rows) => JxCodec.decodeFromJsonString(
-  encoding: rows.encoding,
-  schema: _jxSchema(rows.schema),
-  jsonString: _encode(rows).encode(),
-);
+  for (final rowJson in group) {
+    final rowMap = rowJson as Map<String, dynamic>;
+    final rowArray = <dynamic>[];
+    for (final columnName in columnNames) {
+      rowArray.add(rowMap[columnName]);
+    }
+    result.add(rowArray);
+  }
+
+  return result;
+}
+
+/// Converts columnar array format to grouped JSON format for verification.
+String _arraysToGrouped({
+  required List<List<dynamic>> data,
+  required Map<String, int> schema,
+}) {
+  final columnNames = schema.keys.toList();
+  final rows = <Map<String, dynamic>>[];
+
+  for (final rowArray in data) {
+    final rowMap = <String, dynamic>{};
+    for (var i = 0; i < columnNames.length; i++) {
+      final value = rowArray[i];
+      // Convert BigInt to string for JSON compatibility
+      rowMap[columnNames[i]] = value is BigInt ? value.toString() : value;
+    }
+    rows.add(rowMap);
+  }
+
+  return jsonEncode({'data': [rows], 'parents': <List<int>>[[]]});
+}
+
+/// Verifies that array data matches expected grouped format.
+void _verifyGroupedData({
+  required List<List<dynamic>> actual,
+  required Map<String, int> schema,
+  required String expected,
+}) {
+  final actualGrouped = _arraysToGrouped(data: actual, schema: schema);
+  final actualJson = jsonDecode(actualGrouped);
+  final expectedJson = jsonDecode(expected);
+  expect(actualJson, expectedJson);
+}

@@ -17,18 +17,11 @@ final class JsonCFormBinding {
     required FormEditor1 form,
     required Map<String, int> schema,
     required List<List<dynamic>> data,
-    required int encoding,
     required int rowIndex,
     required Map<FieldKey, String> columns,
     int? jv,
     int? jid,
   }) {
-    final JxEncoding mode;
-    try {
-      mode = JxEncoding.parse(encoding);
-    } on FormatException catch (error) {
-      throw ArgumentError.value(encoding, 'encoding', error.message);
-    }
     if ((jv != null && jv < 0) || (jid != null && jid < 0)) {
       throw ArgumentError('Result metadata must be non-negative.');
     }
@@ -78,7 +71,6 @@ final class JsonCFormBinding {
       final display = _displayValue(
         row[columnNames.indexOf(column)],
         frozenSchema[column]!,
-        mode,
       );
       _validateChoice(field, display);
       initial[field.key] = display;
@@ -88,7 +80,6 @@ final class JsonCFormBinding {
       form,
       frozenSchema,
       frozenData,
-      mode,
       rowIndex,
       Map.unmodifiable(columns),
       Map.unmodifiable(initial),
@@ -101,7 +92,6 @@ final class JsonCFormBinding {
     this._form,
     this._schema,
     this._data,
-    this._encoding,
     this._rowIndex,
     this._columns,
     this.initialValues,
@@ -112,7 +102,6 @@ final class JsonCFormBinding {
   final FormEditor1 _form;
   final Map<String, int> _schema;
   final List<List<dynamic>> _data;
-  final JxEncoding _encoding;
   final int _rowIndex;
   final Map<FieldKey, String> _columns;
   final int? _jv;
@@ -126,12 +115,11 @@ final class JsonCFormBinding {
   /// The original cell is retained when its displayed value is unchanged.
   /// Invalid or unrepresentable edited values throw [ArgumentError].
   ///
-  /// The returned structure has the same schema, encoding, jv, and jid,
+  /// The returned structure has the same schema, jv, and jid,
   /// with the edited row updated and all other rows unchanged.
   ({
     Map<String, int> schema,
     List<List<dynamic>> data,
-    int encoding,
     int? jv,
     int? jid,
   })
@@ -152,7 +140,6 @@ final class JsonCFormBinding {
       row[columnNames.indexOf(name)] = _parseValue(
         value,
         _schema[name]!,
-        _encoding,
       );
     }
 
@@ -163,7 +150,6 @@ final class JsonCFormBinding {
         List<dynamic>.unmodifiable(row),
         ..._data.skip(_rowIndex + 1),
       ]),
-      encoding: _encoding.toInt(),
       jv: _jv,
       jid: _jid,
     );
@@ -178,7 +164,7 @@ void _validateChoice(FieldSpec field, String? value) {
   }
 }
 
-String? _displayValue(dynamic value, int type, JxEncoding encoding) {
+String? _displayValue(dynamic value, int type) {
   if (value == null) return null;
   if (_isTextType(type)) {
     if (value is! String) {
@@ -192,7 +178,8 @@ String? _displayValue(dynamic value, int type, JxEncoding encoding) {
     return value.toString();
   }
   if (_isInteger(type)) {
-    final stringMode = type == DataType.int64.id && encoding.int64AsString;
+    // INT64 always uses string mode in grouped JSON format
+    final stringMode = type == DataType.int64.id;
     if (stringMode ? value is! BigInt && value is! String : value is! int) {
       throw ArgumentError('Unexpected integer representation for type $type.');
     }
@@ -200,9 +187,8 @@ String? _displayValue(dynamic value, int type, JxEncoding encoding) {
     return _parseInteger(text, type, stringMode).toString();
   }
   if (DataTypeRegistry.isValidNumeric(type)) {
-    if (encoding.numericAsString
-        ? value is! String && value is! Numeric
-        : value is! num && value is! Numeric) {
+    // NUMERIC always uses string mode in grouped JSON format
+    if (value is! String && value is! Numeric) {
       throw ArgumentError('Unexpected numeric representation.');
     }
     final text = value.toString();
@@ -216,7 +202,7 @@ String? _displayValue(dynamic value, int type, JxEncoding encoding) {
   throw ArgumentError('Unsupported jcore data type $type.');
 }
 
-dynamic _parseValue(String? value, int type, JxEncoding encoding) {
+dynamic _parseValue(String? value, int type) {
   if (value == null) return null;
   if (_isTextType(type)) {
     _checkTextLength(value, type);
@@ -228,35 +214,22 @@ dynamic _parseValue(String? value, int type, JxEncoding encoding) {
     throw ArgumentError('Boolean must be true or false.');
   }
   if (_isInteger(type)) {
-    final stringMode = type == DataType.int64.id && encoding.int64AsString;
+    // INT64 always uses string mode in grouped JSON format
+    final stringMode = type == DataType.int64.id;
     final integer = _parseInteger(value, type, stringMode);
     return stringMode ? integer : integer.toInt();
   }
   if (DataTypeRegistry.isValidNumeric(type)) {
     _checkDecimal(value, type);
-    if (encoding.numericAsString) {
-      final decoded = DataTypeRegistry.decodeNumeric(type)!;
-      final decimal = _expandDecimal(value);
-      final scale = decoded.scale ?? _decimalScale(decimal);
-      try {
-        return Numeric.fromString(decimal, scale);
-      } on FormatException catch (error) {
-        throw ArgumentError('Invalid exact decimal: ${error.message}');
-      }
+    // NUMERIC always uses string mode in grouped JSON format
+    final decoded = DataTypeRegistry.decodeNumeric(type)!;
+    final decimal = _expandDecimal(value);
+    final scale = decoded.scale ?? _decimalScale(decimal);
+    try {
+      return Numeric.fromString(decimal, scale);
+    } on FormatException catch (error) {
+      throw ArgumentError('Invalid exact decimal: ${error.message}');
     }
-    // Only safe integers have an exact, portable representation in raw mode.
-    if (!RegExp(r'^[+-]?\d+$').hasMatch(value)) {
-      throw ArgumentError(
-        'Edited decimals require a numeric-string encoding mode.',
-      );
-    }
-    final integer = BigInt.parse(value);
-    if (integer.abs() > BigInt.from(9007199254740991)) {
-      throw ArgumentError(
-        'Raw numeric value exceeds the exact portable range.',
-      );
-    }
-    return integer.toInt();
   }
   if (type == DataType.jsonb.id) {
     try {
