@@ -16,7 +16,7 @@ void main() {
       final original = _rows(
         jv: 42,
         jid: 7,
-        schema: {'id': DataType.int64.id, 'name': DataType.text.id},
+        schema: {'id': 3, 'name': 10000},
         data: [
           [1, 'Alice'],
           [2, 'Bob'],
@@ -76,7 +76,7 @@ void main() {
       final valid = _rows(
         jv: 1,
         jid: 2,
-        schema: {'name': DataType.text.id},
+        schema: {'name': 10000},
         data: [
           ['Alice'],
         ],
@@ -97,11 +97,9 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => bind(
-          _rows(jv: 1, jid: 2, schema: {'name': DataType.text.id}),
-          0,
-          {name: 'name'},
-        ),
+        () => bind(_rows(jv: 1, jid: 2, schema: {'name': 10000}), 0, {
+          name: 'name',
+        }),
         throwsArgumentError,
       );
       expect(() => bind(valid, 1, {name: 'name'}), throwsArgumentError);
@@ -125,7 +123,7 @@ void main() {
       );
       expect(
         () => bind(
-          _rows(jv: 1, jid: 2, schema: {'name': DataType.text.id}, data: [[]]),
+          _rows(jv: 1, jid: 2, schema: {'name': 10000}, data: [[]]),
           0,
           {name: 'name'},
         ),
@@ -152,10 +150,10 @@ void main() {
         jid: 2,
         schema: {
           'text': DataTypeRegistry.encodeText(length: 5),
-          'enabled': DataType.boolean.id,
-          'count': DataType.int32.id,
-          'when': DataType.datetime.id,
-          'details': DataType.jsonb.id,
+          'enabled': 0,
+          'count': 2,
+          'when': 4,
+          'details': 7,
         },
         data: [
           [
@@ -218,11 +216,7 @@ void main() {
       final source = _rows(
         jv: 1,
         jid: 2,
-        schema: {
-          'enabled': DataType.boolean.id,
-          'count': DataType.int32.id,
-          'details': DataType.jsonb.id,
-        },
+        schema: {'enabled': 0, 'count': 2, 'details': 7},
         data: [
           [
             true,
@@ -273,7 +267,7 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        schema: {'amount': DataType.numeric.id},
+        schema: {'amount': 20000},
         data: [
           ['12345678901234567890.123456789'],
         ],
@@ -307,7 +301,7 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        schema: {'details': DataType.jsonb.id},
+        schema: {'details': 7},
         data: [
           [sourceDetails],
         ],
@@ -337,7 +331,7 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        schema: {'id': DataType.int64.id},
+        schema: {'id': 3},
         data: [
           ['0'],
         ],
@@ -392,11 +386,7 @@ void main() {
     test('edits parsed INT64 values and retains other BigInt cells', () {
       final id = FieldKey();
       final name = FieldKey();
-      final schema = {
-        'id': DataType.int64.id,
-        'name': DataType.text.id,
-        'other': DataType.int64.id,
-      };
+      final schema = {'id': 3, 'name': 10000, 'other': 3};
 
       // Create test data with BigInt values using grouped format
       final groupedData = '''
@@ -469,7 +459,7 @@ void main() {
       final source = _rows(
         jv: 1,
         jid: 2,
-        schema: {'id': DataType.int64.id, 'other': DataType.int64.id},
+        schema: {'id': 3, 'other': 3},
         data: [
           [BigInt.parse('9223372036854775807'), BigInt.from(7)],
         ],
@@ -504,7 +494,7 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        schema: {'id': DataType.int64.id},
+        schema: {'id': 3},
         data: [
           ['00042'],
         ],
@@ -533,7 +523,7 @@ void main() {
         ),
         jv: 1,
         jid: 2,
-        schema: {'amount': DataType.numeric.id, 'name': DataType.text.id},
+        schema: {'amount': 20000, 'name': 10000},
         data: [
           ['001.2300', 'Original'],
         ],
@@ -566,7 +556,7 @@ void main() {
         form: form,
         jv: 1,
         jid: 2,
-        schema: {'name': DataType.text.id},
+        schema: {'name': 10000},
         data: [
           ['Alice'],
         ],

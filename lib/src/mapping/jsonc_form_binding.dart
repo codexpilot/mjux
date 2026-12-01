@@ -4,6 +4,16 @@ import 'package:jcore/jcore.dart';
 
 import '../catalog/form_editor_1.dart';
 
+// DataTypeX wire IDs for the scalar types handled by forms.
+const _booleanType = 0;
+const _smallintType = 1;
+const _int32Type = 2;
+const _int64Type = 3;
+const _datetimeType = 4;
+const _timeType = 5;
+const _uuidType = 6;
+const _jsonbType = 7;
+
 /// Binds form fields to one row of JX tabular data using JCore's type catalog.
 ///
 /// The binding snapshots its input. Use [initialValues] when opening a surface,
@@ -173,13 +183,13 @@ String? _displayValue(dynamic value, int type) {
     _checkTextLength(value, type);
     return value;
   }
-  if (type == DataType.boolean.id) {
+  if (type == _booleanType) {
     if (value is! bool) throw ArgumentError('Expected a boolean.');
     return value.toString();
   }
   if (_isInteger(type)) {
     // INT64 always uses string mode in grouped JSON format
-    final stringMode = type == DataType.int64.id;
+    final stringMode = type == _int64Type;
     if (stringMode ? value is! BigInt && value is! String : value is! int) {
       throw ArgumentError('Unexpected integer representation for type $type.');
     }
@@ -198,7 +208,7 @@ String? _displayValue(dynamic value, int type) {
     }
     return text;
   }
-  if (type == DataType.jsonb.id) return jsonEncode(value);
+  if (type == _jsonbType) return jsonEncode(value);
   throw ArgumentError('Unsupported jcore data type $type.');
 }
 
@@ -208,14 +218,14 @@ dynamic _parseValue(String? value, int type) {
     _checkTextLength(value, type);
     return value;
   }
-  if (type == DataType.boolean.id) {
+  if (type == _booleanType) {
     if (value == 'true') return true;
     if (value == 'false') return false;
     throw ArgumentError('Boolean must be true or false.');
   }
   if (_isInteger(type)) {
     // INT64 always uses string mode in grouped JSON format
-    final stringMode = type == DataType.int64.id;
+    final stringMode = type == _int64Type;
     final integer = _parseInteger(value, type, stringMode);
     return stringMode ? integer : integer.toInt();
   }
@@ -231,7 +241,7 @@ dynamic _parseValue(String? value, int type) {
       throw ArgumentError('Invalid exact decimal: ${error.message}');
     }
   }
-  if (type == DataType.jsonb.id) {
+  if (type == _jsonbType) {
     try {
       return _freezeJson(jsonDecode(value));
     } on FormatException catch (error) {
@@ -242,20 +252,20 @@ dynamic _parseValue(String? value, int type) {
 }
 
 bool _isInteger(int type) =>
-    type == DataType.smallint.id ||
-    type == DataType.int32.id ||
-    type == DataType.int64.id ||
-    type == DataType.datetime.id ||
-    type == DataType.time.id;
+    type == _smallintType ||
+    type == _int32Type ||
+    type == _int64Type ||
+    type == _datetimeType ||
+    type == _timeType;
 
 BigInt _parseInteger(String value, int type, bool stringMode) {
   if (!RegExp(r'^[+-]?\d+$').hasMatch(value)) {
     throw ArgumentError('Expected an integer.');
   }
   final parsed = BigInt.parse(value);
-  final bits = type == DataType.smallint.id
+  final bits = type == _smallintType
       ? 16
-      : type == DataType.int32.id
+      : type == _int32Type
       ? 32
       : 64;
   final limit = BigInt.one << (bits - 1);
@@ -293,7 +303,7 @@ void _checkDecimal(Object value, int type) {
 }
 
 bool _isTextType(int type) =>
-    DataTypeRegistry.isValidText(type) || type == DataType.uuid.id;
+    DataTypeRegistry.isValidText(type) || type == _uuidType;
 
 int _decimalScale(String value) {
   final point = value.indexOf('.');
@@ -334,7 +344,7 @@ String _expandDecimal(String value) {
 List<dynamic> _freezeRow(List<dynamic> row, List<int> types) {
   return List<dynamic>.unmodifiable([
     for (var i = 0; i < row.length; i++)
-      if (row[i] is BigInt && types[i] == DataType.int64.id)
+      if (row[i] is BigInt && types[i] == _int64Type)
         row[i]
       else
         _freezeJson(row[i]),
