@@ -49,7 +49,7 @@ void main() {
       _verifyGroupedData(
         actual: result.data,
         schema: result.schema,
-        expected: '{"data":[[{"id":1,"name":"Alice"},{"id":2,"name":"Robert"}]],"parents":[[]]}',
+        expected: '{"data":[[{"id":1,"name":"Alice"},{"id":2,"name":"Robert"}]],"meta":[{}],"result":{"message":"successfull"}}',
       );
     });
 
@@ -392,27 +392,27 @@ void main() {
       final groupedData = '''
       {
         "data": [[
-          {"id":"9223372036854775807","name":"Original","other":"-9223372036854775808"},
-          {"id":"42","name":"Other row","other":"43"}
+          {"id":9223372036854775807,"name":"Original","other":-9223372036854775808},
+          {"id":42,"name":"Other row","other":43}
         ]],
-        "parents": [[]]
+        "meta": [{}],
+        "result": {"message":"successfull"}
       }
       ''';
 
       final data = _groupedToArrays(groupedJson: groupedData, schema: schema);
-      // Parse string representations to BigInt for the binding
-      final parsedData = data.map((row) => [
-        BigInt.parse(row[0] as String),
-        row[1],
-        BigInt.parse(row[2] as String),
-      ]).toList();
+      // Convert native decoded integers to BigInt for the binding.
+      final parsedData = data
+          .map(
+            (row) => [
+              BigInt.parse(row[0].toString()),
+              row[1],
+              BigInt.parse(row[2].toString()),
+            ],
+          )
+          .toList();
 
-      final source = _rows(
-        jv: 1,
-        jid: 2,
-        schema: schema,
-        data: parsedData,
-      );
+      final source = _rows(jv: 1, jid: 2, schema: schema, data: parsedData);
       expect(source.data[0][0], BigInt.parse('9223372036854775807'));
       final binding = JsonCFormBinding(
         form: FormEditor1(
@@ -445,10 +445,11 @@ void main() {
         expected: '''
         {
           "data": [[
-            {"id":"-9223372036854775808","name":"Edited","other":"-9223372036854775808"},
-            {"id":"42","name":"Other row","other":"43"}
+            {"id":-9223372036854775808,"name":"Edited","other":-9223372036854775808},
+            {"id":42,"name":"Other row","other":43}
           ]],
-          "parents": [[]]
+          "meta": [{}],
+          "result": {"message":"successfull"}
         }
         ''',
       );
@@ -637,19 +638,19 @@ String _arraysToGrouped({
   required Map<String, int> schema,
 }) {
   final columnNames = schema.keys.toList();
-  final rows = <Map<String, dynamic>>[];
+  final rows = <String>[];
 
   for (final rowArray in data) {
-    final rowMap = <String, dynamic>{};
+    final fields = <String>[];
     for (var i = 0; i < columnNames.length; i++) {
       final value = rowArray[i];
-      // Convert BigInt to string for JSON compatibility
-      rowMap[columnNames[i]] = value is BigInt ? value.toString() : value;
+      final encoded = value is BigInt ? value.toString() : jsonEncode(value);
+      fields.add('${jsonEncode(columnNames[i])}:$encoded');
     }
-    rows.add(rowMap);
+    rows.add('{${fields.join(',')}}');
   }
 
-  return jsonEncode({'data': [rows], 'parents': <List<int>>[[]]});
+  return '{"data":[[${rows.join(',')}]],"meta":[{}],"result":{"message":"successfull"}}';
 }
 
 /// Verifies that array data matches expected grouped format.

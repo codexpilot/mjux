@@ -157,6 +157,5 @@ class FixtureQueryService implements jdata.QueryService {
       schema: const [{}],
     ),
     data: [List.unmodifiable(rows.map(Map<String, dynamic>.unmodifiable))],
-    parents: const [[]],
   );
 }
