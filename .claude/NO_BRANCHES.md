@@ -2,6 +2,8 @@
 
 **DO NOT CREATE BRANCHES IN THIS REPOSITORY.**
 
+**Creating branches for this repo is a crime against humanity.**
+
 All work must be committed directly to `main`.
 
 Creating feature branches, development branches, or any branches other than `main` is strictly prohibited.
