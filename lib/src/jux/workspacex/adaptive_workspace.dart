@@ -9,7 +9,7 @@ import '../panelx/panel_builders.dart';
 /// Breakpoint for desktop vs mobile layout (pixels).
 const double kDesktopBreakpoint = 768.0;
 
-/// Adaptive workspace that renders desktop or mobile layout based on screen size.
+/// Displays a workspace in desktop or mobile layout.
 ///
 /// Features:
 /// - Automatic layout switching at breakpoint
@@ -19,22 +19,8 @@ const double kDesktopBreakpoint = 768.0;
 /// - Back button consumes panel history first
 /// - JCore cache enrollment for model data
 ///
-/// Cache Integration:
-/// The workspace enrolls in DbContext's cache for the specified model.
-/// When new data arrives, `_currentTable` and `_currentRevision` are updated.
-///
-/// To access cached data in panels:
-/// ```dart
-/// // Get root rows
-/// final rows = _currentTable?.groupRows(0) ?? [];
-///
-/// // Access a field value
-/// final name = _currentTable?.fieldByCode(0, rowIndex, 'n');
-/// final amount = _currentTable?.fieldByCode(0, rowIndex, 'amt');
-///
-/// // Get child rows (if multi-group query)
-/// final childRows = _currentTable?.groupRows(1) ?? [];
-/// ```
+/// The workspace subscribes to the cached models for its query. Each model
+/// contains the rows for one result group.
 ///
 /// Usage:
 /// ```dart
@@ -83,7 +69,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
   final List<String> _destinationHistory = [];
   late final jcore.DbContext _dbContext;
   late final String _uiId;
-  jcore.JxTable? _currentTable;
+  List<jcore.DataModel>? _currentModels;
   int _currentRevision = 0;
 
   @override
@@ -111,7 +97,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     _dbContext.bindModel(
       modelId: widget.modelId,
       uiId: _uiId,
-      callback: _onTableUpdated,
+      callback: _onModelsUpdated,
     );
 
     // Load initial data
@@ -136,19 +122,19 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     }
   }
 
-  void _onTableUpdated(jcore.JxTable table, int revision) {
+  void _onModelsUpdated(List<jcore.DataModel> models, int revision) {
     if (mounted) {
       setState(() {
-        _currentTable = table;
+        _currentModels = models;
         _currentRevision = revision;
       });
     }
   }
 
-  /// Access the cached table data for custom rendering.
-  jcore.JxTable? get cachedTable => _currentTable;
+  /// The cached models in query group order.
+  List<jcore.DataModel>? get cachedModels => _currentModels;
 
-  /// Access the current cache revision number.
+  /// The current cache revision.
   int get cacheRevision => _currentRevision;
 
   bool _isDesktop(BuildContext context) {

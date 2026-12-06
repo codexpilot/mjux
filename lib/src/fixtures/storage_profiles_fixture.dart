@@ -107,13 +107,16 @@ class FixtureQueryService implements jdata.QueryService {
   final List<Map<String, dynamic>> data;
 
   @override
-  Future<dynamic> executeQuery(int queryId, Map<String, dynamic> params) async {
+  Future<List<jdata.DataModel>> executeQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
     // Simulate network delay
     await Future<void>.delayed(const Duration(milliseconds: 100));
 
     switch (queryId) {
       case 2000: // List operation
-        return _table(data);
+        return _models(data);
       case 2001: // Save operation
         final id = params['i'] as int?;
         if (id == null) {
@@ -125,13 +128,13 @@ class FixtureQueryService implements jdata.QueryService {
           final newRecord = Map<String, dynamic>.from(params);
           newRecord['i'] = newId;
           data.add(newRecord);
-          return _table([newRecord]);
+          return _models([newRecord]);
         } else {
           // Update existing
           final index = data.indexWhere((r) => r['i'] == id);
           if (index >= 0) {
             data[index] = Map<String, dynamic>.from(params);
-            return _table([data[index]]);
+            return _models([data[index]]);
           }
           throw Exception('Record not found: $id');
         }
@@ -141,21 +144,12 @@ class FixtureQueryService implements jdata.QueryService {
           (r) => r['i'] == id,
           orElse: () => throw Exception('Record not found: $id'),
         );
-        return _table([record]);
+        return _models([record]);
       default:
         throw Exception('Unknown query ID: $queryId');
     }
   }
 
-  jdata.JxTable _table(List<Map<String, dynamic>> rows) => jdata.JxTable(
-    meta: jdata.Meta(
-      i: 2000,
-      d: 0,
-      c: 'storage_profile',
-      n: 'Storage Profile',
-      mtx: 0,
-      schema: const [{}],
-    ),
-    data: [List.unmodifiable(rows.map(Map<String, dynamic>.unmodifiable))],
-  );
+  List<jdata.DataModel> _models(List<Map<String, dynamic>> rows) =>
+      List.unmodifiable([jdata.DataModel(rows: rows)]);
 }
