@@ -92,8 +92,8 @@ packages:
     dependency: "direct main"
     description:
       path: dart
-      ref: "916f5e8386cd8e43fcf2401e421226ca9312e713"
-      resolved-ref: "916f5e8386cd8e43fcf2401e421226ca9312e713"
+      ref: d923a82a685ddb2df0ed9e4868d7394934c73572
+      resolved-ref: d923a82a685ddb2df0ed9e4868d7394934c73572
       url: "https://github.com/codexpilot/jcore.git"
     source: git
     version: "4.6.1"

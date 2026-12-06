@@ -107,7 +107,7 @@ class FixtureQueryService implements jdata.QueryService {
   final List<Map<String, dynamic>> data;
 
   @override
-  Future<List<jdata.DataModel>> executeQuery(
+  Future<jdata.DataModel> executeQuery(
     int queryId,
     Map<String, dynamic> params,
   ) async {
@@ -116,7 +116,7 @@ class FixtureQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000: // List operation
-        return _models(data);
+        return _model(data);
       case 2001: // Save operation
         final id = params['i'] as int?;
         if (id == null) {
@@ -128,13 +128,13 @@ class FixtureQueryService implements jdata.QueryService {
           final newRecord = Map<String, dynamic>.from(params);
           newRecord['i'] = newId;
           data.add(newRecord);
-          return _models([newRecord]);
+          return _model([newRecord]);
         } else {
           // Update existing
           final index = data.indexWhere((r) => r['i'] == id);
           if (index >= 0) {
             data[index] = Map<String, dynamic>.from(params);
-            return _models([data[index]]);
+            return _model([data[index]]);
           }
           throw Exception('Record not found: $id');
         }
@@ -144,12 +144,12 @@ class FixtureQueryService implements jdata.QueryService {
           (r) => r['i'] == id,
           orElse: () => throw Exception('Record not found: $id'),
         );
-        return _models([record]);
+        return _model([record]);
       default:
         throw Exception('Unknown query ID: $queryId');
     }
   }
 
-  List<jdata.DataModel> _models(List<Map<String, dynamic>> rows) =>
-      List.unmodifiable([jdata.DataModel(rows: rows)]);
+  jdata.DataModel _model(List<Map<String, dynamic>> rows) =>
+      jdata.DataModel(data: [rows]);
 }

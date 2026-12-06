@@ -19,8 +19,8 @@ const double kDesktopBreakpoint = 768.0;
 /// - Back button consumes panel history first
 /// - JCore cache enrollment for model data
 ///
-/// The workspace subscribes to the cached models for its query. Each model
-/// contains the rows for one result group.
+/// The workspace subscribes to the cached result for its query. Its data
+/// contains the tables and their rows.
 ///
 /// Usage:
 /// ```dart
@@ -69,7 +69,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
   final List<String> _destinationHistory = [];
   late final jcore.DbContext _dbContext;
   late final String _uiId;
-  List<jcore.DataModel>? _currentModels;
+  jcore.DataModel? _currentModel;
   int _currentRevision = 0;
 
   @override
@@ -97,7 +97,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     _dbContext.bindModel(
       modelId: widget.modelId,
       uiId: _uiId,
-      callback: _onModelsUpdated,
+      callback: _onModelUpdated,
     );
 
     // Load initial data
@@ -122,17 +122,17 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     }
   }
 
-  void _onModelsUpdated(List<jcore.DataModel> models, int revision) {
+  void _onModelUpdated(jcore.DataModel model, int revision) {
     if (mounted) {
       setState(() {
-        _currentModels = models;
+        _currentModel = model;
         _currentRevision = revision;
       });
     }
   }
 
-  /// The cached models in query group order.
-  List<jcore.DataModel>? get cachedModels => _currentModels;
+  /// The cached query result.
+  jcore.DataModel? get cachedModel => _currentModel;
 
   /// The current cache revision.
   int get cacheRevision => _currentRevision;

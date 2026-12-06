@@ -432,7 +432,7 @@ class _MockQueryService implements jdata.QueryService {
   final List<Map<String, dynamic>> data;
 
   @override
-  Future<List<jdata.DataModel>> executeQuery(
+  Future<jdata.DataModel> executeQuery(
     int queryId,
     Map<String, dynamic> params,
   ) async {
@@ -440,13 +440,17 @@ class _MockQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000: // List
-        return [jdata.DataModel(rows: data)];
+        return jdata.DataModel(data: [data]);
       case 2001: // Save
         final id = params['i'] as int;
         final index = data.indexWhere((r) => r['i'] == id);
         if (index >= 0) {
           data[index] = Map<String, dynamic>.from(params);
-          return [jdata.DataModel(rows: [data[index]])];
+          return jdata.DataModel(
+            data: [
+              [data[index]],
+            ],
+          );
         }
         throw Exception('Not found');
       default:
@@ -462,7 +466,7 @@ class _FailingQueryService implements jdata.QueryService {
   final bool Function() shouldFail;
 
   @override
-  Future<List<jdata.DataModel>> executeQuery(
+  Future<jdata.DataModel> executeQuery(
     int queryId,
     Map<String, dynamic> params,
   ) async {
@@ -474,13 +478,17 @@ class _FailingQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000:
-        return [jdata.DataModel(rows: data)];
+        return jdata.DataModel(data: [data]);
       case 2001:
         final id = params['i'] as int;
         final index = data.indexWhere((r) => r['i'] == id);
         if (index >= 0) {
           data[index] = Map<String, dynamic>.from(params);
-          return [jdata.DataModel(rows: [data[index]])];
+          return jdata.DataModel(
+            data: [
+              [data[index]],
+            ],
+          );
         }
         throw Exception('Not found');
       default:
