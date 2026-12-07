@@ -92,8 +92,8 @@ packages:
     dependency: transitive
     description:
       path: dart
-      ref: d923a82a685ddb2df0ed9e4868d7394934c73572
-      resolved-ref: d923a82a685ddb2df0ed9e4868d7394934c73572
+      ref: "10c06de2c1d53aade384375ab5a9b95f3a6aa841"
+      resolved-ref: "10c06de2c1d53aade384375ab5a9b95f3a6aa841"
       url: "https://github.com/codexpilot/jcore.git"
     source: git
     version: "4.6.1"
