@@ -1,0 +1,3 @@
+dependency_overrides:
+  jcore:
+    path: /Users/Shared/dev/git/jcore/dart
