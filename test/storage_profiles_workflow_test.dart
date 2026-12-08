@@ -440,22 +440,85 @@ class _MockQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000: // List
-        return jdata.DataModel(data: [data]);
+        return _buildDataModel(data);
       case 2001: // Save
         final id = params['i'] as int;
         final index = data.indexWhere((r) => r['i'] == id);
         if (index >= 0) {
           data[index] = Map<String, dynamic>.from(params);
-          return jdata.DataModel(
-            data: [
-              [data[index]],
-            ],
-          );
+          return _buildDataModel([data[index]]);
         }
         throw Exception('Not found');
       default:
         throw Exception('Unknown operation: $queryId');
     }
+  }
+
+  @override
+  Future<List<jdata.DataModel>> executeComposedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Composed queries not implemented in mock');
+  }
+
+  @override
+  Future<({jdata.DataModel model, jdata.Pagination? pagination})>
+      executePagedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Paged queries not implemented in mock');
+  }
+
+  jdata.DataModel _buildDataModel(List<Map<String, dynamic>> rows) {
+    // Build metadata descriptors
+    final modelMeta = jdata.Metadata(
+      i: 2000,
+      c: 'storage_profile',
+      n: 'Storage Profile',
+      t: 310000, // Single table model
+      p: 0,
+    );
+    final fieldI = jdata.Metadata(
+      i: 20001,
+      c: 'i',
+      n: 'ID',
+      t: 400000, // Bidirectional field
+      p: 2000,
+      dt: 2, // INT32
+    );
+    final fieldName = jdata.Metadata(
+      i: 20002,
+      c: 'name',
+      n: 'Name',
+      t: 400000,
+      p: 2000,
+      dt: 10000, // TEXT
+    );
+    final fieldTtx = jdata.Metadata(
+      i: 20003,
+      c: 'ttx',
+      n: 'Type',
+      t: 400000,
+      p: 2000,
+      dt: 2, // INT32
+    );
+
+    // Convert Map rows to positional format
+    final positionalRows = <List<dynamic>>[
+      for (final row in rows)
+        <dynamic>[
+          row['i'],
+          row['name'],
+          row['ttx'],
+        ]
+    ];
+
+    return jdata.DataModel(
+      data: positionalRows,
+      meta: <jdata.Metadata>[modelMeta, fieldI, fieldName, fieldTtx],
+    );
   }
 }
 
@@ -478,21 +541,84 @@ class _FailingQueryService implements jdata.QueryService {
 
     switch (queryId) {
       case 2000:
-        return jdata.DataModel(data: [data]);
+        return _buildDataModel(data);
       case 2001:
         final id = params['i'] as int;
         final index = data.indexWhere((r) => r['i'] == id);
         if (index >= 0) {
           data[index] = Map<String, dynamic>.from(params);
-          return jdata.DataModel(
-            data: [
-              [data[index]],
-            ],
-          );
+          return _buildDataModel([data[index]]);
         }
         throw Exception('Not found');
       default:
         throw Exception('Unknown operation: $queryId');
     }
+  }
+
+  @override
+  Future<List<jdata.DataModel>> executeComposedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Composed queries not implemented in mock');
+  }
+
+  @override
+  Future<({jdata.DataModel model, jdata.Pagination? pagination})>
+      executePagedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Paged queries not implemented in mock');
+  }
+
+  jdata.DataModel _buildDataModel(List<Map<String, dynamic>> rows) {
+    // Build metadata descriptors
+    final modelMeta = jdata.Metadata(
+      i: 2000,
+      c: 'storage_profile',
+      n: 'Storage Profile',
+      t: 310000, // Single table model
+      p: 0,
+    );
+    final fieldI = jdata.Metadata(
+      i: 20001,
+      c: 'i',
+      n: 'ID',
+      t: 400000, // Bidirectional field
+      p: 2000,
+      dt: 2, // INT32
+    );
+    final fieldName = jdata.Metadata(
+      i: 20002,
+      c: 'name',
+      n: 'Name',
+      t: 400000,
+      p: 2000,
+      dt: 10000, // TEXT
+    );
+    final fieldTtx = jdata.Metadata(
+      i: 20003,
+      c: 'ttx',
+      n: 'Type',
+      t: 400000,
+      p: 2000,
+      dt: 2, // INT32
+    );
+
+    // Convert Map rows to positional format
+    final positionalRows = <List<dynamic>>[
+      for (final row in rows)
+        <dynamic>[
+          row['i'],
+          row['name'],
+          row['ttx'],
+        ]
+    ];
+
+    return jdata.DataModel(
+      data: positionalRows,
+      meta: <jdata.Metadata>[modelMeta, fieldI, fieldName, fieldTtx],
+    );
   }
 }

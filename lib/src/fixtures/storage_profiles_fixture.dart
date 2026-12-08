@@ -150,6 +150,110 @@ class FixtureQueryService implements jdata.QueryService {
     }
   }
 
-  jdata.DataModel _model(List<Map<String, dynamic>> rows) =>
-      jdata.DataModel(data: [rows]);
+  @override
+  Future<List<jdata.DataModel>> executeComposedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Composed queries not implemented in fixture');
+  }
+
+  @override
+  Future<({jdata.DataModel model, jdata.Pagination? pagination})>
+      executePagedQuery(
+    int queryId,
+    Map<String, dynamic> params,
+  ) async {
+    throw UnimplementedError('Paged queries not implemented in fixture');
+  }
+
+  jdata.DataModel _model(List<Map<String, dynamic>> rows) {
+    // Convert Map-based rows to positional format with metadata
+    if (rows.isEmpty) {
+      // Empty result with minimal metadata
+      final modelMeta = jdata.Metadata(
+        i: 2000,
+        c: 'storage_profile',
+        n: 'Storage Profile',
+        t: 310000, // Single table model
+        p: 0,
+      );
+      final fieldI = jdata.Metadata(
+        i: 20001,
+        c: 'i',
+        n: 'ID',
+        t: 400000, // Bidirectional field
+        p: 2000,
+        dt: 2, // INT32
+      );
+      final fieldName = jdata.Metadata(
+        i: 20002,
+        c: 'name',
+        n: 'Name',
+        t: 400000,
+        p: 2000,
+        dt: 10000, // TEXT
+      );
+      final fieldTtx = jdata.Metadata(
+        i: 20003,
+        c: 'ttx',
+        n: 'Type',
+        t: 400000,
+        p: 2000,
+        dt: 2, // INT32
+      );
+      return jdata.DataModel(
+        data: const [],
+        meta: <jdata.Metadata>[modelMeta, fieldI, fieldName, fieldTtx],
+      );
+    }
+
+    // Build metadata descriptors
+    final modelMeta = jdata.Metadata(
+      i: 2000,
+      c: 'storage_profile',
+      n: 'Storage Profile',
+      t: 310000, // Single table model
+      p: 0,
+    );
+    final fieldI = jdata.Metadata(
+      i: 20001,
+      c: 'i',
+      n: 'ID',
+      t: 400000, // Bidirectional field
+      p: 2000,
+      dt: 2, // INT32
+    );
+    final fieldName = jdata.Metadata(
+      i: 20002,
+      c: 'name',
+      n: 'Name',
+      t: 400000,
+      p: 2000,
+      dt: 10000, // TEXT
+    );
+    final fieldTtx = jdata.Metadata(
+      i: 20003,
+      c: 'ttx',
+      n: 'Type',
+      t: 400000,
+      p: 2000,
+      dt: 2, // INT32
+    );
+
+    // Convert Map rows to positional format
+    final positionalRows = <List<dynamic>>[
+      for (final row in rows)
+        <dynamic>[
+          row['i'],
+          row['name'],
+          row['ttx'],
+        ]
+    ];
+
+    return jdata.DataModel(
+      data: positionalRows,
+      meta: <jdata.Metadata>[modelMeta, fieldI, fieldName, fieldTtx],
+    );
+  }
 }

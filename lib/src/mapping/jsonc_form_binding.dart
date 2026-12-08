@@ -4,6 +4,9 @@ import 'package:jcore/jcore.dart';
 
 import '../catalog/form_editor_1.dart';
 
+// Re-export Metadata for form binding API
+export 'package:jcore/jcore.dart' show Metadata;
+
 // DataTypeX wire IDs for the scalar types handled by forms.
 const _booleanType = 0;
 const _smallintType = 1;
@@ -18,69 +21,73 @@ const _jsonbType = 7;
 ///
 /// The binding snapshots its input. Use [initialValues] when opening a surface,
 /// then pass its save request to [toJsonC]. Unbound columns and other rows are
-/// preserved. Schema IDs must be recognized by [DataTypeRegistry]. Edited
+/// preserved. Field types are extracted from metadata descriptors. Edited
 /// decimals become [Numeric] values when the encoding uses numeric strings.
 /// Values are displayed as text; datetime and time use JCore's integer
 /// representations, not localized dates or times.
 final class JsonCFormBinding {
   factory JsonCFormBinding({
     required FormEditor1 form,
-    required Map<String, int> schema,
+    required List<Metadata> meta,
     required List<List<dynamic>> data,
     required int rowIndex,
     required Map<FieldKey, String> columns,
-    int? jv,
-    int? jid,
   }) {
-    if ((jv != null && jv < 0) || (jid != null && jid < 0)) {
-      throw ArgumentError('Result metadata must be non-negative.');
-    }
-
-    final schemaErrors = <String>[];
-    if (schema.isEmpty) schemaErrors.add('Schema cannot be empty');
-    for (final entry in schema.entries) {
-      if (entry.key.isEmpty) {
-        schemaErrors.add('Column name cannot be empty');
+    final metaErrors = <String>[];
+    if (meta.isEmpty) {
+      metaErrors.add('Metadata cannot be empty');
+    } else {
+      if (!meta[0].isModelX) {
+        metaErrors.add('meta[0] must be a ModelX descriptor');
       }
-      if (!DataTypeRegistry.isValid(entry.value)) {
-        schemaErrors.add(
-          'Invalid jcore data type for column "${entry.key}": ${entry.value}',
-        );
+      for (var i = 1; i < meta.length; i++) {
+        if (!meta[i].isFieldX) {
+          metaErrors.add('meta[$i] must be a FieldX descriptor');
+        }
+        final dt = meta[i].dt;
+        if (dt == null || !DataTypeRegistry.isValid(dt)) {
+          metaErrors.add('Invalid data type for field ${meta[i].c}: $dt');
+        }
       }
     }
-    if (schemaErrors.isNotEmpty) throw ArgumentError(schemaErrors.join('; '));
+    if (metaErrors.isNotEmpty) throw ArgumentError(metaErrors.join('; '));
 
-    if (data.any((row) => row.length != schema.length)) {
-      throw ArgumentError('Every data row must match the schema width.');
+    final fieldCount = meta.length - 1; // Exclude ModelX descriptor
+    if (data.any((row) => row.length != fieldCount)) {
+      throw ArgumentError('Every data row must have $fieldCount columns.');
     }
     if (rowIndex < 0 || rowIndex >= data.length) {
       throw ArgumentError.value(rowIndex, 'rowIndex', 'Row does not exist.');
     }
 
     final fieldKeys = form.fields.map((field) => field.key).toSet();
+    final fieldCodes = {for (var i = 1; i < meta.length; i++) meta[i].c};
     if (columns.length != fieldKeys.length ||
         columns.keys.any((key) => !fieldKeys.contains(key)) ||
         columns.values.toSet().length != columns.length ||
-        columns.values.any((name) => !schema.containsKey(name))) {
+        columns.values.any((code) => !fieldCodes.contains(code))) {
       throw ArgumentError(
-        'Each form field must map to a unique schema column.',
+        'Each form field must map to a unique metadata field.',
       );
     }
 
-    final frozenSchema = Map<String, int>.unmodifiable(schema);
-    final types = frozenSchema.values.toList();
+    final frozenMeta = List<Metadata>.unmodifiable(meta);
+    final types = [for (var i = 1; i < frozenMeta.length; i++) frozenMeta[i].dt!];
     final frozenData = List<List<dynamic>>.unmodifiable(
       data.map((row) => _freezeRow(row, types)),
     );
 
     final row = frozenData[rowIndex];
-    final columnNames = frozenSchema.keys.toList();
     final initial = <FieldKey, String?>{};
     for (final field in form.fields) {
-      final column = columns[field.key]!;
+      final fieldCode = columns[field.key]!;
+      final columnIndex = _findColumnIndex(frozenMeta, fieldCode);
+      if (columnIndex < 0) {
+        throw ArgumentError('Field $fieldCode not found in metadata');
+      }
       final display = _displayValue(
-        row[columnNames.indexOf(column)],
-        frozenSchema[column]!,
+        row[columnIndex],
+        frozenMeta[columnIndex + 1].dt!,
       );
       _validateChoice(field, display);
       initial[field.key] = display;
@@ -88,34 +95,28 @@ final class JsonCFormBinding {
 
     return JsonCFormBinding._(
       form,
-      frozenSchema,
+      frozenMeta,
       frozenData,
       rowIndex,
       Map.unmodifiable(columns),
       Map.unmodifiable(initial),
-      jv,
-      jid,
     );
   }
 
   JsonCFormBinding._(
     this._form,
-    this._schema,
+    this._meta,
     this._data,
     this._rowIndex,
     this._columns,
     this.initialValues,
-    this._jv,
-    this._jid,
   );
 
   final FormEditor1 _form;
-  final Map<String, int> _schema;
+  final List<Metadata> _meta;
   final List<List<dynamic>> _data;
   final int _rowIndex;
   final Map<FieldKey, String> _columns;
-  final int? _jv;
-  final int? _jid;
 
   /// Values keyed by the same [FieldKey] objects used in the form.
   final Map<FieldKey, String?> initialValues;
@@ -125,13 +126,11 @@ final class JsonCFormBinding {
   /// The original cell is retained when its displayed value is unchanged.
   /// Invalid or unrepresentable edited values throw [ArgumentError].
   ///
-  /// The returned structure has the same schema, jv, and jid,
+  /// The returned structure has the same metadata,
   /// with the edited row updated and all other rows unchanged.
   ({
-    Map<String, int> schema,
+    List<Metadata> meta,
     List<List<dynamic>> data,
-    int? jv,
-    int? jid,
   })
   toJsonC(SaveRequested request) {
     if (request.values.length != _columns.length ||
@@ -139,30 +138,39 @@ final class JsonCFormBinding {
       throw ArgumentError('Save values must contain exactly the bound fields.');
     }
 
-    final columnNames = _schema.keys.toList();
     final row = List<dynamic>.of(_data[_rowIndex]);
 
     for (final field in _form.fields) {
       final value = request.values[field.key];
       _validateChoice(field, value);
       if (value == initialValues[field.key]) continue;
-      final name = _columns[field.key]!;
-      row[columnNames.indexOf(name)] = _parseValue(
+      final fieldCode = _columns[field.key]!;
+      final columnIndex = _findColumnIndex(_meta, fieldCode);
+      if (columnIndex < 0) {
+        throw ArgumentError('Field $fieldCode not found in metadata');
+      }
+      row[columnIndex] = _parseValue(
         value,
-        _schema[name]!,
+        _meta[columnIndex + 1].dt!,
       );
     }
 
     return (
-      schema: _schema,
+      meta: _meta,
       data: List<List<dynamic>>.unmodifiable([
         ..._data.take(_rowIndex),
         List<dynamic>.unmodifiable(row),
         ..._data.skip(_rowIndex + 1),
       ]),
-      jv: _jv,
-      jid: _jid,
     );
+  }
+
+  /// Find the column index for a field code in metadata (0-based in data array).
+  static int _findColumnIndex(List<Metadata> meta, String code) {
+    for (var i = 1; i < meta.length; i++) {
+      if (meta[i].c == code) return i - 1;
+    }
+    return -1;
   }
 }
 

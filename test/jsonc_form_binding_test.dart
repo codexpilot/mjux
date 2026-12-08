@@ -14,9 +14,7 @@ void main() {
         fields: [TextFieldSpec(key: name, label: 'Name')],
       );
       final original = _rows(
-        jv: 42,
-        jid: 7,
-        schema: {'id': 3, 'name': 10000},
+        meta: _testMeta(fields: {'id': 3, 'name': 10000}),
         data: [
           [1, 'Alice'],
           [2, 'Bob'],
@@ -24,9 +22,7 @@ void main() {
       );
       final binding = JsonCFormBinding(
         form: form,
-        jv: original.jv,
-        jid: original.jid,
-        schema: original.schema,
+        meta: original.meta,
         data: original.data,
         rowIndex: 1,
         columns: {name: 'name'},
@@ -34,9 +30,7 @@ void main() {
 
       expect(binding.initialValues, {name: 'Bob'});
       final result = binding.toJsonC(SaveRequested({name: 'Robert'}));
-      expect(result.jv, 42);
-      expect(result.jid, 7);
-      expect(result.schema, original.schema);
+      expect(result.meta, original.meta);
       expect(result.data, [
         [1, 'Alice'],
         [2, 'Robert'],
@@ -48,7 +42,7 @@ void main() {
       // Verify grouped format representation
       _verifyGroupedData(
         actual: result.data,
-        schema: result.schema,
+        meta: result.meta,
         expected: '{"data":[[{"id":1,"name":"Alice"},{"id":2,"name":"Robert"}]],"meta":[{}],"result":{"message":"successfull"}}',
       );
     });
@@ -66,17 +60,13 @@ void main() {
         Map<FieldKey, String> columns,
       ) => JsonCFormBinding(
         form: form,
-        jv: jsonc.jv,
-        jid: jsonc.jid,
-        schema: jsonc.schema,
+        meta: jsonc.meta,
         data: jsonc.data,
         rowIndex: row,
         columns: columns,
       );
       final valid = _rows(
-        jv: 1,
-        jid: 2,
-        schema: {'name': 10000},
+        meta: _testMeta(fields: {'name': 10000}),
         data: [
           ['Alice'],
         ],
@@ -85,11 +75,8 @@ void main() {
       expect(
         () => bind(
           _rows(
-            jv: 1,
-            jid: 2,
-            data: [
-              ['Alice'],
-            ],
+            meta: _testMeta(fields: {'name': 10000}),
+            data: [],
           ),
           0,
           {name: 'name'},
@@ -97,7 +84,7 @@ void main() {
         throwsArgumentError,
       );
       expect(
-        () => bind(_rows(jv: 1, jid: 2, schema: {'name': 10000}), 0, {
+        () => bind(_rows(meta: _testMeta(fields: {'name': 10000})), 0, {
           name: 'name',
         }),
         throwsArgumentError,
@@ -109,9 +96,7 @@ void main() {
       expect(
         () => bind(
           _rows(
-            jv: 1,
-            jid: 2,
-            schema: {'name': 999999},
+            meta: _testMeta(fields: {'name': 999999}),
             data: [
               ['Alice'],
             ],
@@ -123,7 +108,7 @@ void main() {
       );
       expect(
         () => bind(
-          _rows(jv: 1, jid: 2, schema: {'name': 10000}, data: [[]]),
+          _rows(meta: _testMeta(fields: {'name': 10000}), data: [[]]),
           0,
           {name: 'name'},
         ),
@@ -146,15 +131,13 @@ void main() {
       );
       final binding = JsonCFormBinding(
         form: form,
-        jv: 1,
-        jid: 2,
-        schema: {
+        meta: _testMeta(fields: {
           'text': DataTypeRegistry.encodeText(length: 5),
           'enabled': 0,
           'count': 2,
           'when': 4,
           'details': 7,
-        },
+        }),
         data: [
           [
             null,
@@ -214,9 +197,7 @@ void main() {
       final count = FieldKey();
       final details = FieldKey();
       final source = _rows(
-        jv: 1,
-        jid: 2,
-        schema: {'enabled': 0, 'count': 2, 'details': 7},
+        meta: _testMeta(fields: {'enabled': 0, 'count': 2, 'details': 7}),
         data: [
           [
             true,
@@ -234,9 +215,7 @@ void main() {
             TextFieldSpec(key: details, label: 'Details'),
           ],
         ),
-        jv: source.jv,
-        jid: source.jid,
-        schema: source.schema,
+        meta: source.meta,
         data: source.data,
         rowIndex: 0,
         columns: {enabled: 'enabled', count: 'count', details: 'details'},
@@ -265,9 +244,7 @@ void main() {
           title: 'Amount',
           fields: [TextFieldSpec(key: amount, label: 'Amount')],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {'amount': 20000},
+        meta: _testMeta(fields: {'amount': 20000}),
         data: [
           ['12345678901234567890.123456789'],
         ],
@@ -299,9 +276,7 @@ void main() {
           title: 'Details',
           fields: [TextFieldSpec(key: details, label: 'Details')],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {'details': 7},
+        meta: _testMeta(fields: {'details': 7}),
         data: [
           [sourceDetails],
         ],
@@ -329,9 +304,7 @@ void main() {
           title: 'ID',
           fields: [TextFieldSpec(key: value, label: 'ID')],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {'id': 3},
+        meta: _testMeta(fields: {'id': 3}),
         data: [
           ['0'],
         ],
@@ -358,11 +331,9 @@ void main() {
           title: 'Amount',
           fields: [TextFieldSpec(key: amount, label: 'Amount')],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {
+        meta: _testMeta(fields: {
           'amount': DataTypeRegistry.encodeNumeric(precision: 5, scale: 2),
-        },
+        }),
         data: [
           ['0.00'],
         ],
@@ -386,7 +357,7 @@ void main() {
     test('edits parsed INT64 values and retains other BigInt cells', () {
       final id = FieldKey();
       final name = FieldKey();
-      final schema = {'id': 3, 'name': 10000, 'other': 3};
+      final meta = _testMeta(fields: {'id': 3, 'name': 10000, 'other': 3});
 
       // Create test data with BigInt values using grouped format
       final groupedData = '''
@@ -400,7 +371,7 @@ void main() {
       }
       ''';
 
-      final data = _groupedToArrays(groupedJson: groupedData, schema: schema);
+      final data = _groupedToArrays(groupedJson: groupedData, meta: meta);
       // Convert native decoded integers to BigInt for the binding.
       final parsedData = data
           .map(
@@ -412,7 +383,7 @@ void main() {
           )
           .toList();
 
-      final source = _rows(jv: 1, jid: 2, schema: schema, data: parsedData);
+      final source = _rows(meta: meta, data: parsedData);
       expect(source.data[0][0], BigInt.parse('9223372036854775807'));
       final binding = JsonCFormBinding(
         form: FormEditor1(
@@ -422,9 +393,7 @@ void main() {
             TextFieldSpec(key: name, label: 'Name'),
           ],
         ),
-        jv: source.jv,
-        jid: source.jid,
-        schema: source.schema,
+        meta: source.meta,
         data: source.data,
         rowIndex: 0,
         columns: {id: 'id', name: 'name'},
@@ -441,7 +410,7 @@ void main() {
       // Verify grouped format representation
       _verifyGroupedData(
         actual: updated.data,
-        schema: updated.schema,
+        meta: updated.meta,
         expected: '''
         {
           "data": [[
@@ -458,9 +427,7 @@ void main() {
     test('accepts constructed BigInt cells for INT64 fields', () {
       final id = FieldKey();
       final source = _rows(
-        jv: 1,
-        jid: 2,
-        schema: {'id': 3, 'other': 3},
+        meta: _testMeta(fields: {'id': 3, 'other': 3}),
         data: [
           [BigInt.parse('9223372036854775807'), BigInt.from(7)],
         ],
@@ -470,9 +437,7 @@ void main() {
           title: 'ID',
           fields: [TextFieldSpec(key: id, label: 'ID')],
         ),
-        jv: source.jv,
-        jid: source.jid,
-        schema: source.schema,
+        meta: source.meta,
         data: source.data,
         rowIndex: 0,
         columns: {id: 'id'},
@@ -493,9 +458,7 @@ void main() {
           title: 'ID',
           fields: [TextFieldSpec(key: id, label: 'ID')],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {'id': 3},
+        meta: _testMeta(fields: {'id': 3}),
         data: [
           ['00042'],
         ],
@@ -522,9 +485,7 @@ void main() {
             TextFieldSpec(key: name, label: 'Name'),
           ],
         ),
-        jv: 1,
-        jid: 2,
-        schema: {'amount': 20000, 'name': 10000},
+        meta: _testMeta(fields: {'amount': 20000, 'name': 10000}),
         data: [
           ['001.2300', 'Original'],
         ],
@@ -555,9 +516,7 @@ void main() {
       );
       final binding = JsonCFormBinding(
         form: form,
-        jv: 1,
-        jid: 2,
-        schema: {'name': 10000},
+        meta: _testMeta(fields: {'name': 10000}),
         data: [
           ['Alice'],
         ],
@@ -595,36 +554,65 @@ void main() {
 }
 
 typedef _Rows = ({
-  Map<String, int> schema,
+  List<Metadata> meta,
   List<List<dynamic>> data,
-  int? jv,
-  int? jid,
 });
 
 _Rows _rows({
-  Map<String, int> schema = const {},
+  List<Metadata> meta = const [],
   List<List<dynamic>> data = const [],
-  int? jv,
-  int? jid,
-}) => (schema: schema, data: data, jv: jv, jid: jid);
+}) => (meta: meta, data: data);
+
+/// Creates test metadata for a simple model with given fields.
+List<Metadata> _testMeta({
+  required Map<String, int> fields,
+  int modelId = 1,
+}) {
+  final meta = <Metadata>[
+    Metadata(
+      i: modelId,
+      c: 'test_model',
+      n: 'Test Model',
+      t: 310000, // Single table model
+      p: 0,
+    ),
+  ];
+
+  var fieldId = modelId * 100;
+  for (final entry in fields.entries) {
+    fieldId++;
+    meta.add(
+      Metadata(
+        i: fieldId,
+        c: entry.key,
+        n: entry.key,
+        t: 400000, // Bidirectional field
+        p: modelId,
+        dt: entry.value,
+      ),
+    );
+  }
+
+  return meta;
+}
 
 /// Converts grouped JSON format to columnar array format for JsonCFormBinding.
 List<List<dynamic>> _groupedToArrays({
   required String groupedJson,
-  required Map<String, int> schema,
+  required List<Metadata> meta,
 }) {
   final json = jsonDecode(groupedJson) as Map<String, dynamic>;
   final dataJson = json['data'] as List<dynamic>;
   final group = dataJson[0] as List<dynamic>;
 
-  final columnNames = schema.keys.toList();
+  final columnCodes = [for (var i = 1; i < meta.length; i++) meta[i].c];
   final result = <List<dynamic>>[];
 
   for (final rowJson in group) {
     final rowMap = rowJson as Map<String, dynamic>;
     final rowArray = <dynamic>[];
-    for (final columnName in columnNames) {
-      rowArray.add(rowMap[columnName]);
+    for (final code in columnCodes) {
+      rowArray.add(rowMap[code]);
     }
     result.add(rowArray);
   }
@@ -635,17 +623,17 @@ List<List<dynamic>> _groupedToArrays({
 /// Converts columnar array format to grouped JSON format for verification.
 String _arraysToGrouped({
   required List<List<dynamic>> data,
-  required Map<String, int> schema,
+  required List<Metadata> meta,
 }) {
-  final columnNames = schema.keys.toList();
+  final columnCodes = [for (var i = 1; i < meta.length; i++) meta[i].c];
   final rows = <String>[];
 
   for (final rowArray in data) {
     final fields = <String>[];
-    for (var i = 0; i < columnNames.length; i++) {
+    for (var i = 0; i < columnCodes.length; i++) {
       final value = rowArray[i];
       final encoded = value is BigInt ? value.toString() : jsonEncode(value);
-      fields.add('${jsonEncode(columnNames[i])}:$encoded');
+      fields.add('${jsonEncode(columnCodes[i])}:$encoded');
     }
     rows.add('{${fields.join(',')}}');
   }
@@ -656,10 +644,10 @@ String _arraysToGrouped({
 /// Verifies that array data matches expected grouped format.
 void _verifyGroupedData({
   required List<List<dynamic>> actual,
-  required Map<String, int> schema,
+  required List<Metadata> meta,
   required String expected,
 }) {
-  final actualGrouped = _arraysToGrouped(data: actual, schema: schema);
+  final actualGrouped = _arraysToGrouped(data: actual, meta: meta);
   final actualJson = jsonDecode(actualGrouped);
   final expectedJson = jsonDecode(expected);
   expect(actualJson, expectedJson);
