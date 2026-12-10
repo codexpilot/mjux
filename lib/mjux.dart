@@ -7,6 +7,7 @@ export 'src/jux/workspacex/desk_workspace.dart';
 export 'src/jux/workspacex/mobile_workspace.dart';
 export 'src/jux/workspacex/adaptive_workspace.dart';
 export 'src/jux/panelx/panel_builders.dart';
+export 'src/jux/panelx/auxiliary_source_view.dart';
 
 // Fixture loader for testing
 export 'src/fixtures/storage_profiles_fixture.dart';
