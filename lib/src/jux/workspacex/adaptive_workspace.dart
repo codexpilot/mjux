@@ -144,6 +144,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
   /// Shows confirmation dialog if there are unsaved changes.
   /// Returns true if navigation should proceed (no changes or user confirmed discard).
   Future<bool> _confirmDiscardChanges() async {
+    if (widget.viewModel.isWriting) return false;
     if (!widget.viewModel.hasUnsavedChanges) {
       return true; // No changes, proceed
     }
@@ -171,7 +172,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
 
   void _handleDestinationSelected(String destinationId) async {
     // Guard against navigation with unsaved changes
-    if (!await _confirmDiscardChanges()) {
+    if (!await _confirmDiscardChanges() || !mounted) {
       return; // User cancelled
     }
 
@@ -196,7 +197,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
       _destinationHistory.add(destinationId);
 
       // Discard any draft when switching destinations
-      if (widget.viewModel.hasUnsavedChanges) {
+      if (widget.viewModel.draftRecord != null) {
         widget.viewModel.cancelEdit();
       }
 
@@ -219,7 +220,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
 
     final nextPanel = widget.fullView.panels?.mobile.transitions[command];
     setState(() {
-      if (widget.viewModel.hasUnsavedChanges) {
+      if (widget.viewModel.draftRecord != null) {
         widget.viewModel.cancelEdit();
       }
       preparePanel();
@@ -235,7 +236,7 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
     if (!await _confirmDiscardChanges() || !mounted) {
       return true; // Consumed - user cancelled
     }
-    if (widget.viewModel.hasUnsavedChanges) {
+    if (widget.viewModel.draftRecord != null) {
       widget.viewModel.cancelEdit();
     }
 
@@ -324,7 +325,6 @@ class _AdaptiveWorkspaceState extends State<AdaptiveWorkspace> {
           }
         },
         onCancel: () async {
-          widget.viewModel.cancelEdit();
           await _handleBackButton();
         },
         onBack: () async => await _handleBackButton(),

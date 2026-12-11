@@ -13,7 +13,7 @@ dependencies:
   jcore:
     git:
       url: https://github.com/codexpilot/jcore.git
-      ref: 930699914d6aacaf45e4277968bb8a8ebb2c3e03
+      ref: 69741736dd406f2c1c80296a624d8f6800a3eb16
       path: dart
   material_ui: ^1.11.0
 

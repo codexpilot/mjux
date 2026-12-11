@@ -279,8 +279,9 @@ void main() {
         ),
       );
 
-      // Should show draft
-      expect(vm.hasUnsavedChanges, isTrue);
+      // Opening an unchanged draft does not activate the change lock.
+      expect(vm.hasUnsavedChanges, isFalse);
+      expect(vm.draftRecord, isNotNull);
       expect(find.text('Profile 1'), findsOneWidget);
 
       // Edit field
@@ -331,6 +332,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit Profile'), findsOneWidget);
       expect(find.text('Unsaved changes'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.text('Unsaved changes'), findsNothing);
+      expect(vm.draftRecord, isNull);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(1), 'Temporary');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Profile 1');
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.text('Unsaved changes'), findsNothing);
+      expect(vm.draftRecord, isNull);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextFormField).at(1), 'Renamed');
       await tester.tap(find.byIcon(Icons.arrow_back));
