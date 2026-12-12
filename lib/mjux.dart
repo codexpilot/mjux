@@ -7,6 +7,8 @@ export 'src/jux/workspacex/desk_workspace.dart';
 export 'src/jux/workspacex/mobile_workspace.dart';
 export 'src/jux/workspacex/adaptive_workspace.dart';
 export 'src/jux/panelx/panel_builders.dart';
+export 'src/jux/panelx/panel_top_bar.dart';
+export 'src/jux/panelx/panel_toolbar.dart';
 export 'src/jux/panelx/auxiliary_source_view.dart';
 
 // Workspace dock placement and geometry system
