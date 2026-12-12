@@ -20,6 +20,9 @@ export 'src/workspace/navigation_destinations.dart';
 export 'src/workspace/native_workspace_shell.dart';
 export 'src/workspace/universal_button.dart';
 export 'src/workspace/panel_scaffold.dart';
+export 'src/workspace/workspace_size_class.dart';
+export 'src/workspace/adaptive_workspace_renderer.dart';
+export 'src/workspace/dock_settings_dialog.dart';
 
 // Fixture loader for testing
 export 'src/fixtures/storage_profiles_fixture.dart';
