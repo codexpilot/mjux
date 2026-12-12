@@ -47,33 +47,21 @@ void main() {
       });
     });
 
-    group('code property', () {
-      test('has correct fixed numeric codes', () {
-        expect(WorkspaceSizeClass.compact.code, 1);
-        expect(WorkspaceSizeClass.medium.code, 2);
-        expect(WorkspaceSizeClass.full.code, 3);
-        expect(WorkspaceSizeClass.ultra.code, 4);
+    group('size class codes', () {
+      test('have correct fixed numeric values', () {
+        expect(WorkspaceSizeClass.compact, 1);
+        expect(WorkspaceSizeClass.medium, 2);
+        expect(WorkspaceSizeClass.full, 3);
+        expect(WorkspaceSizeClass.ultra, 4);
       });
     });
 
     group('prefersBottomBar', () {
       test('returns true only for compact', () {
-        expect(WorkspaceSizeClass.compact.prefersBottomBar, true);
-        expect(WorkspaceSizeClass.medium.prefersBottomBar, false);
-        expect(WorkspaceSizeClass.full.prefersBottomBar, false);
-        expect(WorkspaceSizeClass.ultra.prefersBottomBar, false);
-      });
-    });
-
-    group('toString', () {
-      test('includes name and code', () {
-        final compact = WorkspaceSizeClass.compact.toString();
-        expect(compact, contains('compact'));
-        expect(compact, contains('1'));
-
-        final ultra = WorkspaceSizeClass.ultra.toString();
-        expect(ultra, contains('ultra'));
-        expect(ultra, contains('4'));
+        expect(WorkspaceSizeClass.prefersBottomBar(WorkspaceSizeClass.compact), true);
+        expect(WorkspaceSizeClass.prefersBottomBar(WorkspaceSizeClass.medium), false);
+        expect(WorkspaceSizeClass.prefersBottomBar(WorkspaceSizeClass.full), false);
+        expect(WorkspaceSizeClass.prefersBottomBar(WorkspaceSizeClass.ultra), false);
       });
     });
 
@@ -81,7 +69,7 @@ void main() {
       test('compact prefers bottom bar in both LTR and RTL', () {
         // Per spec: Compact (Code 1) uses bottom bar in both directions
         final compact = WorkspaceSizeClass.fromWidth(599);
-        expect(compact.prefersBottomBar, true);
+        expect(WorkspaceSizeClass.prefersBottomBar(compact), true);
       });
 
       test('medium and above prefer rail (not bottom bar)', () {
@@ -90,9 +78,9 @@ void main() {
         final full = WorkspaceSizeClass.fromWidth(840);
         final ultra = WorkspaceSizeClass.fromWidth(1200);
 
-        expect(medium.prefersBottomBar, false);
-        expect(full.prefersBottomBar, false);
-        expect(ultra.prefersBottomBar, false);
+        expect(WorkspaceSizeClass.prefersBottomBar(medium), false);
+        expect(WorkspaceSizeClass.prefersBottomBar(full), false);
+        expect(WorkspaceSizeClass.prefersBottomBar(ultra), false);
       });
     });
   });

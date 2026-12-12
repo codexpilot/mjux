@@ -29,7 +29,7 @@ class DockSettingsDialog extends StatefulWidget {
   final DockPlacement currentPlacement;
 
   /// Current workspace size class (for warning display).
-  final WorkspaceSizeClass currentSizeClass;
+  final int currentSizeClass;
 
   /// Callback when placement is changed and confirmed.
   final Future<void> Function(DockPlacement) onPlacementChanged;

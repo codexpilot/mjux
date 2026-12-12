@@ -109,7 +109,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
 
   void _openDockSettings() {
     final windowSize = MediaQuery.sizeOf(context);
-    final sizeClass = WorkspaceSizeClass.fromWidth(windowSize.width);
+    final int sizeClass = WorkspaceSizeClass.fromWidth(windowSize.width);
 
     showDialog<void>(
       context: context,
