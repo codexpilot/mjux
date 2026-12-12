@@ -9,5 +9,15 @@ export 'src/jux/workspacex/adaptive_workspace.dart';
 export 'src/jux/panelx/panel_builders.dart';
 export 'src/jux/panelx/auxiliary_source_view.dart';
 
+// Workspace dock placement and geometry system
+export 'src/workspace/dock_placement.dart';
+export 'src/workspace/dock_geometry.dart';
+export 'src/workspace/navigation_destinations.dart';
+
+// Native workspace shell components (universal two-button pattern)
+export 'src/workspace/native_workspace_shell.dart';
+export 'src/workspace/universal_button.dart';
+export 'src/workspace/panel_scaffold.dart';
+
 // Fixture loader for testing
 export 'src/fixtures/storage_profiles_fixture.dart';
