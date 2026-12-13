@@ -7,6 +7,7 @@
 library;
 
 import 'package:material_ui/material_ui.dart';
+
 import 'universal_button.dart';
 
 /// Main application shell for native workspaces.
@@ -39,14 +40,19 @@ class NativeWorkspaceShell extends StatelessWidget {
     required this.workspace,
     required this.surfaceBounds,
     required this.onNavigationPressed,
-    required this.onAccountPressed,
+    this.onAccountPressed,
     required this.onGlobalActionsPressed,
     this.dockPlacement,
+    this.accountButton,
     this.showFAB = true,
-  });
+  }) : assert(
+         (accountButton == null) != (onAccountPressed == null),
+         'Provide an account button or its callback.',
+       );
 
   /// The complete workspace content (dock + panels).
   final Widget workspace;
+  final Widget? accountButton;
 
   /// Usable surface area after dock, safe insets, keyboard, and hinge.
   ///
@@ -63,7 +69,7 @@ class NativeWorkspaceShell extends StatelessWidget {
   ///
   /// Opens account menu with profile, notifications, preferences,
   /// change password, and sign out.
-  final VoidCallback onAccountPressed;
+  final VoidCallback? onAccountPressed;
 
   /// Callback when global FAB is pressed.
   ///
@@ -95,14 +101,18 @@ class NativeWorkspaceShell extends StatelessWidget {
         // Layer 500: Global FAB
         if (showFAB)
           Positioned.fromRect(
-            rect: surfaceBounds,
+            rect: Rect.fromLTRB(
+              surfaceBounds.left,
+              surfaceBounds.top,
+              surfaceBounds.right,
+              (surfaceBounds.bottom - MediaQuery.viewInsetsOf(context).bottom)
+                  .clamp(surfaceBounds.top, surfaceBounds.bottom),
+            ),
             child: Align(
               alignment: Alignment.bottomRight,
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: _GlobalActionButton(
-                  onPressed: onGlobalActionsPressed,
-                ),
+                child: _GlobalActionButton(onPressed: onGlobalActionsPressed),
               ),
             ),
           ),
@@ -123,11 +133,13 @@ class NativeWorkspaceShell extends StatelessWidget {
         Positioned(
           top: safeInsets.top + 8,
           right: safeInsets.right + 10,
-          child: UniversalFloatingButton(
-            onPressed: onAccountPressed,
-            semanticLabel: 'Account and notifications',
-            child: const Icon(Icons.account_circle),
-          ),
+          child:
+              accountButton ??
+              UniversalFloatingButton(
+                onPressed: onAccountPressed!,
+                semanticLabel: 'Account and notifications',
+                child: const Icon(Icons.account_circle),
+              ),
         ),
       ],
     );
@@ -139,9 +151,7 @@ class NativeWorkspaceShell extends StatelessWidget {
 /// A 56×56dp circular button that opens the global actions menu
 /// with AI Chat, Export, and other context-aware commands.
 class _GlobalActionButton extends StatelessWidget {
-  const _GlobalActionButton({
-    required this.onPressed,
-  });
+  const _GlobalActionButton({required this.onPressed});
 
   final VoidCallback onPressed;
 

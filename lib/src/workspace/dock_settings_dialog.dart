@@ -105,24 +105,22 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Placement options
-              // Note: Using deprecated groupValue/onChanged API until material_ui
-              // provides stable RadioGroup replacement
-              ...DockPlacement.values.map((placement) {
-                return RadioListTile<DockPlacement>(
-                  title: Text(_getPlacementLabel(placement)),
-                  subtitle: Text(_getPlacementDescription(placement)),
-                  value: placement,
-                  groupValue: _selectedPlacement,
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() {
-                        _selectedPlacement = value;
-                      });
-                    }
-                  },
-                );
-              }),
+              RadioGroup<DockPlacement>(
+                groupValue: _selectedPlacement,
+                onChanged: (value) {
+                  if (value != null) setState(() => _selectedPlacement = value);
+                },
+                child: Column(
+                  children: [
+                    for (final placement in DockPlacement.values)
+                      RadioListTile<DockPlacement>(
+                        title: Text(_getPlacementLabel(placement)),
+                        subtitle: Text(_getPlacementDescription(placement)),
+                        value: placement,
+                      ),
+                  ],
+                ),
+              ),
               // Warning for compact + rail
               if (_showCompactWarning) ...[
                 const SizedBox(height: 16),

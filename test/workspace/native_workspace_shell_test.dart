@@ -4,7 +4,9 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mjux/src/workspace/native_workspace_shell.dart';
-import 'package:mjux/src/workspace/panel_scaffold.dart';
+import 'package:mjux/src/panel/panel_scaffold.dart';
+import 'package:mjux/src/workspace/dock_placement.dart';
+import 'package:mjux/src/workspace/dock_geometry.dart';
 import 'package:mjux/src/workspace/universal_button.dart';
 
 void main() {
@@ -149,7 +151,9 @@ void main() {
       expect(stack.children.length, 4);
     });
 
-    testWidgets('positions universal buttons at screen corners', (tester) async {
+    testWidgets('positions universal buttons at screen corners', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
@@ -182,7 +186,9 @@ void main() {
       );
     });
 
-    testWidgets('global action button is positioned within surface bounds', (tester) async {
+    testWidgets('global action button is positioned within surface bounds', (
+      tester,
+    ) async {
       const surfaceBounds = Rect.fromLTWH(64, 48, 736, 552);
 
       await tester.pumpWidget(
@@ -222,10 +228,7 @@ void main() {
         find.bySemanticsLabel('Account and notifications'),
         findsOneWidget,
       );
-      expect(
-        find.bySemanticsLabel('Global actions'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('Global actions'), findsOneWidget);
     });
 
     testWidgets('calls correct callbacks when buttons pressed', (tester) async {
@@ -246,15 +249,11 @@ void main() {
       );
 
       // Tap Navigation button
-      await tester.tap(
-        find.bySemanticsLabel('Navigation and dock settings'),
-      );
+      await tester.tap(find.bySemanticsLabel('Navigation and dock settings'));
       expect(navigationPressed, true);
 
       // Tap Account button
-      await tester.tap(
-        find.bySemanticsLabel('Account and notifications'),
-      );
+      await tester.tap(find.bySemanticsLabel('Account and notifications'));
       expect(accountPressed, true);
 
       // Tap Global actions
@@ -262,7 +261,9 @@ void main() {
       expect(globalPressed, true);
     });
 
-    testWidgets('hides global action button when showFAB is false', (tester) async {
+    testWidgets('hides global action button when showFAB is false', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: NativeWorkspaceShell(
@@ -280,7 +281,9 @@ void main() {
       expect(find.byType(UniversalFloatingButton), findsNWidgets(2));
     });
 
-    testWidgets('universal buttons persist across dock changes', (tester) async {
+    testWidgets('universal buttons persist across dock changes', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
@@ -352,10 +355,7 @@ void main() {
             title: 'Test Panel',
             dockPlacement: DockPlacement.bottomBar,
             body: Container(),
-            actions: const [
-              Icon(Icons.refresh),
-              Icon(Icons.add),
-            ],
+            actions: const [Icon(Icons.refresh), Icon(Icons.add)],
           ),
         ),
       );
@@ -415,7 +415,9 @@ void main() {
       expect(trailingSizedBox.width, 0);
     });
 
-    testWidgets('uses correct toolbar height to align with buttons', (tester) async {
+    testWidgets('uses correct toolbar height to align with buttons', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: PanelScaffold(
@@ -440,14 +442,8 @@ void main() {
             dockPlacement: DockPlacement.bottomBar,
             body: Container(),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                onPressed: () {},
-              ),
-              IconButton(
-                icon: const Icon(Icons.add),
-                onPressed: () {},
-              ),
+              IconButton(icon: const Icon(Icons.refresh), onPressed: () {}),
+              IconButton(icon: const Icon(Icons.add), onPressed: () {}),
             ],
           ),
         ),
@@ -477,29 +473,29 @@ void main() {
     });
   });
 
-  group('PanelHeaderInsets', () {
+  group('DockGeometry.headerInsets', () {
     test('calculates correct insets for left rail', () {
-      final insets = PanelHeaderInsets.forDockPlacement(DockPlacement.leftRail);
-      expect(insets.leadingReservation, 0);
-      expect(insets.trailingReservation, 64);
+      final insets = DockGeometry.headerInsets(DockPlacement.leftRail);
+      expect(insets.left, 0);
+      expect(insets.right, 64);
     });
 
     test('calculates correct insets for right rail', () {
-      final insets = PanelHeaderInsets.forDockPlacement(DockPlacement.rightRail);
-      expect(insets.leadingReservation, 64);
-      expect(insets.trailingReservation, 0);
+      final insets = DockGeometry.headerInsets(DockPlacement.rightRail);
+      expect(insets.left, 64);
+      expect(insets.right, 0);
     });
 
     test('calculates correct insets for bottom bar', () {
-      final insets = PanelHeaderInsets.forDockPlacement(DockPlacement.bottomBar);
-      expect(insets.leadingReservation, 64);
-      expect(insets.trailingReservation, 64);
+      final insets = DockGeometry.headerInsets(DockPlacement.bottomBar);
+      expect(insets.left, 64);
+      expect(insets.right, 64);
     });
 
     test('calculates correct insets for hidden drawer', () {
-      final insets = PanelHeaderInsets.forDockPlacement(DockPlacement.hiddenDrawer);
-      expect(insets.leadingReservation, 64);
-      expect(insets.trailingReservation, 64);
+      final insets = DockGeometry.headerInsets(DockPlacement.hiddenDrawer);
+      expect(insets.left, 64);
+      expect(insets.right, 64);
     });
   });
 }

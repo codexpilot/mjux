@@ -10,6 +10,8 @@
 /// See: doc/architecture/native-workspace-layout.md
 library;
 
+const double kNativeWorkspaceBreakpoint = 600.0;
+
 /// Workspace size class codes.
 ///
 /// Computed from window width before dock/inset deductions.
@@ -63,7 +65,7 @@ class WorkspaceSizeClass {
   /// final sizeClass = WorkspaceSizeClass.fromWidth(width);
   /// ```
   static int fromWidth(double width) {
-    if (width < 600.0) {
+    if (width < kNativeWorkspaceBreakpoint) {
       return compact;
     } else if (width < 840.0) {
       return medium;

@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'workspace_size_class.dart';
+
 /// Placement modes for the workspace navigation dock.
 ///
 /// The dock can appear as a left rail, right rail, bottom bar, or hidden drawer.
@@ -56,11 +58,11 @@ class DockConfiguration {
     this.placement = DockPlacement.auto,
     this.itemPolicy = DockItemPolicy.fixedCount,
     this.fixedItemCount = 3,
-    this.breakpointCompactToMedium = 600.0,
+    this.breakpointCompactToMedium = kNativeWorkspaceBreakpoint,
   }) : assert(
-          itemPolicy != DockItemPolicy.fixedCount || fixedItemCount != null,
-          'fixedItemCount must be set when itemPolicy is fixedCount',
-        );
+         itemPolicy != DockItemPolicy.fixedCount || fixedItemCount != null,
+         'fixedItemCount must be set when itemPolicy is fixedCount',
+       );
 
   /// The dock placement mode.
   ///
@@ -116,7 +118,8 @@ class DockConfiguration {
       breakpointCompactToMedium.hashCode;
 
   @override
-  String toString() => 'DockConfiguration('
+  String toString() =>
+      'DockConfiguration('
       'placement: $placement, '
       'itemPolicy: $itemPolicy, '
       'fixedItemCount: $fixedItemCount, '

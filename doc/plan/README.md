@@ -1,26 +1,25 @@
 # Development plan
 
-This is the working plan for MJUX, a Flutter package consumed by other Flutter
-apps. Update the status and scope as decisions are made and work progresses.
+## Current status
 
-The [architecture](../architecture/README.md) records the goals and rules.
-Document completed work in [feature](../feature/README.md), and document only
-currently available consumer APIs in [api](../api/README.md). The earlier
-[development guideline](../mjux-development-guideline.md) provides background.
-The current [Catalog subdivisions](../architecture/README.md#catalog-subdivisions)
-are Form, Workspace, Collection, and Storyboard. Storyboard is a subdivision
-of Catalog for panel layouts. Utility is the runtime.
+The [shared Flutter package](../README.md) serves the Dataset pilot. Its
+app, record workspace, panels, controls and renderer bindings consume JCore
+controllers. The [Hello World example](../../example/lib/main.dart)
+shows the standalone panel. See the [API](../api/README.md) and
+[feature record](../feature/README.md) for current behavior.
 
-The [Material UI component gap analysis](material-ui-component-gaps.md)
-orders the component backlog for ERP, POS, EMR, EHR, CRM, and chat apps.
+Keep record access and logical state in JCore as more hosts adopt MJUX.
+Verify new renderer overrides against the shared workflow. ContextStudio
+adoption and simultaneous multi-panel layouts remain separate work.
 
-## Status
+## Earlier catalog proposal
 
-- The `0.1.0` prototype exercises a generic form editor through the Catalog,
-  with independent state for each surface. [Feature record](../feature/README.md) ·
-  [API reference](../api/README.md)
-- **Status labels:** Planned, in progress, completed, or blocked. Add a short
-  reason and next step when marking work blocked.
+The remaining sections describe the original inventory prototype and
+exploratory catalog backlog. The inventory prototype has been retired.
+The status labels below refer to the earlier proposal. Use the
+[architecture guide](../architecture/README.md) for current ownership.
+The [component backlog](material-ui-component-gaps.md) tracks potential
+controls for future applications.
 
 ## Review follow-up — Open
 
@@ -117,10 +116,7 @@ refresh semantics have tests.
 
 ## 4. Prove integration and publish documentation — In progress
 
-The example app uses the public package import to edit two inventory records.
-It saves to an in-memory list and rejects duplicate names in the host callback.
-Dataset integration and cross-platform verification remain planned.
-[Example app](../../example/lib/main.dart)
+The original prototype edited two inventory records and rejected duplicate names in the host callback.
 
 - Exercise the form in a consuming app with representative metadata and data;
   evaluate Dataset integration once the generic contract is ready.

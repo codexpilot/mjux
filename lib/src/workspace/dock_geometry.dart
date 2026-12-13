@@ -67,6 +67,19 @@ class DockGeometry {
   /// The reserved zones are 64dp wide from the respective edges.
   final EdgeInsets cornerReservations;
 
+  /// Header space left clear for the floating navigation and account buttons.
+  static EdgeInsets headerInsets(
+    DockPlacement placement,
+  ) => switch (placement) {
+    DockPlacement.leftRail => const EdgeInsets.only(right: kCornerReservation),
+    DockPlacement.rightRail => const EdgeInsets.only(left: kCornerReservation),
+    DockPlacement.bottomBar || DockPlacement.hiddenDrawer =>
+      const EdgeInsets.symmetric(horizontal: kCornerReservation),
+    DockPlacement.auto => throw ArgumentError(
+      'Resolve automatic placement first.',
+    ),
+  };
+
   /// Calculates dock geometry for the given configuration and constraints.
   ///
   /// - [config]: Dock configuration with placement and policies
@@ -89,48 +102,12 @@ class DockGeometry {
       textDirection,
     );
 
-    // Calculate dimensions based on resolved placement
-    double dockWidth = 0.0;
-    double dockHeight = 0.0;
-    EdgeInsets cornerReservations = EdgeInsets.zero;
-
-    switch (resolved) {
-      case DockPlacement.leftRail:
-        dockWidth = kDockSize;
-        dockHeight = 0.0;
-        // Panel headers must reserve right corner for Account button
-        cornerReservations = const EdgeInsets.only(right: kCornerReservation);
-        break;
-
-      case DockPlacement.rightRail:
-        dockWidth = kDockSize;
-        dockHeight = 0.0;
-        // Panel headers must reserve left corner for Navigation button
-        cornerReservations = const EdgeInsets.only(left: kCornerReservation);
-        break;
-
-      case DockPlacement.bottomBar:
-        dockWidth = 0.0;
-        dockHeight = kDockSize;
-        // Panel headers must reserve both corners
-        cornerReservations = const EdgeInsets.symmetric(
-          horizontal: kCornerReservation,
-        );
-        break;
-
-      case DockPlacement.hiddenDrawer:
-        dockWidth = 0.0;
-        dockHeight = 0.0;
-        // Panel headers must reserve both corners
-        cornerReservations = const EdgeInsets.symmetric(
-          horizontal: kCornerReservation,
-        );
-        break;
-
-      case DockPlacement.auto:
-        // Should never reach here after resolution
-        throw StateError('DockPlacement.auto must be resolved before geometry calculation');
-    }
+    final dockWidth = switch (resolved) {
+      DockPlacement.leftRail || DockPlacement.rightRail => kDockSize,
+      _ => 0.0,
+    };
+    final dockHeight = resolved == DockPlacement.bottomBar ? kDockSize : 0.0;
+    final cornerReservations = headerInsets(resolved);
 
     // Calculate surface bounds
     // Left rail pushes surface to the right; other placements don't affect left position
@@ -138,8 +115,10 @@ class DockGeometry {
         ? safeInsets.left + kDockSize
         : safeInsets.left;
     final surfaceTop = safeInsets.top;
-    final surfaceWidth = availableSize.width - safeInsets.horizontal - dockWidth;
-    final surfaceHeight = availableSize.height - safeInsets.vertical - dockHeight;
+    final surfaceWidth =
+        availableSize.width - safeInsets.horizontal - dockWidth;
+    final surfaceHeight =
+        availableSize.height - safeInsets.vertical - dockHeight;
 
     final surfaceBounds = Rect.fromLTWH(
       surfaceLeft,
@@ -239,7 +218,8 @@ class DockGeometry {
       cornerReservations.hashCode;
 
   @override
-  String toString() => 'DockGeometry('
+  String toString() =>
+      'DockGeometry('
       'placement: $resolvedPlacement, '
       'dockSize: ${dockWidth}x$dockHeight, '
       'surface: $surfaceBounds, '

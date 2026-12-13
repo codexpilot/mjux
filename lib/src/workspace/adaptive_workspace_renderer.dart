@@ -1,9 +1,4 @@
-/// Adaptive workspace renderer with size class computation.
-///
-/// Wraps workspace content with NativeWorkspaceShell, computes workspace size
-/// class from window width, and resolves auto dock placement.
-library;
-
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,54 +8,26 @@ import 'dock_settings_dialog.dart';
 import 'native_workspace_shell.dart';
 import 'workspace_size_class.dart';
 
-/// Adaptive workspace renderer with automatic size class detection.
-///
-/// This widget:
-/// 1. Measures window width from MediaQuery
-/// 2. Computes WorkspaceSizeClass from width
-/// 3. Loads user's dock placement preference from SharedPreferences
-/// 4. Resolves DockPlacement.auto to concrete placement
-/// 5. Calculates DockGeometry
-/// 6. Wraps content with NativeWorkspaceShell
-///
-/// Usage:
-/// ```dart
-/// AdaptiveWorkspaceRenderer(
-///   workspaceContent: (surfaceBounds) => MyWorkspace(bounds: surfaceBounds),
-///   onNavigationPressed: () => openDrawer(),
-///   onAccountPressed: () => openAccount(),
-///   onGlobalActionsPressed: () => openActions(),
-/// )
-/// ```
+/// Lays out one shell using its actual bounds, including when embedded in a tab.
 class AdaptiveWorkspaceRenderer extends StatefulWidget {
   const AdaptiveWorkspaceRenderer({
     super.key,
-    required this.workspaceContent,
+    required this.layout,
     required this.onNavigationPressed,
-    required this.onAccountPressed,
+    required this.accountButton,
     required this.onGlobalActionsPressed,
     this.showFAB = true,
   });
 
-  /// Builder for workspace content that receives computed surface bounds.
-  ///
-  /// The surfaceBounds represent the usable area after dock, safe insets,
-  /// and hinge clearance. Use these bounds to position panels and calculate
-  /// multi-pane layouts.
-  final Widget Function(Rect surfaceBounds) workspaceContent;
-
-  /// Callback when top-left Navigation button is pressed.
-  ///
-  /// Should open navigation drawer with destinations and dock settings.
+  final Widget Function(
+    DockGeometry geometry,
+    Size size,
+    VoidCallback openSettings,
+  )
+  layout;
+  final Widget accountButton;
   final VoidCallback onNavigationPressed;
-
-  /// Callback when top-right Account button is pressed.
-  final VoidCallback onAccountPressed;
-
-  /// Callback when global FAB is pressed.
   final VoidCallback onGlobalActionsPressed;
-
-  /// Whether to show the global FAB.
   final bool showFAB;
 
   @override
@@ -70,7 +37,8 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
 
 class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   DockPlacement _userPlacement = DockPlacement.auto;
-  bool _preferencesLoaded = false;
+  static const _preferenceKey = 'workspace_dock_placement';
+  bool _placementChanged = false;
 
   @override
   void initState() {
@@ -79,37 +47,35 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   }
 
   Future<void> _loadDockPlacement() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedValue = prefs.getString('workspace_dock_placement');
-
-    if (savedValue != null) {
-      // Parse saved placement
-      final parsed = DockPlacement.values.firstWhere(
-        (p) => p.name == savedValue,
+    String? saved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved = prefs.getString(_preferenceKey);
+    } on MissingPluginException {
+      // Embedded workspaces can run without platform storage.
+    }
+    if (!mounted || _placementChanged) return;
+    setState(() {
+      _userPlacement = DockPlacement.values.firstWhere(
+        (p) => p.name == saved,
         orElse: () => DockPlacement.auto,
       );
-      setState(() {
-        _userPlacement = parsed;
-        _preferencesLoaded = true;
-      });
-    } else {
-      setState(() {
-        _preferencesLoaded = true;
-      });
-    }
-  }
-
-  Future<void> _saveDockPlacement(DockPlacement placement) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('workspace_dock_placement', placement.name);
-    setState(() {
-      _userPlacement = placement;
     });
   }
 
-  void _openDockSettings() {
-    final windowSize = MediaQuery.sizeOf(context);
-    final int sizeClass = WorkspaceSizeClass.fromWidth(windowSize.width);
+  Future<void> _saveDockPlacement(DockPlacement placement) async {
+    _placementChanged = true;
+    setState(() => _userPlacement = placement);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_preferenceKey, placement.name);
+    } on MissingPluginException {
+      // Keep the selection for this window.
+    }
+  }
+
+  void _openDockSettings(Size size) {
+    final sizeClass = WorkspaceSizeClass.fromWidth(size.width);
 
     showDialog<void>(
       context: context,
@@ -122,50 +88,24 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!_preferencesLoaded) {
-      // Show loading state while preferences load
-      return const Material(
-        child: Center(
-          child: CircularProgressIndicator(),
-        ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      final geometry = DockGeometry.calculate(
+        config: DockConfiguration(placement: _userPlacement),
+        availableSize: size,
+        safeInsets: MediaQuery.paddingOf(context),
+        textDirection: Directionality.of(context),
       );
-    }
-
-    final windowSize = MediaQuery.sizeOf(context);
-    final safeInsets = MediaQuery.paddingOf(context);
-    final textDirection = Directionality.of(context);
-
-    // Compute workspace size class from window width BEFORE dock deductions
-    // Note: sizeClass is computed but not used directly here - it determines
-    // how auto placement resolves in DockGeometry.calculate
-
-    // Create dock configuration with user's placement preference
-    final dockConfig = DockConfiguration(
-      placement: _userPlacement,
-      breakpointCompactToMedium: 600.0,
-    );
-
-    // Calculate dock geometry (resolves auto placement)
-    final geometry = DockGeometry.calculate(
-      config: dockConfig,
-      availableSize: windowSize,
-      safeInsets: safeInsets,
-      textDirection: textDirection,
-    );
-
-    // Build workspace content with computed surface bounds
-    final workspaceWidget = widget.workspaceContent(geometry.surfaceBounds);
-
-    // Wrap with shell and enhanced navigation handler
-    return NativeWorkspaceShell(
-      workspace: workspaceWidget,
-      surfaceBounds: geometry.surfaceBounds,
-      onNavigationPressed: _openDockSettings,
-      onAccountPressed: widget.onAccountPressed,
-      onGlobalActionsPressed: widget.onGlobalActionsPressed,
-      dockPlacement: geometry.resolvedPlacement.name,
-      showFAB: widget.showFAB,
-    );
-  }
+      return NativeWorkspaceShell(
+        workspace: widget.layout(geometry, size, () => _openDockSettings(size)),
+        surfaceBounds: geometry.surfaceBounds,
+        onNavigationPressed: widget.onNavigationPressed,
+        accountButton: widget.accountButton,
+        onGlobalActionsPressed: widget.onGlobalActionsPressed,
+        dockPlacement: geometry.resolvedPlacement.name,
+        showFAB: widget.showFAB,
+      );
+    },
+  );
 }

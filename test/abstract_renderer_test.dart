@@ -49,7 +49,7 @@ void main() {
 
     test('enrollRenderer twice throws StateError', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -62,7 +62,7 @@ void main() {
 
     test('enrollRenderer after unroll succeeds', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -76,7 +76,7 @@ void main() {
   group('AbstractRenderer - State Changes', () {
     test('onStateChange receives notifications', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -91,7 +91,7 @@ void main() {
 
     test('multiple renderers receive same notifications', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer1 = MockRenderer();
       final renderer2 = MockRenderer();
 
@@ -127,7 +127,7 @@ void main() {
   group('AbstractRenderer - Unroll', () {
     test('unrollRenderer stops notifications', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -142,7 +142,7 @@ void main() {
 
     test('unrollRenderer is idempotent', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -163,7 +163,7 @@ void main() {
 
     test('unrollRenderer does not affect other renderers', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer1 = MockRenderer();
       final renderer2 = MockRenderer();
 
@@ -182,7 +182,7 @@ void main() {
   group('AbstractRenderer - Dispose', () {
     test('disposeRenderer unrolls and clears references', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -198,7 +198,7 @@ void main() {
 
     test('disposeRenderer is idempotent', () {
       final router = StateRouter();
-      final handle = router.register('test.renderer', {});
+      final handle = router.register('test.renderer', <String, dynamic>{});
       final renderer = MockRenderer();
 
       renderer.enrollRenderer(router, handle);
@@ -263,9 +263,9 @@ void main() {
 
     test('renderer with hierarchical state paths', () {
       final router = StateRouter();
-      final appHandle = router.register('app', {});
-      final workspaceHandle = router.register('app.workspace', {});
-      final surfaceHandle = router.register('app.workspace.surface', {});
+      final appHandle = router.register('app', <String, dynamic>{});
+      final workspaceHandle = router.register('app.workspace', <String, dynamic>{});
+      final surfaceHandle = router.register('app.workspace.surface', <String, dynamic>{});
 
       final appRenderer = MockRenderer();
       final workspaceRenderer = MockRenderer();

@@ -1,30 +1,25 @@
-# MJUX documentation
+# MJUX
 
-MJUX is a Flutter package for reusable interfaces. The `0.1.0` prototype
-implements `FormEditor1` and opens independent surfaces in a consuming app.
-The package can be used as a local dependency for evaluation.
+MJUX provides the shared Flutter app, record workspace and controls used by
+Dataset. Import [package:mjux/mjux.dart](../lib/mjux.dart). Use JCore for
+application state, record drafts and data access.
 
-| Folder | Purpose | Current status |
-| --- | --- | --- |
-| [architecture](architecture/README.md) | Goals, terminology, principles, and boundaries that guide development. | Initial direction. |
-| [plan](plan/README.md) | Working plan, priorities, open decisions, and acceptance criteria. | Form editor prototype in place. |
-| [feature](feature/README.md) | Record of functionality completed from the plan. | Independent form surfaces with host-owned saving. |
-| [api](api/README.md) | Documentation for the current implemented API available to consuming apps. | `FormEditor1`, `Utility`, `Surface`, and `SurfaceView`. |
+| Directory | Responsibility |
+| --- | --- |
+| [app](../lib/src/app/) | Sign-in, channel selection and the signed-in window |
+| [workspace](../lib/src/workspace/) | Navigation, host actions, dock preferences and geometry |
+| [panel](../lib/src/panel/) | One active Collection, Inspection or Form with a title and a toolbar |
+| [control](../lib/src/control/) | Selectors, related labels, password dialog and auxiliary data display |
+| [renderer](../lib/src/renderer/) | Typed StateRouter observers and renderer selection |
 
-## Documentation workflow
+Start with the [API](api/README.md), [architecture](architecture/README.md)
+and [renderer guide](staterouter-usage-guide.md). See the [feature record](feature/README.md)
+and [development plan](plan/README.md) for coverage and future work.
 
-1. Record the purpose, rules, and boundaries in architecture documentation.
-2. Track planned work and acceptance criteria in the working plan.
-3. When a feature is implemented and verified, record its delivered behavior in
-   the feature documentation and update its status in the plan.
-4. Document the public API that actually exists in the relevant release or
-   current repository stage. Update the API documentation when it changes.
+## Local checks
 
-Design ideas and illustrative examples belong in architecture or plan until
-they are implemented. Feature and API documentation must describe the
-implemented behavior, with limitations and the applicable version or commit.
-
-The [original development guideline](mjux-development-guideline.md) provides
-historical context. The [current architecture](architecture/README.md) places
-Storyboard within Catalog alongside Form, Workspace, and Collection, and
-calls the runtime Utility.
+Place the JCore checkout next to MJUX. Run `flutter pub get`, `flutter analyze`
+and `flutter test` at the package root. The only example is
+[Hello World](../example/lib/main.dart). Run `flutter test` and
+`flutter run -d macos` from [example/](../example/) to try it.
+It renders a single MJUX panel without a server or database.

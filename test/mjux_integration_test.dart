@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/jux.dart' as jux;
 import 'package:mjux/mjux.dart';
@@ -9,7 +10,7 @@ void main() {
       expect(errors, isEmpty, reason: errors.join('; '));
     });
 
-    test('desk workspace renders with navigation rail', () async {
+    test('desk workspace validates its destinations', () async {
       final workspace = jux.WorkspaceDef(
         key: 'test_workspace',
         schemaVersion: 1,
@@ -36,7 +37,11 @@ void main() {
         destinations: const [
           jux.DestinationDef(id: 'home', label: 'Home', viewKey: 'home_view'),
           jux.DestinationDef(id: 'data', label: 'Data', viewKey: 'data_view'),
-          jux.DestinationDef(id: 'account', label: 'Account', viewKey: 'account_view'),
+          jux.DestinationDef(
+            id: 'account',
+            label: 'Account',
+            viewKey: 'account_view',
+          ),
         ],
         initialDestination: 'home',
       );
@@ -44,21 +49,18 @@ void main() {
       expect(workspace.validate(), isEmpty);
     });
 
-    test('panel builders are registered', () {
-      registerDefaultBuilders();
-
-      expect(
-        PanelBuilderRegistry.get(jux.UIX.collectionPanel.i),
-        isNotNull,
-      );
-      expect(
-        PanelBuilderRegistry.get(jux.UIX.inspectionPanel.i),
-        isNotNull,
-      );
-      expect(
-        PanelBuilderRegistry.get(jux.UIX.formPanel.i),
-        isNotNull,
-      );
+    test('the renderer registry accepts the three record panel types', () {
+      const registry = RendererRegistry.defaults();
+      for (final type in [
+        jux.UIX.collectionPanel,
+        jux.UIX.inspectionPanel,
+        jux.UIX.formPanel,
+      ]) {
+        expect(
+          registry.render(RendererRole.panel, type.i, const SizedBox()),
+          isA<Widget>(),
+        );
+      }
     });
 
     test('full view definition validates placement', () {
@@ -67,7 +69,10 @@ void main() {
         schemaVersion: 1,
         uix: jux.UIX.recordWorkspace,
         title: 'Storage Profiles',
-        supportedWorkspaces: [jux.UIX.deskWorkspace.i, jux.UIX.mobileWorkspace.i],
+        supportedWorkspaces: [
+          jux.UIX.deskWorkspace.i,
+          jux.UIX.mobileWorkspace.i,
+        ],
         viewModelBinding: 'composed',
         panels: const jux.PanelComposition(
           desktop: jux.DesktopPanels(
@@ -77,10 +82,7 @@ void main() {
           ),
           mobile: jux.MobilePanels(
             startingPanel: 'collection_panel',
-            transitions: {
-              'select': 'inspection_panel',
-              'edit': 'form_panel',
-            },
+            transitions: {'select': 'inspection_panel', 'edit': 'form_panel'},
           ),
         ),
       );

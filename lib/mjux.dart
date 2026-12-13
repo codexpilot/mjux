@@ -1,34 +1,26 @@
-export 'src/catalog/form_editor_1.dart';
-export 'src/utility/utility.dart' show Surface, SurfaceView, Utility;
-export 'src/mapping/jsonc_form_binding.dart';
+/// Shared Flutter widgets for JCore-managed record workspaces.
+library;
 
-// MJUX workspaces and builders for JCore JUX integration
-export 'src/jux/workspacex/desk_workspace.dart';
-export 'src/jux/workspacex/mobile_workspace.dart';
-export 'src/jux/workspacex/adaptive_workspace.dart';
-export 'src/jux/panelx/panel_builders.dart';
-export 'src/jux/panelx/panel_top_bar.dart';
-export 'src/jux/panelx/panel_toolbar.dart';
-export 'src/jux/panelx/auxiliary_source_view.dart';
-export 'src/jux/panelx/example_collection_panel.dart';
-
-// Workspace dock placement and geometry system
-export 'src/workspace/dock_placement.dart';
-export 'src/workspace/dock_geometry.dart';
-export 'src/workspace/navigation_destinations.dart';
-
-// Native workspace shell components (universal two-button pattern)
-export 'src/workspace/native_workspace_shell.dart';
-export 'src/workspace/universal_button.dart';
-export 'src/workspace/panel_scaffold.dart';
-export 'src/workspace/workspace_size_class.dart';
+export 'src/app/metax_app.dart';
 export 'src/workspace/adaptive_workspace_renderer.dart';
+export 'src/workspace/dock_geometry.dart';
+export 'src/workspace/dock_placement.dart';
 export 'src/workspace/dock_settings_dialog.dart';
-
-// Fixture loader for testing
-export 'src/fixtures/storage_profiles_fixture.dart';
-
-// State management and renderer integration
-export 'src/state/abstract_renderer.dart';
-export 'src/metax/metax_controls.dart';
-export 'src/workspace/workspace_host_binding.dart';
+export 'src/workspace/native_workspace_shell.dart';
+export 'src/workspace/navigation_destinations.dart';
+export 'src/workspace/record_workspace.dart' show MetaXWorkspace;
+export 'src/workspace/universal_button.dart';
+export 'src/workspace/workspace_host.dart';
+export 'src/workspace/workspace_size_class.dart';
+export 'src/panel/form_body.dart';
+export 'src/panel/panel_scaffold.dart';
+export 'src/panel/panel_toolbar.dart';
+export 'src/panel/panel_top_bar.dart';
+export 'src/control/auxiliary_source_view.dart';
+export 'src/control/change_password.dart';
+export 'src/control/dimensional_selector.dart';
+export 'src/control/domain_selector.dart';
+export 'src/control/related_source.dart';
+export 'src/control/typex_selector.dart';
+export 'src/renderer/abstract_renderer.dart';
+export 'src/renderer/renderer_registry.dart';
