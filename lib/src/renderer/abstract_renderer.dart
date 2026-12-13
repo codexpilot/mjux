@@ -13,7 +13,7 @@ import 'package:jcore/jux.dart';
 ///
 /// Provides enroll/unroll lifecycle and delivers state changes via
 /// onStateChange() callback.
-mixin AbstractRenderer {
+mixin IRenderer {
   StateRouter? _router;
   StateHandle? _handle;
   int? _observerToken;
@@ -159,7 +159,7 @@ class StateRenderer<T> extends StatefulWidget {
 }
 
 class _StateRendererState<T> extends State<StateRenderer<T>>
-    with AbstractRenderer {
+    with IRenderer {
   late T _state;
 
   void _bind() {

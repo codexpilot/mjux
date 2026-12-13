@@ -1,7 +1,7 @@
-/// Full-stack integration tests for StateRouter + AbstractRenderer + Flutter.
+/// Full-stack integration tests for StateRouter + IRenderer + Flutter.
 ///
 /// These tests verify the complete architecture working end-to-end:
-/// - StateRouter → AbstractRenderer → Flutter UI
+/// - StateRouter → IRenderer → Flutter UI
 /// - User interactions → State updates → UI rebuilds
 /// - Multiple panels observing same state
 /// - Full lifecycle with real Flutter widgets
@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/jux.dart';
 import 'package:mjux/mjux.dart';
 
-/// Simple test panel using AbstractRenderer
+/// Simple test panel using IRenderer
 class TestPanel extends StatefulWidget {
   const TestPanel({
     super.key,
@@ -29,7 +29,7 @@ class TestPanel extends StatefulWidget {
   State<TestPanel> createState() => _TestPanelState();
 }
 
-class _TestPanelState extends State<TestPanel> with AbstractRenderer {
+class _TestPanelState extends State<TestPanel> with IRenderer {
   String _value = '';
   int _counter = 0;
 
@@ -85,7 +85,7 @@ class _TestPanelState extends State<TestPanel> with AbstractRenderer {
 
 void main() {
   group(
-    'Full Stack Integration - StateRouter + AbstractRenderer + Flutter',
+    'Full Stack Integration - StateRouter + IRenderer + Flutter',
     () {
       testWidgets('complete flow: register → enroll → notify → UI update', (
         tester,

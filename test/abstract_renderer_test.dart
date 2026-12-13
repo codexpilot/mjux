@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/jux.dart';
 import 'package:mjux/mjux.dart';
 
-/// Mock renderer for testing AbstractRenderer mixin
-class MockRenderer with AbstractRenderer {
+/// Mock renderer for testing IRenderer mixin
+class MockRenderer with IRenderer {
   final List<Map<String, dynamic>> stateChanges = [];
   Map<String, dynamic>? initialState;
 
