@@ -7,7 +7,7 @@ Use the same JCore checkout throughout a consuming app.
 
 ## Application
 
-Wrap [MetaXApp](../../lib/src/app/metax_app.dart) in the host's Material app.
+Wrap [JuxApp](../../lib/src/app/jux_app.dart) in the host's Material app.
 The host supplies the app ID, title, a stable JCore gateway, and any permitted
 global actions. The host closes the HTTP client it creates.
 
@@ -15,24 +15,26 @@ global actions. The host closes the HTTP client it creates.
 import 'package:jcore/metax.dart';
 import 'package:mjux/mjux.dart';
 
-MetaXApp buildApp(MetaXGateway gateway) => MetaXApp(
+JuxApp buildApp(ApiGateway gateway) => JuxApp(
   appId: 'dataset',
   title: 'Dataset',
   gateway: gateway,
 );
 ```
 
-`MetaXApp` creates and disposes its JCore app controller. It validates the
+`JuxApp` creates and disposes its JCore app controller. It validates the
 workspace schema before showing the channel selector. The selected window
 supplies both the record controller and the scoped catalog data source.
 
 ## Workspace
 
 Hosts that already own the JCore session can mount
-[MetaXWorkspace](../../lib/src/workspace/record_workspace.dart) directly.
-Pass the window's `RecordWorkspaceController`, its `MetaXDataSource` and a
+[Workspace](../../lib/src/workspace/workspace.dart) directly.
+Pass `controller: window.workspace`, `client: window` and a
 [WorkspaceHost](../../lib/src/workspace/workspace_host.dart) for the same
 channel. The caller owns the controller lifetime in this case.
+The window implements JCore’s read-only `IWorkspaceData` contract. JCore keeps
+the raw gateway behind its session and query services.
 
 `WorkspaceHost` carries the session, authorized destinations, command
 permissions, account callbacks, optional discard confirmation and
@@ -46,12 +48,25 @@ size and a callback to open settings. Use `onNavigationPressed` to open the
 host's navigation. `DockGeometry.headerInsets` computes the header space
 for a resolved placement.
 
+## Catalogs and account actions
+
+[DomainSelector](../../lib/src/control/domain_selector.dart) accepts an
+`IDomainSource`. Use `app.data!` for the initial channel list and the
+selected window for a form. The flat and dimensional TypeX selectors
+accept an `ITypeSource`. Both selectors and the inspection label share
+[loading and retry behavior](../../lib/src/control/type_catalog_builder.dart).
+Retry requests a new snapshot even if the previous response was empty.
+
+Related labels use `loadLabels: window.resolveRelatedLabels`. The password
+dialog accepts only `onSubmit: window.changePassword`. A read-only example
+can supply catalog data without implementing an account operation.
+
 ## Panels and controls
 
 [RecordPanel](../../lib/src/panel/record_panel.dart) is internal. The active
 panel definition selects the body and commands. `PanelTopBar` and
 `PanelToolbar` each use 60 dp. The toolbar moves commands that do not fit
-into its menu. `MetaXFormBody` binds fields to the current edit visit and
+into its menu. `FormBody` binds fields to the current edit visit and
 keeps Flutter text selection and composition local.
 
 Use [RendererRegistry](../../lib/src/renderer/renderer_registry.dart) for

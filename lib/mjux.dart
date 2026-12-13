@@ -1,14 +1,14 @@
 /// Shared Flutter widgets for JCore-managed record workspaces.
 library;
 
-export 'src/app/metax_app.dart';
+export 'src/app/jux_app.dart';
 export 'src/workspace/adaptive_workspace_renderer.dart';
 export 'src/workspace/dock_geometry.dart';
 export 'src/workspace/dock_placement.dart';
 export 'src/workspace/dock_settings_dialog.dart';
 export 'src/workspace/native_workspace_shell.dart';
 export 'src/workspace/navigation_destinations.dart';
-export 'src/workspace/record_workspace.dart' show MetaXWorkspace;
+export 'src/workspace/workspace.dart' show Workspace;
 export 'src/workspace/universal_button.dart';
 export 'src/workspace/workspace_host.dart';
 export 'src/workspace/workspace_size_class.dart';

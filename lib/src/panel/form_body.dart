@@ -11,8 +11,8 @@ import '../control/typex_selector.dart';
 ///
 /// The panel supplies the surrounding [Form], validates it before Save, and
 /// keys this body by edit visit. The Surface retains the draft across rebuilds.
-class MetaXFormBody extends StatelessWidget {
-  const MetaXFormBody({
+class FormBody extends StatelessWidget {
+  const FormBody({
     super.key,
     required this.panel,
     required this.record,
@@ -31,7 +31,7 @@ class MetaXFormBody extends StatelessWidget {
   bindField;
   final jux.PanelDef panel;
   final Map<String, dynamic> record;
-  final MetaXDataSource client;
+  final IWorkspaceData client;
   final int? channelId;
   final void Function(String field, Object? value) onChanged;
 

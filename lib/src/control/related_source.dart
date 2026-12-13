@@ -8,13 +8,18 @@ import 'auxiliary_source_view.dart';
 class RelatedSourceSection extends StatefulWidget {
   const RelatedSourceSection({
     super.key,
-    required this.client,
+    required this.loadLabels,
     required this.source,
     required this.record,
     required this.channelId,
   });
 
-  final MetaXDataSource client;
+  final Future<RelatedLabels> Function({
+    required jux.RelatedSourceDef source,
+    required Map<String, dynamic> selectedRecord,
+    required int channelId,
+  })
+  loadLabels;
   final jux.RelatedSourceDef source;
   final Map<String, dynamic> record;
   final int channelId;
@@ -38,7 +43,7 @@ class _RelatedSourceSectionState extends State<RelatedSourceSection> {
   @override
   void didUpdateWidget(RelatedSourceSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.client != widget.client ||
+    if (oldWidget.loadLabels != widget.loadLabels ||
         oldWidget.source != widget.source ||
         oldWidget.channelId != widget.channelId ||
         oldWidget.record['i'] != widget.record['i'] ||
@@ -55,7 +60,7 @@ class _RelatedSourceSectionState extends State<RelatedSourceSection> {
       _mayBeTruncated = false;
     });
     try {
-      final result = await widget.client.resolveRelatedLabels(
+      final result = await widget.loadLabels(
         source: widget.source,
         selectedRecord: widget.record,
         channelId: widget.channelId,

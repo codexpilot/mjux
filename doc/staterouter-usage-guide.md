@@ -2,7 +2,7 @@
 
 JCore registers the app, workspace and each retained record surface.
 MJUX observes those owners through
-[StateRenderer](../lib/src/renderer/abstract_renderer.dart).
+[StateRenderer](../lib/src/renderer/renderer.dart).
 The observer owns its subscription. The controller owns the record and draft.
 
 ## Bind a surface
@@ -12,7 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:jcore/jux.dart';
 import 'package:mjux/mjux.dart';
 
-Widget recordCount(RecordWorkspaceController workspace, SurfaceController surface) {
+Widget recordCount(WorkspaceController workspace, SurfaceController surface) {
   return StateRenderer<SurfaceController>(
     router: workspace.router,
     handle: surface.handle,
@@ -42,7 +42,7 @@ can reparent an editor while the same JCore owner stays attached.
 
 ## Custom widgets
 
-For a custom stateful widget, use `AbstractRenderer.bindRenderer<T>` in
+For a custom stateful widget, use `IRenderer.bindRenderer<T>` in
 `initState`, call `unrollRenderer()` before switching targets, and call
 `disposeRenderer()` during disposal. Avoid retaining a second copy of
 the record in the widget.

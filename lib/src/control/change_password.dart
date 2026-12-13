@@ -1,13 +1,17 @@
 import 'dart:convert';
 
-import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Changes the current account password without discarding the workspace draft.
 class ChangePasswordDialog extends StatefulWidget {
-  const ChangePasswordDialog({required this.client, super.key});
+  const ChangePasswordDialog({required this.onSubmit, super.key});
 
-  final MetaXDataSource client;
+  final Future<void> Function({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  })
+  onSubmit;
 
   @override
   State<ChangePasswordDialog> createState() => _ChangePasswordDialogState();
@@ -50,7 +54,7 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
       _error = null;
     });
     try {
-      await widget.client.changePassword(
+      await widget.onSubmit(
         currentPassword: _current.text,
         newPassword: password,
         confirmPassword: _confirm.text,

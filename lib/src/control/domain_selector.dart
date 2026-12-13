@@ -16,7 +16,7 @@ class DomainSelector extends StatefulWidget {
     this.channelId,
   });
 
-  final MetaXDomainSource client;
+  final IDomainSource client;
   final int? value;
   final String label;
   final ValueChanged<int?> onChanged;
@@ -45,14 +45,14 @@ class _DomainSelectorState extends State<DomainSelector> {
     if (oldWidget.client != widget.client) _loadDomains();
   }
 
-  Future<void> _loadDomains() async {
+  Future<void> _loadDomains({bool refresh = false}) async {
     final generation = ++_requestGeneration;
     setState(() {
       _domains = null;
       _failed = false;
     });
     try {
-      final domains = await widget.client.getDomains();
+      final domains = await widget.client.getDomains(refresh: refresh);
       if (!mounted || generation != _requestGeneration) return;
       setState(() => _domains = domains);
     } catch (_) {
@@ -73,6 +73,7 @@ class _DomainSelectorState extends State<DomainSelector> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TextFormField(
+            key: ValueKey(widget.value),
             initialValue: widget.value?.toString() ?? '',
             readOnly: true,
             decoration: InputDecoration(
@@ -81,12 +82,16 @@ class _DomainSelectorState extends State<DomainSelector> {
               errorText: 'Failed to load domains',
             ),
           ),
-          TextButton(onPressed: _loadDomains, child: const Text('Retry')),
+          TextButton(
+            onPressed: () => _loadDomains(refresh: true),
+            child: const Text('Retry'),
+          ),
         ],
       );
     }
     if (domains == null) {
       return TextFormField(
+        key: ValueKey(widget.value),
         initialValue: widget.value?.toString() ?? '',
         enabled: false,
         decoration: InputDecoration(
@@ -116,7 +121,10 @@ class _DomainSelectorState extends State<DomainSelector> {
               helperText: 'No domains available',
             ),
           ),
-          TextButton(onPressed: _loadDomains, child: const Text('Retry')),
+          TextButton(
+            onPressed: () => _loadDomains(refresh: true),
+            child: const Text('Retry'),
+          ),
         ],
       );
     }
@@ -125,7 +133,7 @@ class _DomainSelectorState extends State<DomainSelector> {
     final currentIsMissing =
         value != null && !domains.any((d) => d.id == value);
     return DropdownButtonFormField<int>(
-      key: ValueKey(value),
+      key: ValueKey((widget.mode, widget.channelId, value)),
       initialValue: value,
       isExpanded: true,
       decoration: InputDecoration(

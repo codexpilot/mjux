@@ -1,7 +1,7 @@
 # MJUX architecture
 
 The host supplies its identity, theme, gateway and authorized actions.
-[MetaXApp](../../lib/src/app/metax_app.dart) renders the JCore app controller.
+[JuxApp](../../lib/src/app/jux_app.dart) renders the JCore app controller.
 Each authorized window has a JCore record workspace controller. Windows
 attached to the same signed-in data scope share its StateRouter and DbContext.
 
@@ -13,7 +13,7 @@ attached to the same signed-in data scope share its StateRouter and DbContext.
 | JCore | Owns the session, destination history, retained surfaces, data queries, cache invalidation and sparse drafts. |
 | MJUX | Observes typed state and manages Flutter layout, controls, focus, navigation widgets, dialogs and dock preferences. |
 
-The [record workspace](../../lib/src/workspace/record_workspace.dart) mounts
+The [record workspace](../../lib/src/workspace/workspace.dart) mounts
 one [record panel](../../lib/src/panel/record_panel.dart) for its active
 surface. The panel submits commands through the workspace controller and
 binds field updates to the active edit visit. A widget can detach while its

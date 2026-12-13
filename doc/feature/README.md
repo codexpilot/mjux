@@ -2,8 +2,8 @@
 
 ## Record editing
 
-Dataset opens [MetaXApp](../../lib/src/app/metax_app.dart) and uses the same
-[workspace](../../lib/src/workspace/record_workspace.dart) for ModelX and
+Dataset opens [JuxApp](../../lib/src/app/jux_app.dart) and uses the same
+[workspace](../../lib/src/workspace/workspace.dart) for ModelX and
 TableX. JCore owns the current record, draft and query cache. The Flutter
 view retains field focus and cursor position through dock changes.
 

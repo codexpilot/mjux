@@ -38,29 +38,29 @@ Future<bool> confirmDiscard(
     false;
 
 /// One live panel. A dock change moves its bounds without replacing the editor.
-class MetaXWorkspace extends StatefulWidget {
-  const MetaXWorkspace({
+class Workspace extends StatefulWidget {
+  const Workspace({
     super.key,
     required this.controller,
     required this.client,
     required this.host,
     this.registry = const RendererRegistry.defaults(),
   });
-  final jux.RecordWorkspaceController controller;
-  final MetaXDataSource client;
+  final jux.WorkspaceController controller;
+  final IWorkspaceData client;
   final WorkspaceHost host;
   final RendererRegistry registry;
   int get channelId => host.session.channelId;
 
   @override
-  State<MetaXWorkspace> createState() => _MetaXWorkspaceState();
+  State<Workspace> createState() => _WorkspaceState();
 }
 
-class _MetaXWorkspaceState extends State<MetaXWorkspace> {
+class _WorkspaceState extends State<Workspace> {
   final _scaffold = GlobalKey<ScaffoldState>();
   final _storage = PageStorageBucket();
   VoidCallback? _settings;
-  jux.RecordWorkspaceController get _owner => widget.controller;
+  jux.WorkspaceController get _owner => widget.controller;
   WorkspaceHost get _host => widget.host;
   List<jux.DestinationDef> get _destinations => _owner.workspace.destinations
       .where((d) => _host.authorizedDestinationIds.contains(d.id))
@@ -161,7 +161,7 @@ class _MetaXWorkspaceState extends State<MetaXWorkspace> {
 
   @override
   Widget build(BuildContext context) =>
-      StateRenderer<jux.RecordWorkspaceController>(
+      StateRenderer<jux.WorkspaceController>(
         router: _owner.router,
         handle: _owner.handle,
         builder: (context, owner) {

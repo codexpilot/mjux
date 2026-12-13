@@ -3,6 +3,7 @@ import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../control/related_source.dart';
+import '../control/type_catalog_builder.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import '../workspace/workspace_host.dart';
@@ -23,9 +24,9 @@ class RecordPanel extends StatefulWidget {
     required this.confirmDiscard,
   });
 
-  final jux.RecordWorkspaceController controller;
+  final jux.WorkspaceController controller;
   final jux.SurfaceController surface;
-  final MetaXDataSource client;
+  final IWorkspaceData client;
   final WorkspaceHost host;
   final RendererRegistry registry;
   final EdgeInsets offsets;
@@ -37,7 +38,7 @@ class RecordPanel extends StatefulWidget {
 
 class _RecordPanelState extends State<RecordPanel> {
   final _form = GlobalKey<FormState>();
-  jux.RecordWorkspaceController get _owner => widget.controller;
+  jux.WorkspaceController get _owner => widget.controller;
 
   bool _permitted(String command) =>
       widget.host.destinationPermissions[_owner.activeDestination]?.contains(
@@ -141,7 +142,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         'save' =>
                           !current.isSaving &&
                               current.hasChanges &&
-                              MetaXFormBody.canSave(
+                              FormBody.canSave(
                                 panel,
                                 current.draftRecord!,
                               ),
@@ -227,7 +228,7 @@ class _RecordPanelState extends State<RecordPanel> {
           for (final source in panel.auxiliarySources)
             RelatedSourceSection(
               key: ValueKey(source.key),
-              client: widget.client,
+              loadLabels: widget.client.resolveRelatedLabels,
               record: row,
               source: source,
               channelId: widget.host.session.channelId,
@@ -238,7 +239,7 @@ class _RecordPanelState extends State<RecordPanel> {
     final visit = state.currentVisit!;
     return Form(
       key: _form,
-      child: MetaXFormBody(
+      child: FormBody(
         key: ValueKey(visit),
         registry: registry,
         panel: panel,
@@ -261,47 +262,27 @@ class _RecordPanelState extends State<RecordPanel> {
   }
 }
 
-class _TypeLabel extends StatefulWidget {
+class _TypeLabel extends StatelessWidget {
   const _TypeLabel({
     required this.client,
     required this.id,
     required this.group,
   });
-  final MetaXDataSource client;
+
+  final ITypeSource client;
   final String id;
   final int group;
-  @override
-  State<_TypeLabel> createState() => _TypeLabelState();
-}
-
-class _TypeLabelState extends State<_TypeLabel> {
-  late Future<List<TypeXEntry>> _types = widget.client.getTypeXCatalog(
-    group: widget.group,
-  );
-  @override
-  void didUpdateWidget(_TypeLabel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.group != widget.group || oldWidget.client != widget.client) {
-      _types = widget.client.getTypeXCatalog(group: widget.group);
-    }
-  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<TypeXEntry>>(
-    future: _types,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return TextButton(
-          onPressed: () => setState(
-            () => _types = widget.client.getTypeXCatalog(group: widget.group),
-          ),
-          child: Text('${widget.id} · Retry'),
-        );
-      }
-      final type = snapshot.data
-          ?.where((e) => e.id.toString() == widget.id)
-          .firstOrNull;
-      return Text(type == null ? widget.id : '${type.name} (${widget.id})');
+  Widget build(BuildContext context) => TypeCatalogBuilder(
+    source: client,
+    group: group,
+    placeholder: (retry) => retry == null
+        ? Text(id)
+        : TextButton(onPressed: retry, child: Text('$id · Retry')),
+    builder: (types) {
+      final type = types.where((e) => e.id.toString() == id).firstOrNull;
+      return Text(type == null ? id : '${type.name} ($id)');
     },
   );
 }

@@ -7,12 +7,12 @@ import '../renderer/renderer_registry.dart';
 import '../workspace/workspace_host.dart';
 import '../control/change_password.dart';
 import '../control/domain_selector.dart';
-import '../workspace/record_workspace.dart';
+import '../workspace/workspace.dart';
 
 /// Renders the bootstrap controller and mounts the authorized window only
 /// after both catalog activation and channel selection.
-class MetaXApp extends StatefulWidget {
-  const MetaXApp({
+class JuxApp extends StatefulWidget {
+  const JuxApp({
     super.key,
     required this.appId,
     required this.title,
@@ -24,27 +24,27 @@ class MetaXApp extends StatefulWidget {
   });
   final String appId;
   final String title;
-  final MetaXGateway gateway;
+  final ApiGateway gateway;
   final String username;
   final String password;
   final List<WorkspaceAction> actions;
   final RendererRegistry registry;
 
   @override
-  State<MetaXApp> createState() => _MetaXAppState();
+  State<JuxApp> createState() => _JuxAppState();
 }
 
-class _MetaXAppState extends State<MetaXApp> {
-  late MetaXAppController _app = _create();
+class _JuxAppState extends State<JuxApp> {
+  late JuxAppController _app = _create();
 
-  MetaXAppController _create() => MetaXAppController(
+  JuxAppController _create() => JuxAppController(
     appId: widget.appId,
     client: widget.gateway,
     validateSchema: (schema) => widget.registry.validate(schema),
   );
 
   @override
-  void didUpdateWidget(MetaXApp oldWidget) {
+  void didUpdateWidget(JuxApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.gateway != widget.gateway ||
         oldWidget.appId != widget.appId) {
@@ -59,11 +59,11 @@ class _MetaXAppState extends State<MetaXApp> {
     super.dispose();
   }
 
-  Future<void> _changePassword(MetaXWindow window) async {
+  Future<void> _changePassword(JuxWindow window) async {
     final changed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ChangePasswordDialog(client: window),
+      builder: (_) => ChangePasswordDialog(onSubmit: window.changePassword),
     );
     if (mounted && window == _app.window() && changed == true) {
       ScaffoldMessenger.of(context)
@@ -72,14 +72,14 @@ class _MetaXAppState extends State<MetaXApp> {
   }
 
   @override
-  Widget build(BuildContext context) => StateRenderer<MetaXAppController>(
+  Widget build(BuildContext context) => StateRenderer<JuxAppController>(
     router: _app.router,
     handle: _app.handle,
     builder: (context, app) =>
         widget.registry.render(RendererRole.app, null, _page(context, app)),
   );
 
-  Widget _page(BuildContext context, MetaXAppController app) {
+  Widget _page(BuildContext context, JuxAppController app) {
     if (app.stage == MetaXStage.selectingChannel) {
       return _ChannelPage(
         key: ObjectKey(app.data),
@@ -108,7 +108,7 @@ class _MetaXAppState extends State<MetaXApp> {
       return widget.registry.render(
         RendererRole.workspace,
         workspace.workspace.uix.i,
-        MetaXWorkspace(
+        Workspace(
           key: ObjectKey(window),
           controller: workspace,
           client: window,
@@ -138,7 +138,7 @@ class _ChannelPage extends StatefulWidget {
     required this.onSignOut,
   });
 
-  final MetaXDomainSource client;
+  final IDomainSource client;
   final ValueChanged<int> onSelect;
   final VoidCallback onSignOut;
 

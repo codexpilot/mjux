@@ -1,6 +1,8 @@
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'type_catalog_builder.dart';
+
 /// A dimensional selector for table types (TypeX group 4).
 ///
 /// Instead of showing 86+ types in a flat dropdown, this widget presents
@@ -12,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// When all 4 dimensions are selected, the widget finds the matching TypeX
 /// entry and returns its ID via onChanged callback.
-class DimensionalTypeXSelector extends StatefulWidget {
+class DimensionalTypeXSelector extends StatelessWidget {
   const DimensionalTypeXSelector({
     super.key,
     required this.client,
@@ -24,8 +26,7 @@ class DimensionalTypeXSelector extends StatefulWidget {
     this.validator,
   });
 
-  /// The MetaXDataSource instance for fetching TypeX catalog.
-  final MetaXDataSource client;
+  final ITypeSource client;
 
   /// The currently selected TypeX ID.
   final int? value;
@@ -46,16 +47,28 @@ class DimensionalTypeXSelector extends StatefulWidget {
   final String? Function(int?)? validator;
 
   @override
-  State<DimensionalTypeXSelector> createState() =>
-      _DimensionalTypeXSelectorState();
+  Widget build(BuildContext context) => TypeCatalogBuilder(
+    source: client,
+    group: group,
+    label: label,
+    dimensional: true,
+    builder: (entries) =>
+        _Dimensions(key: ObjectKey(entries), catalog: entries, field: this),
+  );
 }
 
-class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
-  List<TypeXEntry>? _catalog;
-  DimensionCatalog? _dimensions;
-  bool _loading = false;
-  Object? _error;
-  int _requestGeneration = 0;
+class _Dimensions extends StatefulWidget {
+  const _Dimensions({super.key, required this.catalog, required this.field});
+
+  final List<TypeXEntry> catalog;
+  final DimensionalTypeXSelector field;
+
+  @override
+  State<_Dimensions> createState() => _DimensionsState();
+}
+
+class _DimensionsState extends State<_Dimensions> {
+  late final _dimensions = DimensionCatalog.fromTypeXEntries(widget.catalog);
   bool _awaitingEmittedValue = false;
   int? _emittedValue;
 
@@ -69,53 +82,16 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
   @override
   void initState() {
     super.initState();
-    _loadCatalog();
+    _initializeFromValue();
   }
 
   @override
-  void didUpdateWidget(DimensionalTypeXSelector oldWidget) {
+  void didUpdateWidget(_Dimensions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.group != widget.group || oldWidget.client != widget.client) {
+    if (oldWidget.field.value != widget.field.value) {
+      final echo = _awaitingEmittedValue && widget.field.value == _emittedValue;
       _awaitingEmittedValue = false;
-      _loadCatalog();
-    } else if (oldWidget.value != widget.value) {
-      if (_awaitingEmittedValue && widget.value == _emittedValue) {
-        _awaitingEmittedValue = false;
-      } else {
-        _awaitingEmittedValue = false;
-        _initializeFromValue();
-      }
-    }
-  }
-
-  Future<void> _loadCatalog() async {
-    if (!mounted) return;
-    final generation = ++_requestGeneration;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final entries = await widget.client.getTypeXCatalog(group: widget.group);
-      final activeCatalog = entries.where((e) => e.isActive).toList();
-      final dimensions = DimensionCatalog.fromTypeXEntries(activeCatalog);
-
-      if (mounted && generation == _requestGeneration) {
-        setState(() {
-          _catalog = activeCatalog;
-          _dimensions = dimensions;
-          _loading = false;
-          _initializeFromValue();
-        });
-      }
-    } catch (error) {
-      if (mounted && generation == _requestGeneration) {
-        setState(() {
-          _error = error;
-          _loading = false;
-        });
-      }
+      if (!echo) _initializeFromValue();
     }
   }
 
@@ -125,9 +101,11 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
     _selectedDataType = null;
     _selectedStructure = null;
     _matchedType = null;
-    if (widget.value == null || _catalog == null) return;
+    if (widget.field.value == null) return;
 
-    final entry = _catalog!.where((e) => e.id == widget.value).firstOrNull;
+    final entry = widget.catalog
+        .where((e) => e.id == widget.field.value)
+        .firstOrNull;
     if (entry == null) return;
 
     final dims = TableTypeDimensions.parse(entry.name);
@@ -156,7 +134,7 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
       structure: _selectedStructure!,
     );
 
-    final match = _catalog?.where((entry) {
+    final match = widget.catalog.where((entry) {
       final dims = TableTypeDimensions.parse(entry.name);
       return dims?.scope == targetDims.scope &&
           dims?.algorithm == targetDims.algorithm &&
@@ -170,38 +148,36 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
 
     _emittedValue = match?.id;
     _awaitingEmittedValue = true;
-    widget.onChanged(_emittedValue);
+    widget.field.onChanged(_emittedValue);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return _buildLoadingState();
-    if (_error != null) return _buildErrorState();
-    if (_dimensions == null) return _buildEmptyState();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.label != null)
+        if (widget.field.label != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              widget.label!,
+              widget.field.label!,
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
-        if (widget.value != null &&
+        if (widget.field.value != null &&
             _matchedType == null &&
             _selectedScope == null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text('Type ${widget.value} is unavailable in the catalog.'),
+            child: Text(
+              'Type ${widget.field.value} is unavailable in the catalog.',
+            ),
           ),
         _buildDimensionDropdown(
           label: 'Sync Scope',
           value: _selectedScope,
-          options: _dimensions!.scopes,
+          options: _dimensions.scopes,
           onChanged: (value) {
             setState(() => _selectedScope = value);
             _onDimensionChanged();
@@ -211,7 +187,7 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
         _buildDimensionDropdown(
           label: 'ID Generation Algorithm',
           value: _selectedAlgorithm,
-          options: _dimensions!.algorithms,
+          options: _dimensions.algorithms,
           onChanged: (value) {
             setState(() => _selectedAlgorithm = value);
             _onDimensionChanged();
@@ -221,7 +197,7 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
         _buildDimensionDropdown(
           label: 'ID Data Type',
           value: _selectedDataType,
-          options: _dimensions!.dataTypes,
+          options: _dimensions.dataTypes,
           onChanged: (value) {
             setState(() => _selectedDataType = value);
             _onDimensionChanged();
@@ -230,11 +206,11 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
         const SizedBox(height: 12),
         _buildDimensionDropdown(
           label: 'Table Structure',
-          validator: widget.validator == null
+          validator: widget.field.validator == null
               ? null
-              : (_) => widget.validator!(_matchedType?.id),
+              : (_) => widget.field.validator!(_matchedType?.id),
           value: _selectedStructure,
-          options: _dimensions!.structures,
+          options: _dimensions.structures,
           onChanged: (value) {
             setState(() => _selectedStructure = value);
             _onDimensionChanged();
@@ -279,7 +255,7 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
           ),
         );
       }).toList(),
-      onChanged: widget.enabled ? onChanged : null,
+      onChanged: widget.field.enabled ? onChanged : null,
     );
   }
 
@@ -335,70 +311,6 @@ class _DimensionalTypeXSelectorState extends State<DimensionalTypeXSelector> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLoadingState() {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label,
-        border: const OutlineInputBorder(),
-      ),
-      child: const SizedBox(
-        height: 48,
-        child: Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorState() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        InputDecorator(
-          decoration: InputDecoration(
-            labelText: widget.label,
-            border: const OutlineInputBorder(),
-            errorText: 'Failed to load types',
-          ),
-          child: Text(
-            '$_error',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.error,
-              fontSize: 14,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _loadCatalog,
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('Retry'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: widget.label,
-        border: const OutlineInputBorder(),
-      ),
-      child: const Text(
-        'No types available',
-        style: TextStyle(color: Colors.grey, fontSize: 14),
       ),
     );
   }

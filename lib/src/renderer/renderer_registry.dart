@@ -52,7 +52,7 @@ final class RendererRegistry {
     }
   }
 
-  void validate(MetaXWorkspaceSchema schema) {
+  void validate(WorkspaceSchema schema) {
     final workspace = schema.workspace;
     _key(RendererRole.workspace, workspace.uix.i, workspace.key);
     for (final surface in schema.surfaces.values) {
