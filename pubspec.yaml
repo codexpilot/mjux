@@ -11,10 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   jcore:
-    git:
-      url: https://github.com/codexpilot/jcore.git
-      ref: 69741736dd406f2c1c80296a624d8f6800a3eb16
-      path: dart
+    path: ../jcore/dart
   material_ui: ^1.11.0
   shared_preferences: ^2.3.4
 

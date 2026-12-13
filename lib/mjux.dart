@@ -10,6 +10,7 @@ export 'src/jux/panelx/panel_builders.dart';
 export 'src/jux/panelx/panel_top_bar.dart';
 export 'src/jux/panelx/panel_toolbar.dart';
 export 'src/jux/panelx/auxiliary_source_view.dart';
+export 'src/jux/panelx/example_collection_panel.dart';
 
 // Workspace dock placement and geometry system
 export 'src/workspace/dock_placement.dart';
@@ -26,3 +27,6 @@ export 'src/workspace/dock_settings_dialog.dart';
 
 // Fixture loader for testing
 export 'src/fixtures/storage_profiles_fixture.dart';
+
+// State management and renderer integration
+export 'src/state/abstract_renderer.dart';
