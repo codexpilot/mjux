@@ -3,7 +3,7 @@ import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../panel/record_panel.dart';
-import '../renderer/abstract_renderer.dart';
+import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import 'adaptive_workspace_renderer.dart';
 import 'dock_geometry.dart';

@@ -3,7 +3,7 @@ import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../control/related_source.dart';
-import '../renderer/abstract_renderer.dart';
+import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import '../workspace/workspace_host.dart';
 import 'form_body.dart';

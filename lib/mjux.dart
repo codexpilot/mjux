@@ -22,5 +22,5 @@ export 'src/control/dimensional_selector.dart';
 export 'src/control/domain_selector.dart';
 export 'src/control/related_source.dart';
 export 'src/control/typex_selector.dart';
-export 'src/renderer/abstract_renderer.dart';
+export 'src/renderer/renderer.dart';
 export 'src/renderer/renderer_registry.dart';
