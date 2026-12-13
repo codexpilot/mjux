@@ -30,3 +30,5 @@ export 'src/fixtures/storage_profiles_fixture.dart';
 
 // State management and renderer integration
 export 'src/state/abstract_renderer.dart';
+export 'src/metax/metax_controls.dart';
+export 'src/workspace/workspace_host_binding.dart';

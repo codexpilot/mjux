@@ -78,6 +78,7 @@
 /// - Enrollment is single-use: unroll before re-enrolling
 library;
 
+import 'package:flutter/widgets.dart';
 import 'package:jcore/jux.dart';
 
 /// Mixin that connects Flutter State classes to StateRouter.
@@ -105,6 +106,17 @@ mixin AbstractRenderer {
   ///
   /// Throws StateError if already enrolled. Call unrollRenderer() first.
   void enrollRenderer(StateRouter router, StateHandle handle) {
+    final initialState = bindRenderer<Map>(router, handle, (changes) {
+      onStateChange(Map<String, dynamic>.from(changes));
+    });
+    if (initialState.isNotEmpty) {
+      onInitialState(Map<String, dynamic>.from(initialState));
+    }
+  }
+
+  /// Typed owners publish their current state directly. A renderer never
+  /// reconstructs this state by merging partial widget-local copies.
+  T bindRenderer<T>(StateRouter router, StateHandle handle, ValueChanged<T> onChange) {
     if (_observerToken != null) {
       throw StateError(
         'Already enrolled to ${_router.hashCode}:${_handle.toString()}. '
@@ -115,16 +127,9 @@ mixin AbstractRenderer {
     _router = router;
     _handle = handle;
 
-    final (initialState, token) = router.enroll<Map>(handle, (changes) {
-      onStateChange(Map<String, dynamic>.from(changes));
-    });
-
+    final (initialState, token) = router.enroll<T>(handle, onChange);
     _observerToken = token;
-
-    // Deliver initial state without triggering a build
-    if (initialState.isNotEmpty) {
-      onInitialState(Map<String, dynamic>.from(initialState));
-    }
+    return initialState;
   }
 
   /// Unroll from state changes (idempotent).
@@ -189,5 +194,56 @@ mixin AbstractRenderer {
   ///   });
   /// }
   /// ```
-  void onStateChange(Map<String, dynamic> changes);
+  void onStateChange(Map<String, dynamic> changes) {}
+}
+
+
+/// Observes a retained JCore owner for the lifetime of one Flutter element.
+class StateRenderer<T> extends StatefulWidget {
+  const StateRenderer({super.key, required this.router, required this.handle, required this.builder});
+
+  final StateRouter router;
+  final StateHandle handle;
+  final Widget Function(BuildContext context, T state) builder;
+
+  @override
+  State<StateRenderer<T>> createState() => _StateRendererState<T>();
+}
+
+class _StateRendererState<T> extends State<StateRenderer<T>> with AbstractRenderer {
+  late T _state;
+
+  void _bind() {
+    final scope = widget.router;
+    final target = widget.handle;
+    _state = bindRenderer<T>(scope, target, (value) {
+      if (mounted && scope == router && handle == target && isEnrolled) {
+        setState(() => _state = value);
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(StateRenderer<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.router != widget.router || oldWidget.handle != widget.handle) {
+      unrollRenderer();
+      _bind();
+    }
+  }
+
+  @override
+  void dispose() {
+    disposeRenderer();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _state);
 }
