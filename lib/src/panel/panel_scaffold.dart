@@ -12,7 +12,7 @@ import '../workspace/dock_placement.dart';
 /// Scaffold for panels that integrates with native workspace shell.
 ///
 /// Provides an AppBar that:
-/// - Centers on the same row as universal buttons (60dp toolbar height)
+/// - Centers on the same row as universal buttons (50dp toolbar height)
 /// - Reserves corner space for floating buttons
 /// - Supports panel-specific title and actions
 ///
@@ -75,9 +75,7 @@ class PanelScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
-        // Center actions on the same row as 44dp universal buttons
-        // 44dp button + 8dp top margin + 8dp bottom margin = 60dp
-        toolbarHeight: 44 + 2 * 8,
+        toolbarHeight: kPanelBarHeight,
         automaticallyImplyLeading: false,
 
         // Reserve leading space for Navigation button (if not covered by rail)

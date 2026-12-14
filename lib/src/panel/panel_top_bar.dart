@@ -1,10 +1,12 @@
 /// Panel Top Bar component for MJUX native workspace pattern.
 ///
-/// Fixed 60dp title row with title, optional alert badge, and optional trailing button.
+/// Fixed 50dp title row with title, optional alert badge, and optional trailing button.
 /// Applies corner offsets to keep clear of universal buttons (Navigation and Account).
 library;
 
 import 'package:material_ui/material_ui.dart';
+
+import '../workspace/dock_geometry.dart' show kPanelBarHeight;
 
 /// Optional trailing button type for Panel Top Bar.
 enum PanelTopBarAction {
@@ -15,7 +17,7 @@ enum PanelTopBarAction {
   changeMode,
 }
 
-/// Panel Top Bar - fixed 60dp title row.
+/// Panel Top Bar - fixed 50dp title row.
 ///
 /// Contains:
 /// - Title (always present, ellipsis overflow)
@@ -57,7 +59,7 @@ class PanelTopBar extends StatelessWidget {
 
   /// Corner offsets from DockGeometry to keep clear of universal buttons.
   ///
-  /// Typically 64dp left for Navigation, 64dp right for Account.
+  /// Typically 50dp left for Navigation, 50dp right for Account.
   /// Applied only to the Row content, not the Container.
   final EdgeInsets cornerOffsets;
 
@@ -66,7 +68,7 @@ class PanelTopBar extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Container(
-      height: 60.0,
+      height: kPanelBarHeight,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         border: Border(

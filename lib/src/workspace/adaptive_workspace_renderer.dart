@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:jcore/jux.dart' show WorkspaceBar;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../layout/bar_layout.dart';
 import 'dock_geometry.dart';
 import 'dock_placement.dart';
 import 'dock_settings_dialog.dart';
@@ -17,6 +19,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
     required this.accountButton,
     required this.onGlobalActionsPressed,
     this.showFAB = true,
+    this.bar,
   });
 
   final Widget Function(
@@ -29,6 +32,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
   final VoidCallback onNavigationPressed;
   final VoidCallback onGlobalActionsPressed;
   final bool showFAB;
+  final WorkspaceBar? bar;
 
   @override
   State<AdaptiveWorkspaceRenderer> createState() =>
@@ -74,15 +78,32 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     }
   }
 
-  void _openDockSettings(Size size) {
-    final sizeClass = WorkspaceSizeClass.fromWidth(size.width);
+  WorkspaceBar get _bar => widget.bar ?? DockGeometry.defaultBar;
+  final _settings = ValueNotifier<(double, WorkspaceBar)?>(null);
 
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
+
+  void _openDockSettings(Size size) {
+    _settings.value = (size.width, _bar);
     showDialog<void>(
       context: context,
-      builder: (context) => DockSettingsDialog(
-        currentPlacement: _userPlacement,
-        currentSizeClass: sizeClass,
-        onPlacementChanged: _saveDockPlacement,
+      builder: (context) => ValueListenableBuilder(
+        valueListenable: _settings,
+        builder: (context, bounds, _) {
+          final (width, bar) = bounds!;
+          return DockSettingsDialog(
+            currentPlacement: _userPlacement,
+            currentSizeClass: WorkspaceSizeClass.fromWidth(width),
+            sideDockBlockedThrough: bar.allowsSideDock(width)
+                ? null
+                : bar.minWidthForSideDock,
+            onPlacementChanged: _saveDockPlacement,
+          );
+        },
       ),
     );
   }
@@ -91,14 +112,30 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = constraints.biggest;
+      // Dialog routes live outside the embedded workspace's constraints.
+      if (_settings.value != null && _settings.value != (size.width, _bar)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _settings.value = (size.width, _bar);
+        });
+      }
+      final safe = MediaQuery.paddingOf(context);
       final geometry = DockGeometry.calculate(
+        bar: _bar,
         config: DockConfiguration(placement: _userPlacement),
         availableSize: size,
-        safeInsets: MediaQuery.paddingOf(context),
+        safeInsets: safe,
         textDirection: Directionality.of(context),
       );
       return NativeWorkspaceShell(
-        workspace: widget.layout(geometry, size, () => _openDockSettings(size)),
+        workspace: WorkspaceBars(
+          bar: _bar,
+          capacity: _bar.capacityFor(
+            size.width,
+            sideDock: geometry.resolvedPlacement.isSide,
+            horizontalInsets: safe.horizontal,
+          ),
+          child: widget.layout(geometry, size, () => _openDockSettings(size)),
+        ),
         surfaceBounds: geometry.surfaceBounds,
         onNavigationPressed: widget.onNavigationPressed,
         accountButton: widget.accountButton,

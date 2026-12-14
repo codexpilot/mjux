@@ -5,19 +5,23 @@
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/rendering.dart';
+import 'package:jcore/jux.dart' show WorkspaceBar;
 
 import 'dock_placement.dart';
 
 /// Standard dock dimension in density-independent pixels.
 ///
 /// Used for rail width and bottom bar height.
-const double kDockSize = 64.0;
+double get kDockSize => DockGeometry.defaultBar.dock.span.toNum().toDouble();
+
+/// Fixed height of both the Panel title and command rows.
+const double kPanelBarHeight = 50.0;
 
 /// Corner reservation for universal buttons in density-independent pixels.
 ///
-/// Each universal button (Navigation, Account) requires a 64dp zone.
-const double kCornerReservation = 64.0;
+/// Each universal button (Navigation, Account) requires a 50dp zone.
+const double kCornerReservation = kPanelBarHeight;
 
 /// Calculated geometry for the workspace dock and surface bounds.
 ///
@@ -25,6 +29,8 @@ const double kCornerReservation = 64.0;
 /// universal buttons, and workspace panels.
 @immutable
 class DockGeometry {
+  static final defaultBar = WorkspaceBar();
+
   /// Creates dock geometry with calculated values.
   const DockGeometry({
     required this.resolvedPlacement,
@@ -42,13 +48,13 @@ class DockGeometry {
 
   /// Width of the dock in dp.
   ///
-  /// - leftRail/rightRail: 64dp
+  /// - leftRail/rightRail: configured dock span
   /// - bottomBar/hiddenDrawer: 0dp (full width available to surface)
   final double dockWidth;
 
   /// Height of the dock in dp.
   ///
-  /// - bottomBar: 64dp
+  /// - bottomBar: configured dock span
   /// - leftRail/rightRail/hiddenDrawer: 0dp (full height available to surface)
   final double dockHeight;
 
@@ -64,21 +70,28 @@ class DockGeometry {
   /// - top-left: Navigation button
   /// - top-right: Account button
   ///
-  /// The reserved zones are 64dp wide from the respective edges.
+  /// The reserved zones are 50dp wide from the respective edges.
   final EdgeInsets cornerReservations;
 
   /// Header space left clear for the floating navigation and account buttons.
-  static EdgeInsets headerInsets(
-    DockPlacement placement,
-  ) => switch (placement) {
-    DockPlacement.leftRail => const EdgeInsets.only(right: kCornerReservation),
-    DockPlacement.rightRail => const EdgeInsets.only(left: kCornerReservation),
-    DockPlacement.bottomBar || DockPlacement.hiddenDrawer =>
-      const EdgeInsets.symmetric(horizontal: kCornerReservation),
-    DockPlacement.auto => throw ArgumentError(
-      'Resolve automatic placement first.',
-    ),
-  };
+  static EdgeInsets headerInsets(DockPlacement placement, {double? railWidth}) {
+    if (placement == DockPlacement.auto) {
+      throw ArgumentError('Resolve automatic placement first.');
+    }
+    // The portion behind a rail has already been reserved by the workspace.
+    final uncovered = (kCornerReservation - (railWidth ?? kDockSize)).clamp(
+      0.0,
+      kCornerReservation,
+    );
+    return EdgeInsets.only(
+      left: placement == DockPlacement.leftRail
+          ? uncovered
+          : kCornerReservation,
+      right: placement == DockPlacement.rightRail
+          ? uncovered
+          : kCornerReservation,
+    );
+  }
 
   /// Calculates dock geometry for the given configuration and constraints.
   ///
@@ -93,38 +106,35 @@ class DockGeometry {
     required EdgeInsets safeInsets,
     required TextDirection textDirection,
     Size? hingeGeometry,
+    WorkspaceBar? bar,
   }) {
-    // Resolve placement if auto
-    final resolved = _resolvePlacement(
+    final rules = bar ?? defaultBar;
+    final requested = _resolvePlacement(
       config.placement,
       availableSize.width,
       config.breakpointCompactToMedium,
       textDirection,
     );
-
-    final dockWidth = switch (resolved) {
-      DockPlacement.leftRail || DockPlacement.rightRail => kDockSize,
-      _ => 0.0,
-    };
-    final dockHeight = resolved == DockPlacement.bottomBar ? kDockSize : 0.0;
-    final cornerReservations = headerInsets(resolved);
-
-    // Calculate surface bounds
-    // Left rail pushes surface to the right; other placements don't affect left position
-    final surfaceLeft = resolved == DockPlacement.leftRail
-        ? safeInsets.left + kDockSize
-        : safeInsets.left;
-    final surfaceTop = safeInsets.top;
-    final surfaceWidth =
-        availableSize.width - safeInsets.horizontal - dockWidth;
-    final surfaceHeight =
-        availableSize.height - safeInsets.vertical - dockHeight;
-
+    final resolved =
+        requested.isSide && !rules.allowsSideDock(availableSize.width)
+        ? DockPlacement.bottomBar
+        : requested;
+    final thickness = rules.dock.span.toNum().toDouble();
+    final usable = const BoxConstraints().constrain(
+      safeInsets.deflateSize(availableSize),
+    );
+    final dockWidth = resolved.isSide
+        ? thickness.clamp(0.0, usable.width)
+        : 0.0;
+    final dockHeight = resolved == DockPlacement.bottomBar
+        ? thickness.clamp(0.0, usable.height)
+        : 0.0;
+    final cornerReservations = headerInsets(resolved, railWidth: dockWidth);
     final surfaceBounds = Rect.fromLTWH(
-      surfaceLeft,
-      surfaceTop,
-      surfaceWidth,
-      surfaceHeight,
+      safeInsets.left + (resolved == DockPlacement.leftRail ? dockWidth : 0.0),
+      safeInsets.top,
+      usable.width - dockWidth,
+      usable.height - dockHeight,
     );
 
     return DockGeometry(
@@ -165,37 +175,30 @@ class DockGeometry {
   ///
   /// Returns the actual rectangle occupied by the dock widget.
   Rect getDockBounds(Size availableSize, EdgeInsets safeInsets) {
-    switch (resolvedPlacement) {
-      case DockPlacement.leftRail:
-        return Rect.fromLTWH(
-          safeInsets.left,
-          safeInsets.top,
-          kDockSize,
-          availableSize.height - safeInsets.vertical,
-        );
-
-      case DockPlacement.rightRail:
-        return Rect.fromLTWH(
-          availableSize.width - kDockSize - safeInsets.right,
-          safeInsets.top,
-          kDockSize,
-          availableSize.height - safeInsets.vertical,
-        );
-
-      case DockPlacement.bottomBar:
-        return Rect.fromLTWH(
-          safeInsets.left,
-          availableSize.height - kDockSize - safeInsets.bottom,
-          availableSize.width - safeInsets.horizontal,
-          kDockSize,
-        );
-
-      case DockPlacement.hiddenDrawer:
-        return Rect.zero; // No space when closed
-
-      case DockPlacement.auto:
-        throw StateError('Cannot get bounds for unresolved auto placement');
-    }
+    final usable = const BoxConstraints().constrain(
+      safeInsets.deflateSize(availableSize),
+    );
+    return switch (resolvedPlacement) {
+      DockPlacement.leftRail || DockPlacement.rightRail => Rect.fromLTWH(
+        safeInsets.left +
+            (resolvedPlacement == DockPlacement.rightRail
+                ? usable.width - dockWidth
+                : 0),
+        safeInsets.top,
+        dockWidth,
+        usable.height,
+      ),
+      DockPlacement.bottomBar => Rect.fromLTWH(
+        safeInsets.left,
+        safeInsets.top + usable.height - dockHeight,
+        usable.width,
+        dockHeight,
+      ),
+      DockPlacement.hiddenDrawer => Rect.zero,
+      DockPlacement.auto => throw StateError(
+        'Cannot get bounds for unresolved auto placement',
+      ),
+    };
   }
 
   @override

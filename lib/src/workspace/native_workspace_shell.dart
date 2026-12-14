@@ -8,6 +8,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'dock_geometry.dart';
 import 'universal_button.dart';
 
 /// Main application shell for native workspaces.
@@ -28,7 +29,7 @@ import 'universal_button.dart';
 /// ```dart
 /// NativeWorkspaceShell(
 ///   workspace: workspaceContent,
-///   surfaceBounds: Rect.fromLTWH(64, 48, 800, 600),
+///   surfaceBounds: Rect.fromLTWH(50, 48, 800, 600),
 ///   onNavigationPressed: () => openNavigationDrawer(),
 ///   onAccountPressed: () => openAccountMenu(),
 ///   onGlobalActionsPressed: () => openGlobalActions(),
@@ -117,29 +118,34 @@ class NativeWorkspaceShell extends StatelessWidget {
             ),
           ),
 
-        // Layer 1000: Universal buttons
-        // Top-left: Navigation
+        // Keep both controls centered within the title row's reserved corners.
         Positioned(
-          top: safeInsets.top + 8,
-          left: safeInsets.left + 10,
-          child: UniversalFloatingButton(
-            onPressed: onNavigationPressed,
-            semanticLabel: 'Navigation and dock settings',
-            child: const Icon(Icons.menu),
+          top: safeInsets.top,
+          left: safeInsets.left,
+          width: kCornerReservation,
+          height: kPanelBarHeight,
+          child: Center(
+            child: UniversalFloatingButton(
+              onPressed: onNavigationPressed,
+              semanticLabel: 'Navigation and dock settings',
+              child: const Icon(Icons.menu),
+            ),
           ),
         ),
-
-        // Top-right: Account
         Positioned(
-          top: safeInsets.top + 8,
-          right: safeInsets.right + 10,
-          child:
-              accountButton ??
-              UniversalFloatingButton(
-                onPressed: onAccountPressed!,
-                semanticLabel: 'Account and notifications',
-                child: const Icon(Icons.account_circle),
-              ),
+          top: safeInsets.top,
+          right: safeInsets.right,
+          width: kCornerReservation,
+          height: kPanelBarHeight,
+          child: Center(
+            child:
+                accountButton ??
+                UniversalFloatingButton(
+                  onPressed: onAccountPressed!,
+                  semanticLabel: 'Account and notifications',
+                  child: const Icon(Icons.account_circle),
+                ),
+          ),
         ),
       ],
     );

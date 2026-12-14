@@ -76,12 +76,12 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.leftRail);
-      expect(geometry.dockWidth, 64.0);
+      expect(geometry.dockWidth, 50.0);
       expect(geometry.dockHeight, 0.0);
-      expect(geometry.surfaceBounds, const Rect.fromLTWH(64, 0, 736, 600));
+      expect(geometry.surfaceBounds, const Rect.fromLTWH(50, 0, 750, 600));
       expect(
         geometry.cornerReservations,
-        const EdgeInsets.only(right: 64),
+        const EdgeInsets.only(right: 50),
       );
     });
 
@@ -97,11 +97,11 @@ void main() {
         textDirection: TextDirection.ltr,
       );
 
-      // Surface left = safeLeft (20) + dockWidth (64) = 84
+      // Surface left = safeLeft (20) + dockWidth (50) = 70
       // Surface top = safeTop (44)
-      // Surface width = total (800) - safeHorizontal (40) - dockWidth (64) = 696
+      // Surface width = total (800) - safeHorizontal (40) - dockWidth (50) = 710
       // Surface height = total (600) - safeVertical (78) = 522
-      expect(geometry.surfaceBounds, const Rect.fromLTWH(84, 44, 696, 522));
+      expect(geometry.surfaceBounds, const Rect.fromLTWH(70, 44, 710, 522));
     });
 
     test('getDockBounds returns correct rectangle', () {
@@ -117,8 +117,8 @@ void main() {
       );
 
       final dockBounds = geometry.getDockBounds(size, safeInsets);
-      // Dock: left=0, top=44, width=64, height=522
-      expect(dockBounds, const Rect.fromLTWH(0, 44, 64, 522));
+      // Dock: left=0, top=44, width=50, height=522
+      expect(dockBounds, const Rect.fromLTWH(0, 44, 50, 522));
     });
   });
 
@@ -136,12 +136,12 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.rightRail);
-      expect(geometry.dockWidth, 64.0);
+      expect(geometry.dockWidth, 50.0);
       expect(geometry.dockHeight, 0.0);
-      expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 736, 600));
+      expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 750, 600));
       expect(
         geometry.cornerReservations,
-        const EdgeInsets.only(left: 64),
+        const EdgeInsets.only(left: 50),
       );
     });
 
@@ -158,8 +158,8 @@ void main() {
       );
 
       final dockBounds = geometry.getDockBounds(size, safeInsets);
-      // Dock: right edge, left = 800 - 64 = 736
-      expect(dockBounds, const Rect.fromLTWH(736, 0, 64, 600));
+      // Dock: right edge, left = 800 - 50 = 750
+      expect(dockBounds, const Rect.fromLTWH(750, 0, 50, 600));
     });
   });
 
@@ -178,11 +178,11 @@ void main() {
 
       expect(geometry.resolvedPlacement, DockPlacement.bottomBar);
       expect(geometry.dockWidth, 0.0);
-      expect(geometry.dockHeight, 64.0);
-      expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 800, 536));
+      expect(geometry.dockHeight, 50.0);
+      expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 800, 550));
       expect(
         geometry.cornerReservations,
-        const EdgeInsets.symmetric(horizontal: 64),
+        const EdgeInsets.symmetric(horizontal: 50),
       );
     });
 
@@ -199,8 +199,8 @@ void main() {
       );
 
       // Surface width = 800 - 40 (safeHorizontal) - 0 (dockWidth) = 760
-      // Surface height = 600 - 78 (safeVertical) - 64 (dockHeight) = 458
-      expect(geometry.surfaceBounds, const Rect.fromLTWH(20, 44, 760, 458));
+      // Surface height = 600 - 78 (safeVertical) - 50 (dockHeight) = 472
+      expect(geometry.surfaceBounds, const Rect.fromLTWH(20, 44, 760, 472));
     });
 
     test('getDockBounds returns correct rectangle', () {
@@ -216,8 +216,8 @@ void main() {
       );
 
       final dockBounds = geometry.getDockBounds(size, safeInsets);
-      // Dock: bottom edge, top = 600 - 64 - 34 = 502
-      expect(dockBounds, const Rect.fromLTWH(0, 502, 800, 64));
+      // Dock: bottom edge, top = 600 - 50 - 34 = 516
+      expect(dockBounds, const Rect.fromLTWH(0, 516, 800, 50));
     });
   });
 
@@ -240,7 +240,7 @@ void main() {
       expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 800, 600));
       expect(
         geometry.cornerReservations,
-        const EdgeInsets.symmetric(horizontal: 64),
+        const EdgeInsets.symmetric(horizontal: 50),
       );
     });
 
@@ -278,7 +278,7 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.bottomBar);
-      expect(geometry.dockHeight, 64.0);
+      expect(geometry.dockHeight, 50.0);
       expect(geometry.dockWidth, 0.0);
     });
 
@@ -298,7 +298,7 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.leftRail);
-      expect(geometry.dockWidth, 64.0);
+      expect(geometry.dockWidth, 50.0);
       expect(geometry.dockHeight, 0.0);
     });
 
@@ -318,7 +318,7 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.leftRail);
-      expect(geometry.dockWidth, 64.0);
+      expect(geometry.dockWidth, 50.0);
     });
 
     test('honors custom breakpoint', () {
@@ -358,10 +358,10 @@ void main() {
       );
 
       expect(geometry.resolvedPlacement, DockPlacement.rightRail);
-      expect(geometry.dockWidth, 64.0);
+      expect(geometry.dockWidth, 50.0);
       expect(
         geometry.cornerReservations,
-        const EdgeInsets.only(left: 64),
+        const EdgeInsets.only(left: 50),
       );
     });
 
@@ -386,18 +386,18 @@ void main() {
     test('equal geometries are equal', () {
       const geo1 = DockGeometry(
         resolvedPlacement: DockPlacement.leftRail,
-        dockWidth: 64.0,
+        dockWidth: 50.0,
         dockHeight: 0.0,
-        surfaceBounds: Rect.fromLTWH(64, 0, 736, 600),
-        cornerReservations: EdgeInsets.only(right: 64),
+        surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        cornerReservations: EdgeInsets.only(right: 50),
       );
 
       const geo2 = DockGeometry(
         resolvedPlacement: DockPlacement.leftRail,
-        dockWidth: 64.0,
+        dockWidth: 50.0,
         dockHeight: 0.0,
-        surfaceBounds: Rect.fromLTWH(64, 0, 736, 600),
-        cornerReservations: EdgeInsets.only(right: 64),
+        surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        cornerReservations: EdgeInsets.only(right: 50),
       );
 
       expect(geo1, geo2);
@@ -407,18 +407,18 @@ void main() {
     test('different geometries are not equal', () {
       const geo1 = DockGeometry(
         resolvedPlacement: DockPlacement.leftRail,
-        dockWidth: 64.0,
+        dockWidth: 50.0,
         dockHeight: 0.0,
-        surfaceBounds: Rect.fromLTWH(64, 0, 736, 600),
-        cornerReservations: EdgeInsets.only(right: 64),
+        surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        cornerReservations: EdgeInsets.only(right: 50),
       );
 
       const geo2 = DockGeometry(
         resolvedPlacement: DockPlacement.rightRail,
-        dockWidth: 64.0,
+        dockWidth: 50.0,
         dockHeight: 0.0,
-        surfaceBounds: Rect.fromLTWH(0, 0, 736, 600),
-        cornerReservations: EdgeInsets.only(left: 64),
+        surfaceBounds: Rect.fromLTWH(0, 0, 750, 600),
+        cornerReservations: EdgeInsets.only(left: 50),
       );
 
       expect(geo1, isNot(geo2));

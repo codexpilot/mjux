@@ -63,9 +63,16 @@ can supply catalog data without implementing an account operation.
 
 ## Panels and controls
 
+[`BarLayout`](../../lib/src/layout/bar_layout.dart) places each `BarItem`
+using its JCore `IBar`. The enclosing `WorkspaceBars` provides the shared
+content span and capacity. Omitted field requests wrap with equal weights.
+The [dock](../../lib/src/workspace/dock_geometry.dart) uses
+`WorkspaceDef.bar.dock.span` (50 dp by default). The Workspace preserves
+an explicit rail preference when a window at or below 375 dp needs a bottom dock.
+
 [RecordPanel](../../lib/src/panel/record_panel.dart) is internal. The active
 panel definition selects the body and commands. `PanelTopBar` and
-`PanelToolbar` each use 60 dp. The toolbar moves commands that do not fit
+`PanelToolbar` each use 50 dp. The toolbar moves commands that do not fit
 into its menu. `FormBody` binds fields to the current edit visit and
 keeps Flutter text selection and composition local.
 

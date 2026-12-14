@@ -2,6 +2,7 @@ import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/bar_layout.dart';
 import '../renderer/renderer_registry.dart';
 import '../control/dimensional_selector.dart';
 import '../control/domain_selector.dart';
@@ -53,16 +54,18 @@ class FormBody extends StatelessWidget {
       isUpdate: id != null && id != 0 && id != BigInt.zero,
     );
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.only(top: 16, bottom: 88),
+      child: BarLayout(
         children: [
           for (final field in panel.fields)
             if (field.key != 'c' || field.readOnly || allowCode)
-              Padding(
-                key: ValueKey((field.key, field.control)),
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _field(field),
+              BarItem(
+                bar: field.bar,
+                child: Padding(
+                  key: ValueKey((field.key, field.control)),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _field(field),
+                ),
               ),
         ],
       ),

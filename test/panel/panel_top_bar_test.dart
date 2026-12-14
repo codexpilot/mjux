@@ -17,7 +17,7 @@ void main() {
       expect(find.text('Test Panel'), findsOneWidget);
     });
 
-    testWidgets('has correct height of 60dp', (tester) async {
+    testWidgets('has correct height of 50dp', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: PanelTopBar(title: 'Test Panel')),
@@ -33,11 +33,11 @@ void main() {
             .first,
       );
 
-      expect(container.constraints?.maxHeight, 60.0);
+      expect(container.constraints?.maxHeight, 50.0);
     });
 
     testWidgets('applies corner offsets to Row padding', (tester) async {
-      const testOffsets = EdgeInsets.only(left: 64.0, right: 64.0);
+      const testOffsets = EdgeInsets.only(left: 50.0, right: 50.0);
 
       await tester.pumpWidget(
         const MaterialApp(

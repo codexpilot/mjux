@@ -175,6 +175,9 @@ void main() {
       // Verify both universal buttons are present
       expect(find.byType(UniversalFloatingButton), findsNWidgets(2));
 
+      expect(tester.getCenter(find.byIcon(Icons.menu)), const Offset(35, 45));
+      expect(tester.getCenter(find.byIcon(Icons.account_circle)), const Offset(765, 45));
+
       // Verify they have the correct semantic labels
       expect(
         find.bySemanticsLabel('Navigation and dock settings'),
@@ -189,7 +192,7 @@ void main() {
     testWidgets('global action button is positioned within surface bounds', (
       tester,
     ) async {
-      const surfaceBounds = Rect.fromLTWH(64, 48, 736, 552);
+      const surfaceBounds = Rect.fromLTWH(50, 48, 750, 552);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -293,7 +296,7 @@ void main() {
             ),
             child: NativeWorkspaceShell(
               workspace: Container(color: Colors.grey),
-              surfaceBounds: const Rect.fromLTWH(64, 48, 736, 552),
+              surfaceBounds: const Rect.fromLTWH(50, 48, 750, 552),
               onNavigationPressed: () {},
               onAccountPressed: () {},
               onGlobalActionsPressed: () {},
@@ -324,7 +327,7 @@ void main() {
             ),
             child: NativeWorkspaceShell(
               workspace: Container(color: Colors.grey),
-              surfaceBounds: const Rect.fromLTWH(0, 48, 800, 488),
+              surfaceBounds: const Rect.fromLTWH(0, 48, 800, 502),
               onNavigationPressed: () {},
               onAccountPressed: () {},
               onGlobalActionsPressed: () {},
@@ -362,13 +365,13 @@ void main() {
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
 
-      // Bottom bar should reserve both corners (64dp each)
-      expect(appBar.leadingWidth, 64);
+      // Bottom bar should reserve both corners (50dp each)
+      expect(appBar.leadingWidth, 50);
 
       // Check trailing space
       final actions = appBar.actions!;
       final trailingSizedBox = actions.last as SizedBox;
-      expect(trailingSizedBox.width, 64);
+      expect(trailingSizedBox.width, 50);
     });
 
     testWidgets('reserves correct corner space for left rail', (tester) async {
@@ -385,12 +388,12 @@ void main() {
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
 
-      // Left rail covers Navigation, reserve space for Account only
+      // Reserve the part of the Navigation corner beyond the rail
       expect(appBar.leadingWidth, 0);
 
       final actions = appBar.actions!;
       final trailingSizedBox = actions.last as SizedBox;
-      expect(trailingSizedBox.width, 64);
+      expect(trailingSizedBox.width, 50);
     });
 
     testWidgets('reserves correct corner space for right rail', (tester) async {
@@ -407,8 +410,8 @@ void main() {
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
 
-      // Right rail covers Account, reserve space for Navigation only
-      expect(appBar.leadingWidth, 64);
+      // Reserve the part of the Account corner beyond the rail
+      expect(appBar.leadingWidth, 50);
 
       final actions = appBar.actions!;
       final trailingSizedBox = actions.last as SizedBox;
@@ -430,8 +433,7 @@ void main() {
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
 
-      // 44dp button + 8dp top + 8dp bottom = 60dp
-      expect(appBar.toolbarHeight, 44 + 2 * 8);
+      expect(appBar.toolbarHeight, 50);
     });
 
     testWidgets('renders panel title and actions', (tester) async {
@@ -477,25 +479,25 @@ void main() {
     test('calculates correct insets for left rail', () {
       final insets = DockGeometry.headerInsets(DockPlacement.leftRail);
       expect(insets.left, 0);
-      expect(insets.right, 64);
+      expect(insets.right, 50);
     });
 
     test('calculates correct insets for right rail', () {
       final insets = DockGeometry.headerInsets(DockPlacement.rightRail);
-      expect(insets.left, 64);
+      expect(insets.left, 50);
       expect(insets.right, 0);
     });
 
     test('calculates correct insets for bottom bar', () {
       final insets = DockGeometry.headerInsets(DockPlacement.bottomBar);
-      expect(insets.left, 64);
-      expect(insets.right, 64);
+      expect(insets.left, 50);
+      expect(insets.right, 50);
     });
 
     test('calculates correct insets for hidden drawer', () {
       final insets = DockGeometry.headerInsets(DockPlacement.hiddenDrawer);
-      expect(insets.left, 64);
-      expect(insets.right, 64);
+      expect(insets.left, 50);
+      expect(insets.right, 50);
     });
   });
 }

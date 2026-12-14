@@ -1,13 +1,15 @@
 /// Panel Toolbar component for MJUX native workspace pattern.
 ///
-/// Fixed 60dp command row with Back button and action commands.
+/// Fixed 50dp command row with Back button and action commands.
 /// Uses full pane width without corner offsets.
 library;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' as jux;
 
-/// Panel Toolbar - fixed 60dp command row.
+import '../workspace/dock_geometry.dart' show kPanelBarHeight;
+
+/// Panel Toolbar - fixed 50dp command row.
 ///
 /// Contains:
 /// - Back button (optional, when showBack=true, leading position)
@@ -81,7 +83,7 @@ class PanelToolbar extends StatelessWidget {
         final overflowCommands = commands.skip(count);
 
         return Container(
-          height: 60.0,
+          height: kPanelBarHeight,
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
             border: Border(

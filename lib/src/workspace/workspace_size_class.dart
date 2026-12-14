@@ -10,7 +10,9 @@
 /// See: doc/architecture/native-workspace-layout.md
 library;
 
-const double kNativeWorkspaceBreakpoint = 600.0;
+import 'package:jcore/jux.dart' show WorkspaceBar;
+
+const double kNativeWorkspaceBreakpoint = WorkspaceBar.compactBreakpoint;
 
 /// Workspace size class codes.
 ///

@@ -18,7 +18,7 @@ void main() {
       expect(find.byType(PanelToolbar), findsOneWidget);
     });
 
-    testWidgets('has correct height of 60dp', (tester) async {
+    testWidgets('has correct height of 50dp', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: PanelToolbar(commands: [])),
@@ -27,7 +27,7 @@ void main() {
 
       final container = tester.widget<Container>(find.byType(Container));
 
-      expect(container.constraints?.maxHeight, 60.0);
+      expect(container.constraints?.maxHeight, 50.0);
     });
 
     testWidgets('shows Back button when showBack is true', (tester) async {

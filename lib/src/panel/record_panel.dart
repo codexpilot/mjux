@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../control/related_source.dart';
 import '../control/type_catalog_builder.dart';
+import '../layout/bar_layout.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import '../workspace/workspace_host.dart';
@@ -49,7 +50,16 @@ class _RecordPanelState extends State<RecordPanel> {
   void _command(jux.SurfaceController surface, String command, {Object? id}) {
     if (!mounted || surface != _owner.active || !_permitted(command)) return;
     if (surface.isSaving && (command == 'back' || command == 'cancel')) return;
-    if (command == 'save' && _form.currentState?.validate() != true) return;
+    if (command == 'save') {
+      final invalid = _form.currentState?.validateGranularly();
+      if (invalid == null) return;
+      if (invalid.isNotEmpty) {
+        for (final field in invalid) {
+          BarLayout.reveal(field.context);
+        }
+        return;
+      }
+    }
     _owner.dispatch(
       surface,
       command,
@@ -65,7 +75,7 @@ class _RecordPanelState extends State<RecordPanel> {
       (d) => d.id == _owner.activeDestination,
     );
     final definition = _owner.surfaces[destination.viewKey]!;
-    return widget.registry.render(
+    final content = widget.registry.render(
       RendererRole.surface,
       definition.uix.i,
       StateRenderer<jux.SurfaceController>(
@@ -98,7 +108,7 @@ class _RecordPanelState extends State<RecordPanel> {
             }
           }
 
-          return PopScope(
+          final active = PopScope(
             canPop: !_owner.canGoBack,
             onPopInvokedWithResult: (popped, _) {
               if (!popped && Scaffold.maybeOf(context)?.isDrawerOpen != true) {
@@ -142,10 +152,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         'save' =>
                           !current.isSaving &&
                               current.hasChanges &&
-                              FormBody.canSave(
-                                panel,
-                                current.draftRecord!,
-                              ),
+                              FormBody.canSave(panel, current.draftRecord!),
                         'back' || 'cancel' => !current.isSaving,
                         _ => true,
                       },
@@ -173,9 +180,12 @@ class _RecordPanelState extends State<RecordPanel> {
               ),
             ),
           );
+          return BarLayout.active(bar: panel.bar, child: active);
         },
       ),
     );
+    final bar = definition.bar;
+    return bar == null ? content : BarLayout.active(bar: bar, child: content);
   }
 
   Widget _body(jux.SurfaceController state, jux.PanelDef panel) {
@@ -209,22 +219,30 @@ class _RecordPanelState extends State<RecordPanel> {
       return ListView(
         padding: const EdgeInsets.only(bottom: 88),
         children: [
-          for (final field in panel.fields)
-            ListTile(
-              title: Text(field.label),
-              subtitle: registry.render(
-                RendererRole.control,
-                field.control,
-                (field.key == 'mtx' || field.key == 'ttx') &&
-                        row[field.key] != null
-                    ? _TypeLabel(
-                        client: widget.client,
-                        group: field.key == 'mtx' ? 6 : 4,
-                        id: row[field.key].toString(),
-                      )
-                    : Text(row[field.key]?.toString() ?? ''),
-              ),
-            ),
+          BarLayout(
+            children: [
+              for (final field in panel.fields)
+                BarItem(
+                  bar: field.bar,
+                  child: ListTile(
+                    key: ValueKey(field.key),
+                    title: Text(field.label),
+                    subtitle: registry.render(
+                      RendererRole.control,
+                      field.control,
+                      (field.key == 'mtx' || field.key == 'ttx') &&
+                              row[field.key] != null
+                          ? _TypeLabel(
+                              client: widget.client,
+                              group: field.key == 'mtx' ? 6 : 4,
+                              id: row[field.key].toString(),
+                            )
+                          : Text(row[field.key]?.toString() ?? ''),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           for (final source in panel.auxiliarySources)
             RelatedSourceSection(
               key: ValueKey(source.key),

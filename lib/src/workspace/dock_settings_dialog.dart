@@ -23,6 +23,7 @@ class DockSettingsDialog extends StatefulWidget {
     required this.currentPlacement,
     required this.currentSizeClass,
     required this.onPlacementChanged,
+    this.sideDockBlockedThrough,
   });
 
   /// Current dock placement preference.
@@ -30,6 +31,9 @@ class DockSettingsDialog extends StatefulWidget {
 
   /// Current workspace size class (for warning display).
   final int currentSizeClass;
+
+  /// Exclusive side docking threshold when the current bounds block rails.
+  final double? sideDockBlockedThrough;
 
   /// Callback when placement is changed and confirmed.
   final Future<void> Function(DockPlacement) onPlacementChanged;
@@ -49,9 +53,9 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
 
   bool get _showCompactWarning {
     // Show warning when Compact size class with side rail selected
-    return widget.currentSizeClass == WorkspaceSizeClass.compact &&
-        (_selectedPlacement == DockPlacement.leftRail ||
-            _selectedPlacement == DockPlacement.rightRail);
+    return widget.sideDockBlockedThrough == null &&
+        widget.currentSizeClass == WorkspaceSizeClass.compact &&
+        _selectedPlacement.isSide;
   }
 
   String _getPlacementLabel(DockPlacement placement) {
@@ -86,6 +90,8 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final blocked = widget.sideDockBlockedThrough;
+    final unavailable = blocked != null && _selectedPlacement.isSide;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -105,6 +111,11 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (blocked != null)
+                Text(
+                  'Side rails require a window wider than ${blocked % 1 == 0 ? blocked.toInt() : blocked} dp. '
+                  'A saved rail uses the bottom bar until the window is wider.',
+                ),
               RadioGroup<DockPlacement>(
                 groupValue: _selectedPlacement,
                 onChanged: (value) {
@@ -114,6 +125,7 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                   children: [
                     for (final placement in DockPlacement.values)
                       RadioListTile<DockPlacement>(
+                        enabled: blocked == null || !placement.isSide,
                         title: Text(_getPlacementLabel(placement)),
                         subtitle: Text(_getPlacementDescription(placement)),
                         value: placement,
@@ -162,13 +174,15 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: () async {
-            // Save and apply immediately
-            await widget.onPlacementChanged(_selectedPlacement);
-            if (context.mounted) {
-              Navigator.of(context).pop();
-            }
-          },
+          onPressed: unavailable
+              ? null
+              : () async {
+                  // Save and apply immediately
+                  await widget.onPlacementChanged(_selectedPlacement);
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
           child: const Text('Apply'),
         ),
       ],

@@ -176,6 +176,7 @@ class _WorkspaceState extends State<Workspace> {
         body: PageStorage(
           bucket: _storage,
           child: AdaptiveWorkspaceRenderer(
+            bar: owner.workspace.bar,
             accountButton: _account(),
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: _actions,
@@ -214,7 +215,7 @@ class _WorkspaceState extends State<Workspace> {
                         size,
                         MediaQuery.paddingOf(context),
                       ),
-                      child: _dock(geometry.resolvedPlacement),
+                      child: _dock(geometry),
                     ),
                 ],
               );
@@ -225,7 +226,8 @@ class _WorkspaceState extends State<Workspace> {
     },
   );
 
-  Widget _dock(DockPlacement placement) {
+  Widget _dock(DockGeometry geometry) {
+    final placement = geometry.resolvedPlacement;
     final primary = _owner.workspace.primaryDestinations;
     final items = _destinations
         .where((d) => primary == null || primary.contains(d.id))
@@ -248,22 +250,33 @@ class _WorkspaceState extends State<Workspace> {
             onPressed: () => _activate(item.id),
           ),
       ];
-      return placement == DockPlacement.bottomBar
-          ? Row(
+      if (placement.isSide) {
+        return Padding(
+          padding: const EdgeInsets.only(top: kPanelBarHeight),
+          child: SingleChildScrollView(
+            primary: false,
+            child: Column(children: buttons),
+          ),
+        );
+      }
+      return LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          primary: false,
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: box.maxWidth),
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: buttons,
-            )
-          : Column(
-              children: [
-                const SizedBox(height: kCornerReservation),
-                ...buttons,
-              ],
-            );
+            ),
+          ),
+        ),
+      );
     }
     return Padding(
-      padding: const EdgeInsets.only(top: kCornerReservation),
+      padding: const EdgeInsets.only(top: kPanelBarHeight),
       child: NavigationRail(
-        minWidth: kDockSize,
+        minWidth: geometry.dockWidth,
         scrollable: true,
         labelType: NavigationRailLabelType.none,
         selectedIndex: index < 0 ? null : index,

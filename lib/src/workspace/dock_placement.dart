@@ -20,17 +20,19 @@ enum DockPlacement {
   /// - Mirrors for RTL locales (leftRail becomes rightRail)
   auto,
 
-  /// Fixed 64dp wide rail on the left edge, full height.
+  /// Fixed-width rail on the left edge, full height.
   leftRail,
 
-  /// Fixed 64dp wide rail on the right edge, full height.
+  /// Fixed-width rail on the right edge, full height.
   rightRail,
 
-  /// Fixed 64dp high bar at the bottom edge, full width.
+  /// Fixed-height bar at the bottom edge, full width.
   bottomBar,
 
   /// Hidden drawer that overlays when opened, 0dp when closed.
-  hiddenDrawer,
+  hiddenDrawer;
+
+  bool get isSide => this == leftRail || this == rightRail;
 }
 
 /// Policy for how many destination items to display in the dock.
