@@ -119,15 +119,19 @@ class _WorkspaceState extends State<Workspace> {
     tooltip: 'Account',
     icon: const Icon(Icons.account_circle),
     onSelected: (id) {
-      if (id == 'password') {
+      if (id == 'domain') {
+        _host.onChangeDomain?.call();
+      } else if (id == 'password') {
         _host.onRequestChangePassword();
       } else if (id == 'signOut') {
         _host.onRequestSignOut(() => _owner.hasChanges);
       }
     },
-    itemBuilder: (_) => const [
-      PopupMenuItem(value: 'password', child: Text('Change password')),
-      PopupMenuItem(value: 'signOut', child: Text('Sign out')),
+    itemBuilder: (_) => [
+      if (_host.onChangeDomain != null)
+        const PopupMenuItem(value: 'domain', child: Text('Change domain')),
+      const PopupMenuItem(value: 'password', child: Text('Change password')),
+      const PopupMenuItem(value: 'signOut', child: Text('Sign out')),
     ],
   );
 
@@ -160,68 +164,66 @@ class _WorkspaceState extends State<Workspace> {
   );
 
   @override
-  Widget build(BuildContext context) =>
-      StateRenderer<jux.WorkspaceController>(
-        router: _owner.router,
-        handle: _owner.handle,
-        builder: (context, owner) {
-          final active = owner.active;
-          return Scaffold(
-            key: _scaffold,
-            resizeToAvoidBottomInset: false,
-            drawer: _drawer(),
-            body: PageStorage(
-              bucket: _storage,
-              child: AdaptiveWorkspaceRenderer(
-                accountButton: _account(),
-                onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
-                onGlobalActionsPressed: _actions,
-                layout: (geometry, size, settings) {
-                  _settings = settings;
-                  final inset = MediaQuery.viewInsetsOf(context).bottom;
-                  final surface = geometry.surfaceBounds;
-                  return Stack(
-                    children: [
-                      Positioned.fromRect(
-                        rect: Rect.fromLTRB(
-                          surface.left,
-                          surface.top,
-                          surface.right,
-                          (surface.bottom - inset).clamp(
-                            surface.top,
-                            surface.bottom,
-                          ),
-                        ),
-                        child: active == null
-                            ? const Center(child: Text('Select a destination'))
-                            : RecordPanel(
-                                key: ObjectKey(active),
-                                controller: owner,
-                                surface: active,
-                                client: widget.client,
-                                host: _host,
-                                registry: widget.registry,
-                                offsets: geometry.cornerReservations,
-                                confirmDiscard: _confirm,
-                              ),
+  Widget build(BuildContext context) => StateRenderer<jux.WorkspaceController>(
+    router: _owner.router,
+    handle: _owner.handle,
+    builder: (context, owner) {
+      final active = owner.active;
+      return Scaffold(
+        key: _scaffold,
+        resizeToAvoidBottomInset: false,
+        drawer: _drawer(),
+        body: PageStorage(
+          bucket: _storage,
+          child: AdaptiveWorkspaceRenderer(
+            accountButton: _account(),
+            onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
+            onGlobalActionsPressed: _actions,
+            layout: (geometry, size, settings) {
+              _settings = settings;
+              final inset = MediaQuery.viewInsetsOf(context).bottom;
+              final surface = geometry.surfaceBounds;
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      surface.left,
+                      surface.top,
+                      surface.right,
+                      (surface.bottom - inset).clamp(
+                        surface.top,
+                        surface.bottom,
                       ),
-                      if (geometry.resolvedPlacement !=
-                          DockPlacement.hiddenDrawer)
-                        Positioned.fromRect(
-                          rect: geometry.getDockBounds(
-                            size,
-                            MediaQuery.paddingOf(context),
+                    ),
+                    child: active == null
+                        ? const Center(child: Text('Select a destination'))
+                        : RecordPanel(
+                            key: ObjectKey(active),
+                            controller: owner,
+                            surface: active,
+                            client: widget.client,
+                            host: _host,
+                            registry: widget.registry,
+                            offsets: geometry.cornerReservations,
+                            confirmDiscard: _confirm,
                           ),
-                          child: _dock(geometry.resolvedPlacement),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          );
-        },
+                  ),
+                  if (geometry.resolvedPlacement != DockPlacement.hiddenDrawer)
+                    Positioned.fromRect(
+                      rect: geometry.getDockBounds(
+                        size,
+                        MediaQuery.paddingOf(context),
+                      ),
+                      child: _dock(geometry.resolvedPlacement),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       );
+    },
+  );
 
   Widget _dock(DockPlacement placement) {
     final primary = _owner.workspace.primaryDestinations;

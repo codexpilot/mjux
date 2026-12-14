@@ -82,6 +82,16 @@ class FormBody extends StatelessWidget {
     final value = record[field.key];
     void update(Object? next) => onChanged(field.key, next);
     if (field.key == 'dxi' && field.control != 'display') {
+      if (client case JuxWindow(domain: final domain?)) {
+        return TextFormField(
+          initialValue: domain.name,
+          readOnly: true,
+          decoration: const InputDecoration(
+            labelText: 'Domain',
+            border: OutlineInputBorder(),
+          ),
+        );
+      }
       return DomainSelector(
         client: client,
         value: _selectorInt(value),
@@ -192,7 +202,7 @@ class _InputState extends State<_Input> {
 
   ({Object? value, String? error}) _parse(String input) {
     try {
-      return (value: parseMetaXInput(widget.field.control, input), error: null);
+      return (value: parseFieldInput(widget.field.control, input), error: null);
     } on FormatException {
       final message = switch (widget.field.control) {
         'int64' => 'Enter a signed 64-bit integer.',

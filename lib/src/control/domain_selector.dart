@@ -65,7 +65,7 @@ class _DomainSelectorState extends State<DomainSelector> {
   Widget build(BuildContext context) {
     final domains = _domains
         ?.where(
-          (domain) => matchesMetaXDomain(domain, widget.mode, widget.channelId),
+          (domain) => matchesDomain(domain, widget.mode, widget.channelId),
         )
         .toList();
     if (_failed) {

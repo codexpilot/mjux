@@ -27,6 +27,7 @@ class WorkspaceHost {
     required this.onRequestSignOut,
     required this.onRequestChangePassword,
     this.onBack,
+    this.onChangeDomain,
     required this.authorizedDestinationIds,
     this.destinationPermissions = const {},
     this.enabledGlobalActions = const [],
@@ -46,6 +47,7 @@ class WorkspaceHost {
 
   /// Called when back navigation should delegate to parent (optional).
   final VoidCallback? onBack;
+  final VoidCallback? onChangeDomain;
 
   /// List of authorized destination IDs for this user.
   final Set<String> authorizedDestinationIds;

@@ -10,13 +10,15 @@ import '../control/domain_selector.dart';
 import '../workspace/workspace.dart';
 
 /// Renders the bootstrap controller and mounts the authorized window only
-/// after both catalog activation and channel selection.
+/// after catalog activation and authorized channel or domain selection.
 class JuxApp extends StatefulWidget {
   const JuxApp({
     super.key,
     required this.appId,
     required this.title,
     required this.gateway,
+    this.scope = WorkspaceScope.channel,
+    this.editableServer = false,
     this.username = '',
     this.password = '',
     this.actions = const [],
@@ -25,6 +27,8 @@ class JuxApp extends StatefulWidget {
   final String appId;
   final String title;
   final ApiGateway gateway;
+  final WorkspaceScope scope;
+  final bool editableServer;
   final String username;
   final String password;
   final List<WorkspaceAction> actions;
@@ -40,6 +44,7 @@ class _JuxAppState extends State<JuxApp> {
   JuxAppController _create() => JuxAppController(
     appId: widget.appId,
     client: widget.gateway,
+    scope: widget.scope,
     validateSchema: (schema) => widget.registry.validate(schema),
   );
 
@@ -47,6 +52,7 @@ class _JuxAppState extends State<JuxApp> {
   void didUpdateWidget(JuxApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.gateway != widget.gateway ||
+        oldWidget.scope != widget.scope ||
         oldWidget.appId != widget.appId) {
       _app.dispose();
       _app = _create();
@@ -80,11 +86,13 @@ class _JuxAppState extends State<JuxApp> {
   );
 
   Widget _page(BuildContext context, JuxAppController app) {
-    if (app.stage == MetaXStage.selectingChannel) {
-      return _ChannelPage(
+    if (app.stage == JuxAppStage.selectingScope) {
+      final domain = app.scope == WorkspaceScope.domain;
+      return _ScopePage(
         key: ObjectKey(app.data),
         client: app.data!,
-        onSelect: app.selectChannel,
+        domain: domain,
+        onSelect: domain ? app.selectDomain : app.selectChannel,
         onSignOut: app.signOut,
       );
     }
@@ -100,6 +108,13 @@ class _JuxAppState extends State<JuxApp> {
             .map((d) => d.id)
             .toSet(),
         enabledGlobalActions: widget.actions,
+        onChangeDomain: window.domain == null
+            ? null
+            : () => app.setWindow(
+                'main',
+                null,
+                confirmDiscard: () => confirmDiscard(context),
+              ),
         onRequestSignOut: (_) => app.signOut(
           confirmDiscard: () => confirmDiscard(context, signingOut: true),
         ),
@@ -118,7 +133,9 @@ class _JuxAppState extends State<JuxApp> {
       );
     }
     return _SignInPage(
+      key: ObjectKey(app),
       stage: app.stage,
+      server: widget.editableServer ? app.client.baseUri.toString() : null,
       error: app.error,
       title: widget.title,
       username: widget.username,
@@ -130,23 +147,25 @@ class _JuxAppState extends State<JuxApp> {
   }
 }
 
-class _ChannelPage extends StatefulWidget {
-  const _ChannelPage({
+class _ScopePage extends StatefulWidget {
+  const _ScopePage({
     super.key,
     required this.client,
+    required this.domain,
     required this.onSelect,
     required this.onSignOut,
   });
 
   final IDomainSource client;
+  final bool domain;
   final ValueChanged<int> onSelect;
   final VoidCallback onSignOut;
 
   @override
-  State<_ChannelPage> createState() => _ChannelPageState();
+  State<_ScopePage> createState() => _ScopePageState();
 }
 
-class _ChannelPageState extends State<_ChannelPage> {
+class _ScopePageState extends State<_ScopePage> {
   int? _selection;
 
   @override
@@ -161,15 +180,17 @@ class _ChannelPageState extends State<_ChannelPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Select a channel',
+                widget.domain ? 'Select a domain' : 'Select a channel',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 24),
               DomainSelector(
                 client: widget.client,
                 value: _selection,
-                label: 'Channel',
-                mode: DomainSelectorMode.framework,
+                label: widget.domain ? 'Domain' : 'Channel',
+                mode: widget.domain
+                    ? DomainSelectorMode.templateAndSolution
+                    : DomainSelectorMode.framework,
                 onChanged: (value) => setState(() => _selection = value),
               ),
               const SizedBox(height: 24),
@@ -193,7 +214,9 @@ class _ChannelPageState extends State<_ChannelPage> {
 
 class _SignInPage extends StatefulWidget {
   const _SignInPage({
+    super.key,
     required this.stage,
+    required this.server,
     required this.title,
     required this.username,
     required this.password,
@@ -203,12 +226,13 @@ class _SignInPage extends StatefulWidget {
     required this.onReturnToSignIn,
   });
 
-  final MetaXStage stage;
+  final JuxAppStage stage;
+  final String? server;
   final String title;
   final String username;
   final String password;
   final String? error;
-  final void Function(String, String) onSignIn;
+  final void Function(String, String, {String? endpoint}) onSignIn;
   final VoidCallback onRetry;
   final VoidCallback onReturnToSignIn;
 
@@ -217,36 +241,42 @@ class _SignInPage extends StatefulWidget {
 }
 
 class _SignInPageState extends State<_SignInPage> {
+  late final _serverController = TextEditingController(text: widget.server);
   late final _usernameController = TextEditingController(text: widget.username);
   late final _passwordController = TextEditingController(text: widget.password);
 
   @override
   void dispose() {
+    _serverController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   void _submit() {
-    widget.onSignIn(_usernameController.text, _passwordController.text);
+    widget.onSignIn(
+      _usernameController.text,
+      _passwordController.text,
+      endpoint: widget.server == null ? null : _serverController.text,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final ready = widget.stage == MetaXStage.ready;
-    final failed = widget.stage == MetaXStage.syncFailed;
+    final ready = widget.stage == JuxAppStage.ready;
+    final failed = widget.stage == JuxAppStage.syncFailed;
     final label = switch (widget.stage) {
-      MetaXStage.ready => 'Sign in to MetaX',
-      MetaXStage.signingIn => 'Signing in…',
-      MetaXStage.selectingChannel ||
-      MetaXStage.active ||
-      MetaXStage.syncing => 'Syncing data and UX schemas…',
-      MetaXStage.syncFailed => 'Retry schema sync',
-      MetaXStage.signingOut => 'Returning to sign in…',
+      JuxAppStage.ready => 'Sign in to MetaX',
+      JuxAppStage.signingIn => 'Signing in…',
+      JuxAppStage.selectingScope ||
+      JuxAppStage.active ||
+      JuxAppStage.syncing => 'Syncing data and UX schemas…',
+      JuxAppStage.syncFailed => 'Retry schema sync',
+      JuxAppStage.signingOut => 'Returning to sign in…',
     };
     final onPressed = switch (widget.stage) {
-      MetaXStage.ready => _submit,
-      MetaXStage.syncFailed => widget.onRetry,
+      JuxAppStage.ready => _submit,
+      JuxAppStage.syncFailed => widget.onRetry,
       _ => null,
     };
 
@@ -269,6 +299,19 @@ class _SignInPageState extends State<_SignInPage> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
+                  if (widget.server != null) ...[
+                    TextField(
+                      controller: _serverController,
+                      enabled: ready,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Server URL',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   TextField(
                     controller: _usernameController,
                     autofillHints: const [AutofillHints.username],
