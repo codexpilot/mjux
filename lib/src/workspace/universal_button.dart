@@ -1,15 +1,21 @@
 /// Universal floating button for native workspace shell.
 ///
-/// A 44×44dp circular button that floats at z-index 1000, always visible
+/// A circular button that floats at z-index 1000, always visible
 /// above workspace content. Used for Navigation and Account buttons.
+///
+/// Platform-specific sizing:
+/// - Material (Android/Fuchsia): 48×48dp minimum
+/// - Cupertino (iOS/macOS): 44×44pt minimum
 library;
 
 import 'package:material_ui/material_ui.dart';
 
-/// A circular floating button with 44×44dp touch target.
+import 'dock_geometry.dart';
+
+/// A circular floating button with platform-appropriate touch target.
 ///
 /// Design specifications:
-/// - Touch target: 44×44dp (accessibility minimum)
+/// - Touch target: 48×48dp (Material) or 44×44pt (Cupertino)
 /// - Icon size: 24dp
 /// - Background: Surface color at 95% opacity
 /// - Shape: Circle
@@ -51,6 +57,8 @@ class UniversalFloatingButton extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final size = minimumWorkspaceTarget(theme.platform);
+
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -61,8 +69,8 @@ class UniversalFloatingButton extends StatelessWidget {
           onTap: enabled ? onPressed : null,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 44,
-            height: 44,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               color: enabled
                   ? colorScheme.surface.withValues(alpha: 0.95)

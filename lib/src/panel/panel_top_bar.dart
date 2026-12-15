@@ -1,12 +1,10 @@
 /// Panel Top Bar component for MJUX native workspace pattern.
 ///
-/// Fixed 50dp title row with title, optional alert badge, and optional trailing button.
+/// Configurable height title row with title, optional alert badge, and optional trailing button.
 /// Applies corner offsets to keep clear of universal buttons (Navigation and Account).
 library;
 
 import 'package:material_ui/material_ui.dart';
-
-import '../workspace/dock_geometry.dart' show kPanelBarHeight;
 
 /// Optional trailing button type for Panel Top Bar.
 enum PanelTopBarAction {
@@ -17,7 +15,7 @@ enum PanelTopBarAction {
   changeMode,
 }
 
-/// Panel Top Bar - fixed 50dp title row.
+/// Panel Top Bar - configurable height title row.
 ///
 /// Contains:
 /// - Title (always present, ellipsis overflow)
@@ -31,15 +29,24 @@ class PanelTopBar extends StatelessWidget {
   const PanelTopBar({
     super.key,
     required this.title,
+    this.height = 50.0,
     this.alertBadge,
     this.closeTooltip = 'Close',
     this.trailingAction,
     this.onTrailingAction,
     this.cornerOffsets = EdgeInsets.zero,
+    this.sections,
+    this.fontSize,
   });
 
   /// Panel title - always displayed.
   final String title;
+
+  /// Height of the title bar in dp.
+  ///
+  /// Defaults to 50.0 for backward compatibility.
+  final double height;
+
   final String closeTooltip;
 
   /// Optional alert badge widget shown beside title.
@@ -62,52 +69,109 @@ class PanelTopBar extends StatelessWidget {
   /// Typically 50dp left for Navigation, 50dp right for Account.
   /// Applied only to the Row content, not the Container.
   final EdgeInsets cornerOffsets;
+  final double? fontSize;
+
+  /// Physical horizontal intervals in panel-local coordinates.
+  final List<Rect>? sections;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    final label = Text(
+      title,
+      style: theme.textTheme.titleLarge?.copyWith(
+        fontSize: fontSize,
+        color: theme.colorScheme.onSurface,
+      ),
+      overflow: TextOverflow.ellipsis,
+      maxLines: 1,
+    );
+    final action = trailingAction != null && onTrailingAction != null;
+    final gaps = sections;
     return Container(
-      height: kPanelBarHeight,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+      height: height,
+      color: theme.colorScheme.surface,
+      foregroundDecoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant,
-            width: 1.0,
-          ),
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
       ),
-      child: Padding(
-        padding: cornerOffsets,
-        child: Row(
-          children: [
-            // Title with ellipsis overflow
-            Expanded(
-              child: Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                ),
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
+      child: gaps == null
+          ? Padding(
+              padding: cornerOffsets,
+              child: Row(
+                children: [
+                  Expanded(child: label),
+                  if (alertBadge != null) ...[
+                    const SizedBox(width: 8),
+                    alertBadge!,
+                  ],
+                  if (action) ...[
+                    const SizedBox(width: 16),
+                    _buildTrailingButton(context),
+                  ],
+                ],
+              ),
+            )
+          : _sectionContent(context, gaps, label, action),
+    );
+  }
+
+  Widget _sectionContent(
+    BuildContext context,
+    List<Rect> gaps,
+    Widget label,
+    bool action,
+  ) {
+    if (gaps.isEmpty) return const SizedBox.shrink();
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final intervals = rtl ? gaps.reversed.toList() : gaps;
+    final trailing = intervals.last;
+    final extent = trailing.width.clamp(0.0, 48.0);
+    final endPad = (trailing.width - extent).clamp(0.0, 12.0);
+    final space = [...intervals];
+    if (action) {
+      final used = extent + endPad;
+      space[space.length - 1] = Rect.fromLTWH(
+        trailing.left + (rtl ? used : 0),
+        0,
+        trailing.width - used,
+        height,
+      );
+    }
+    final textGap = space.reduce((a, b) => a.width >= b.width ? a : b);
+    return Stack(
+      children: [
+        if (textGap.width > 0)
+          Positioned(
+            left: textGap.left,
+            width: textGap.width,
+            top: 0,
+            bottom: 0,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: (textGap.width / 4).clamp(0.0, 12.0),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: label),
+                  if (alertBadge != null) Flexible(child: alertBadge!),
+                ],
               ),
             ),
-
-            // Optional alert badge
-            if (alertBadge != null) ...[
-              const SizedBox(width: 8.0),
-              alertBadge!,
-            ],
-
-            // Optional trailing button (Close or Change mode, never both)
-            if (trailingAction != null && onTrailingAction != null) ...[
-              const SizedBox(width: 16.0),
-              _buildTrailingButton(context),
-            ],
-          ],
-        ),
-      ),
+          ),
+        if (action)
+          Positioned(
+            left: rtl
+                ? trailing.left + endPad
+                : trailing.right - endPad - extent,
+            width: extent,
+            top: 0,
+            bottom: 0,
+            child: _buildTrailingButton(context),
+          ),
+      ],
     );
   }
 

@@ -10,7 +10,7 @@ import 'workspace_size_class.dart';
 
 /// Placement modes for the workspace navigation dock.
 ///
-/// The dock can appear as a left rail, right rail, bottom bar, or hidden drawer.
+/// The dock can appear as a rail on any edge, a horizontal bar, or hidden drawer.
 /// The `auto` mode selects between bottomBar and leftRail based on screen width.
 enum DockPlacement {
   /// Automatically select placement based on width breakpoint.
@@ -23,6 +23,9 @@ enum DockPlacement {
   /// Fixed-width rail on the left edge, full height.
   leftRail,
 
+  /// Fixed-height bar at the top edge, full width.
+  topBar,
+
   /// Fixed-width rail on the right edge, full height.
   rightRail,
 
@@ -33,6 +36,7 @@ enum DockPlacement {
   hiddenDrawer;
 
   bool get isSide => this == leftRail || this == rightRail;
+  bool get isHorizontal => this == topBar || this == bottomBar;
 }
 
 /// Policy for how many destination items to display in the dock.
@@ -48,6 +52,116 @@ enum DockItemPolicy {
   /// All destinations appear in the dock itself, scrollable if they
   /// exceed the available space.
   unlimitedScrolling,
+}
+
+/// Independent bar heights for workspace layout.
+///
+/// Separates dock thickness, panel title height, and toolbar height
+/// to support platform-specific sizing and user preferences.
+@immutable
+class BarHeights {
+  /// Creates bar height configuration.
+  const BarHeights({
+    this.dockThickness,
+    this.titleBarHeight = 50.0,
+    this.toolbarHeight = 50.0,
+    this.titleFontSize,
+  });
+
+  /// Thickness of the navigation dock in dp (rail width or bar height).
+  ///
+  /// If null, uses the thickness from the WorkspaceBar's dock.span.
+  /// This provides backward compatibility with existing configurations.
+  final double? dockThickness;
+
+  /// Height of the panel title bar in dp.
+  final double titleBarHeight;
+
+  /// Height of the panel toolbar (command row) in dp.
+  final double toolbarHeight;
+
+  /// Font size for panel title text in sp.
+  ///
+  /// If null, uses the theme's default title style.
+  final double? titleFontSize;
+
+  BarHeights copyWith({
+    double? dockThickness,
+    double? titleBarHeight,
+    double? toolbarHeight,
+    double? titleFontSize,
+  }) {
+    return BarHeights(
+      dockThickness: dockThickness ?? this.dockThickness,
+      titleBarHeight: titleBarHeight ?? this.titleBarHeight,
+      toolbarHeight: toolbarHeight ?? this.toolbarHeight,
+      titleFontSize: titleFontSize ?? this.titleFontSize,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BarHeights &&
+          runtimeType == other.runtimeType &&
+          dockThickness == other.dockThickness &&
+          titleBarHeight == other.titleBarHeight &&
+          toolbarHeight == other.toolbarHeight &&
+          titleFontSize == other.titleFontSize;
+
+  @override
+  int get hashCode =>
+      dockThickness.hashCode ^
+      titleBarHeight.hashCode ^
+      toolbarHeight.hashCode ^
+      titleFontSize.hashCode;
+}
+
+/// Workspace control placement and behavior configuration.
+///
+/// Controls how the dock and three buttons (primary menu, secondary menu, FAB)
+/// interact with the safe area and keyboard.
+@immutable
+class WorkspaceControls {
+  /// Creates workspace controls configuration.
+  const WorkspaceControls({
+    this.useSafeArea = true,
+    this.autoHideOnKeyboard = false,
+  });
+
+  /// Whether to constrain dock and buttons to the safe area.
+  ///
+  /// When true (default), dock and all three buttons fit inside the safe
+  /// rectangle automatically. When false, they can use the full window,
+  /// including inset strips.
+  ///
+  /// Panels always stay inside the safe area regardless of this setting.
+  final bool useSafeArea;
+
+  /// Whether to temporarily hide dock and buttons when keyboard opens.
+  ///
+  /// When true, opening the software keyboard hides the dock and three
+  /// buttons, releasing their space. When false (default), they remain
+  /// visible and shift above the keyboard.
+  final bool autoHideOnKeyboard;
+
+  WorkspaceControls copyWith({bool? useSafeArea, bool? autoHideOnKeyboard}) {
+    return WorkspaceControls(
+      useSafeArea: useSafeArea ?? this.useSafeArea,
+      autoHideOnKeyboard: autoHideOnKeyboard ?? this.autoHideOnKeyboard,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkspaceControls &&
+          runtimeType == other.runtimeType &&
+          useSafeArea == other.useSafeArea &&
+          autoHideOnKeyboard == other.autoHideOnKeyboard;
+
+  @override
+  int get hashCode => useSafeArea.hashCode ^ autoHideOnKeyboard.hashCode;
 }
 
 /// Configuration for the workspace navigation dock.

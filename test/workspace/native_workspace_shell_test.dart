@@ -1,8 +1,11 @@
 /// Widget tests for native workspace shell and universal buttons.
 library;
 
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mjux/src/layout/bar_layout.dart';
 import 'package:mjux/src/workspace/native_workspace_shell.dart';
 import 'package:mjux/src/panel/panel_scaffold.dart';
 import 'package:mjux/src/workspace/dock_placement.dart';
@@ -25,15 +28,18 @@ void main() {
       );
 
       // Find the Container with decoration
-      final container = tester.widget<Container>(
-        find.descendant(
-          of: find.byType(UniversalFloatingButton),
-          matching: find.byType(Container),
-        ),
+      final containerFinder = find.descendant(
+        of: find.byType(UniversalFloatingButton),
+        matching: find.byType(Container),
       );
 
-      expect(container.constraints?.maxWidth, 44);
-      expect(container.constraints?.maxHeight, 44);
+      final container = tester.widget<Container>(containerFinder);
+
+      // Platform-appropriate sizing: Material 48dp, Cupertino 44pt
+      // Default test platform is Android, so expect 48
+      final size = tester.getSize(containerFinder);
+      expect(size.width, 48.0);
+      expect(size.height, 48.0);
 
       final decoration = container.decoration as BoxDecoration;
       expect(decoration.shape, BoxShape.circle);
@@ -136,6 +142,8 @@ void main() {
           home: NativeWorkspaceShell(
             workspace: Container(color: Colors.grey),
             surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            safeInsets: EdgeInsets.zero,
             onNavigationPressed: () {},
             onAccountPressed: () {},
             onGlobalActionsPressed: () {},
@@ -164,6 +172,8 @@ void main() {
             child: NativeWorkspaceShell(
               workspace: Container(color: Colors.grey),
               surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+              controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+              safeInsets: const EdgeInsets.only(top: 20, left: 10, right: 10),
               onNavigationPressed: () {},
               onAccountPressed: () {},
               onGlobalActionsPressed: () {},
@@ -176,7 +186,10 @@ void main() {
       expect(find.byType(UniversalFloatingButton), findsNWidgets(2));
 
       expect(tester.getCenter(find.byIcon(Icons.menu)), const Offset(35, 45));
-      expect(tester.getCenter(find.byIcon(Icons.account_circle)), const Offset(765, 45));
+      expect(
+        tester.getCenter(find.byIcon(Icons.account_circle)),
+        const Offset(765, 45),
+      );
 
       // Verify they have the correct semantic labels
       expect(
@@ -199,6 +212,8 @@ void main() {
           home: NativeWorkspaceShell(
             workspace: Container(color: Colors.grey),
             surfaceBounds: surfaceBounds,
+            controlBounds: surfaceBounds,
+            safeInsets: EdgeInsets.zero,
             onNavigationPressed: () {},
             onAccountPressed: () {},
             onGlobalActionsPressed: () {},
@@ -216,6 +231,8 @@ void main() {
           home: NativeWorkspaceShell(
             workspace: Container(color: Colors.grey),
             surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            safeInsets: EdgeInsets.zero,
             onNavigationPressed: () {},
             onAccountPressed: () {},
             onGlobalActionsPressed: () {},
@@ -244,6 +261,8 @@ void main() {
           home: NativeWorkspaceShell(
             workspace: Container(color: Colors.grey),
             surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            safeInsets: EdgeInsets.zero,
             onNavigationPressed: () => navigationPressed = true,
             onAccountPressed: () => accountPressed = true,
             onGlobalActionsPressed: () => globalPressed = true,
@@ -272,6 +291,8 @@ void main() {
           home: NativeWorkspaceShell(
             workspace: Container(color: Colors.grey),
             surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            safeInsets: EdgeInsets.zero,
             onNavigationPressed: () {},
             onAccountPressed: () {},
             onGlobalActionsPressed: () {},
@@ -297,6 +318,8 @@ void main() {
             child: NativeWorkspaceShell(
               workspace: Container(color: Colors.grey),
               surfaceBounds: const Rect.fromLTWH(50, 48, 750, 552),
+              controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+              safeInsets: const EdgeInsets.only(top: 20, left: 10, right: 10),
               onNavigationPressed: () {},
               onAccountPressed: () {},
               onGlobalActionsPressed: () {},
@@ -328,6 +351,8 @@ void main() {
             child: NativeWorkspaceShell(
               workspace: Container(color: Colors.grey),
               surfaceBounds: const Rect.fromLTWH(0, 48, 800, 502),
+              controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+              safeInsets: const EdgeInsets.only(top: 20, left: 10, right: 10),
               onNavigationPressed: () {},
               onAccountPressed: () {},
               onGlobalActionsPressed: () {},
@@ -351,6 +376,67 @@ void main() {
   });
 
   group('PanelScaffold', () {
+    testWidgets('Uses the measured title gaps and reserves safe insets once', (
+      tester,
+    ) async {
+      const camera = Rect.fromLTWH(350, 40, 80, 30);
+      final geometry = DockGeometry.calculate(
+        config: const DockConfiguration(placement: DockPlacement.bottomBar),
+        availableSize: const Size(800, 600),
+        safeInsets: const EdgeInsets.only(top: 40),
+        textDirection: TextDirection.ltr,
+        barHeights: const BarHeights(titleBarHeight: 60, titleFontSize: 18),
+        displayFeatures: const [
+          ui.DisplayFeature(
+            bounds: camera,
+            type: ui.DisplayFeatureType.cutout,
+            state: ui.DisplayFeatureState.unknown,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(padding: EdgeInsets.only(top: 40)),
+            child: WorkspaceBars(
+              bar: DockGeometry.defaultBar,
+              capacity: 5,
+              geometry: geometry,
+              child: Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: geometry.surfaceBounds,
+                    child: PanelScaffold(
+                      title: 'Panel title',
+                      leading: IconButton(
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: () {},
+                      ),
+                      actions: [
+                        IconButton(
+                          icon: const Icon(Icons.refresh),
+                          onPressed: () {},
+                        ),
+                      ],
+                      body: const SizedBox.expand(key: ValueKey('body')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.getTopLeft(find.byKey(const ValueKey('body'))).dy, 100);
+      final label = find.text('Panel title');
+      expect(tester.widget<Text>(label).style?.fontSize, 18);
+      expect(tester.getRect(label).overlaps(camera), isFalse);
+      final buttons = find.byType(IconButton);
+      expect(buttons.hitTestable(), findsNWidgets(2));
+      expect(tester.getRect(buttons.first).left, 50);
+      expect(tester.getRect(buttons.last).right, 750);
+    });
+
     testWidgets('reserves correct corner space for bottom bar', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

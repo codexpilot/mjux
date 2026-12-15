@@ -21,22 +21,40 @@ class DockSettingsDialog extends StatefulWidget {
   const DockSettingsDialog({
     super.key,
     required this.currentPlacement,
+    required this.currentUseSafeArea,
+    required this.currentBarHeights,
     required this.currentSizeClass,
     required this.onPlacementChanged,
+    required this.onUseSafeAreaChanged,
+    required this.onBarHeightsChanged,
     this.sideDockBlockedThrough,
+    this.defaultThickness = 50,
   });
 
   /// Current dock placement preference.
   final DockPlacement currentPlacement;
+
+  /// Current safe area preference for dock and buttons.
+  final bool currentUseSafeArea;
+
+  /// Current bar heights configuration.
+  final BarHeights currentBarHeights;
 
   /// Current workspace size class (for warning display).
   final int currentSizeClass;
 
   /// Exclusive side docking threshold when the current bounds block rails.
   final double? sideDockBlockedThrough;
+  final double defaultThickness;
 
   /// Callback when placement is changed and confirmed.
   final Future<void> Function(DockPlacement) onPlacementChanged;
+
+  /// Callback when useSafeArea is changed and confirmed.
+  final Future<void> Function(bool) onUseSafeAreaChanged;
+
+  /// Callback when bar heights are changed and confirmed.
+  final Future<void> Function(BarHeights) onBarHeightsChanged;
 
   @override
   State<DockSettingsDialog> createState() => _DockSettingsDialogState();
@@ -44,11 +62,15 @@ class DockSettingsDialog extends StatefulWidget {
 
 class _DockSettingsDialogState extends State<DockSettingsDialog> {
   late DockPlacement _selectedPlacement;
+  late bool _selectedUseSafeArea;
+  late BarHeights _selectedBarHeights;
 
   @override
   void initState() {
     super.initState();
     _selectedPlacement = widget.currentPlacement;
+    _selectedUseSafeArea = widget.currentUseSafeArea;
+    _selectedBarHeights = widget.currentBarHeights;
   }
 
   bool get _showCompactWarning {
@@ -64,6 +86,8 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
         return 'Auto (Recommended)';
       case DockPlacement.leftRail:
         return 'Left Rail';
+      case DockPlacement.topBar:
+        return 'Top Bar';
       case DockPlacement.rightRail:
         return 'Right Rail';
       case DockPlacement.bottomBar:
@@ -79,6 +103,8 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
         return 'Adapts to window size and reading direction';
       case DockPlacement.leftRail:
         return 'Icon-only rail on the physical left';
+      case DockPlacement.topBar:
+        return 'Horizontal navigation at top';
       case DockPlacement.rightRail:
         return 'Icon-only rail on the physical right';
       case DockPlacement.bottomBar:
@@ -116,6 +142,90 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                   'Side rails require a window wider than ${blocked % 1 == 0 ? blocked.toInt() : blocked} dp. '
                   'A saved rail uses the bottom bar until the window is wider.',
                 ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                title: const Text('Use Safe Area'),
+                subtitle: Text(
+                  _selectedUseSafeArea
+                      ? 'Dock and buttons stay inside safe area'
+                      : 'Dock and buttons can extend to window edges',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                value: _selectedUseSafeArea,
+                onChanged: (value) {
+                  setState(() => _selectedUseSafeArea = value);
+                },
+              ),
+              const SizedBox(height: 16),
+              Text('Bar Dimensions', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              _buildDimensionSlider(
+                label: 'Dock Thickness',
+                value:
+                    _selectedBarHeights.dockThickness ??
+                    widget.defaultThickness,
+                min: 32.0,
+                max: 72.0,
+                onChanged: (value) {
+                  setState(() {
+                    _selectedBarHeights = _selectedBarHeights.copyWith(
+                      dockThickness: value,
+                    );
+                  });
+                },
+              ),
+              _buildDimensionSlider(
+                label: 'Title Bar Height',
+                value: _selectedBarHeights.titleBarHeight,
+                min: 36.0,
+                max: 80.0,
+                onChanged: (value) {
+                  setState(() {
+                    _selectedBarHeights = _selectedBarHeights.copyWith(
+                      titleBarHeight: value,
+                    );
+                  });
+                },
+              ),
+              _buildDimensionSlider(
+                label: 'Toolbar Height',
+                value: _selectedBarHeights.toolbarHeight,
+                min: 36.0,
+                max: 80.0,
+                onChanged: (value) {
+                  setState(() {
+                    _selectedBarHeights = _selectedBarHeights.copyWith(
+                      toolbarHeight: value,
+                    );
+                  });
+                },
+              ),
+              _buildDimensionSlider(
+                label: 'Title Font Size',
+                unit: 'sp',
+                value:
+                    _selectedBarHeights.titleFontSize ??
+                    theme.textTheme.titleLarge?.fontSize ??
+                    22,
+                min: 12,
+                max: 36,
+                onChanged: (value) => setState(() {
+                  _selectedBarHeights = _selectedBarHeights.copyWith(
+                    titleFontSize: value,
+                  );
+                }),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () =>
+                      setState(() => _selectedBarHeights = const BarHeights()),
+                  child: const Text('Reset bar dimensions'),
+                ),
+              ),
+              const SizedBox(height: 8),
               RadioGroup<DockPlacement>(
                 groupValue: _selectedPlacement,
                 onChanged: (value) {
@@ -179,11 +289,42 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
               : () async {
                   // Save and apply immediately
                   await widget.onPlacementChanged(_selectedPlacement);
+                  await widget.onUseSafeAreaChanged(_selectedUseSafeArea);
+                  await widget.onBarHeightsChanged(_selectedBarHeights);
                   if (context.mounted) {
                     Navigator.of(context).pop();
                   }
                 },
           child: const Text('Apply'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDimensionSlider({
+    required String label,
+    String unit = 'dp',
+    required double value,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(child: Text(label)),
+            Text('${value.round()} $unit'),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: (max - min).round(),
+          onChanged: onChanged,
         ),
       ],
     );

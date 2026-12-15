@@ -48,7 +48,10 @@ void main() {
       expect(copy.placement, DockPlacement.rightRail);
       expect(copy.itemPolicy, original.itemPolicy);
       expect(copy.fixedItemCount, original.fixedItemCount);
-      expect(copy.breakpointCompactToMedium, original.breakpointCompactToMedium);
+      expect(
+        copy.breakpointCompactToMedium,
+        original.breakpointCompactToMedium,
+      );
     });
 
     test('equality and hashCode', () {
@@ -79,16 +82,18 @@ void main() {
       expect(geometry.dockWidth, 50.0);
       expect(geometry.dockHeight, 0.0);
       expect(geometry.surfaceBounds, const Rect.fromLTWH(50, 0, 750, 600));
-      expect(
-        geometry.cornerReservations,
-        const EdgeInsets.only(right: 50),
-      );
+      expect(geometry.cornerReservations, const EdgeInsets.only(right: 50));
     });
 
     test('accounts for safe insets', () {
       const config = DockConfiguration(placement: DockPlacement.leftRail);
       const size = Size(800, 600);
-      const safeInsets = EdgeInsets.only(left: 20, top: 44, right: 20, bottom: 34);
+      const safeInsets = EdgeInsets.only(
+        left: 20,
+        top: 44,
+        right: 20,
+        bottom: 34,
+      );
 
       final geometry = DockGeometry.calculate(
         config: config,
@@ -116,7 +121,7 @@ void main() {
         textDirection: TextDirection.ltr,
       );
 
-      final dockBounds = geometry.getDockBounds(size, safeInsets);
+      final dockBounds = geometry.getDockBounds();
       // Dock: left=0, top=44, width=50, height=522
       expect(dockBounds, const Rect.fromLTWH(0, 44, 50, 522));
     });
@@ -139,10 +144,7 @@ void main() {
       expect(geometry.dockWidth, 50.0);
       expect(geometry.dockHeight, 0.0);
       expect(geometry.surfaceBounds, const Rect.fromLTWH(0, 0, 750, 600));
-      expect(
-        geometry.cornerReservations,
-        const EdgeInsets.only(left: 50),
-      );
+      expect(geometry.cornerReservations, const EdgeInsets.only(left: 50));
     });
 
     test('getDockBounds returns correct rectangle', () {
@@ -157,7 +159,7 @@ void main() {
         textDirection: TextDirection.ltr,
       );
 
-      final dockBounds = geometry.getDockBounds(size, safeInsets);
+      final dockBounds = geometry.getDockBounds();
       // Dock: right edge, left = 800 - 50 = 750
       expect(dockBounds, const Rect.fromLTWH(750, 0, 50, 600));
     });
@@ -189,7 +191,12 @@ void main() {
     test('accounts for safe insets', () {
       const config = DockConfiguration(placement: DockPlacement.bottomBar);
       const size = Size(800, 600);
-      const safeInsets = EdgeInsets.only(left: 20, top: 44, right: 20, bottom: 34);
+      const safeInsets = EdgeInsets.only(
+        left: 20,
+        top: 44,
+        right: 20,
+        bottom: 34,
+      );
 
       final geometry = DockGeometry.calculate(
         config: config,
@@ -215,7 +222,7 @@ void main() {
         textDirection: TextDirection.ltr,
       );
 
-      final dockBounds = geometry.getDockBounds(size, safeInsets);
+      final dockBounds = geometry.getDockBounds();
       // Dock: bottom edge, top = 600 - 50 - 34 = 516
       expect(dockBounds, const Rect.fromLTWH(0, 516, 800, 50));
     });
@@ -256,7 +263,7 @@ void main() {
         textDirection: TextDirection.ltr,
       );
 
-      final dockBounds = geometry.getDockBounds(size, safeInsets);
+      final dockBounds = geometry.getDockBounds();
       expect(dockBounds, Rect.zero);
     });
   });
@@ -359,10 +366,7 @@ void main() {
 
       expect(geometry.resolvedPlacement, DockPlacement.rightRail);
       expect(geometry.dockWidth, 50.0);
-      expect(
-        geometry.cornerReservations,
-        const EdgeInsets.only(left: 50),
-      );
+      expect(geometry.cornerReservations, const EdgeInsets.only(left: 50));
     });
 
     test('explicit leftRail stays left in RTL', () {
@@ -389,7 +393,15 @@ void main() {
         dockWidth: 50.0,
         dockHeight: 0.0,
         surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        controlBounds: Rect.fromLTWH(0, 0, 800, 600),
         cornerReservations: EdgeInsets.only(right: 50),
+        bodyOrigin: Offset(50, 100),
+        titleBarHeight: 50.0,
+        toolbarHeight: 50.0,
+        dockBounds: Rect.fromLTWH(0, 0, 50, 600),
+        dockUsableSections: [Rect.fromLTWH(0, 0, 50, 600)],
+        titleUsableSections: [Rect.fromLTWH(50, 0, 750, 50)],
+        toolbarUsableSections: [Rect.fromLTWH(50, 50, 750, 50)],
       );
 
       const geo2 = DockGeometry(
@@ -397,7 +409,15 @@ void main() {
         dockWidth: 50.0,
         dockHeight: 0.0,
         surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        controlBounds: Rect.fromLTWH(0, 0, 800, 600),
         cornerReservations: EdgeInsets.only(right: 50),
+        bodyOrigin: Offset(50, 100),
+        titleBarHeight: 50.0,
+        toolbarHeight: 50.0,
+        dockBounds: Rect.fromLTWH(0, 0, 50, 600),
+        dockUsableSections: [Rect.fromLTWH(0, 0, 50, 600)],
+        titleUsableSections: [Rect.fromLTWH(50, 0, 750, 50)],
+        toolbarUsableSections: [Rect.fromLTWH(50, 50, 750, 50)],
       );
 
       expect(geo1, geo2);
@@ -410,7 +430,15 @@ void main() {
         dockWidth: 50.0,
         dockHeight: 0.0,
         surfaceBounds: Rect.fromLTWH(50, 0, 750, 600),
+        controlBounds: Rect.fromLTWH(0, 0, 800, 600),
         cornerReservations: EdgeInsets.only(right: 50),
+        bodyOrigin: Offset(50, 100),
+        titleBarHeight: 50.0,
+        toolbarHeight: 50.0,
+        dockBounds: Rect.fromLTWH(0, 0, 50, 600),
+        dockUsableSections: [Rect.fromLTWH(0, 0, 50, 600)],
+        titleUsableSections: [Rect.fromLTWH(50, 0, 750, 50)],
+        toolbarUsableSections: [Rect.fromLTWH(50, 50, 750, 50)],
       );
 
       const geo2 = DockGeometry(
@@ -418,7 +446,15 @@ void main() {
         dockWidth: 50.0,
         dockHeight: 0.0,
         surfaceBounds: Rect.fromLTWH(0, 0, 750, 600),
+        controlBounds: Rect.fromLTWH(0, 0, 800, 600),
         cornerReservations: EdgeInsets.only(left: 50),
+        bodyOrigin: Offset(0, 100),
+        titleBarHeight: 50.0,
+        toolbarHeight: 50.0,
+        dockBounds: Rect.fromLTWH(750, 0, 50, 600),
+        dockUsableSections: [Rect.fromLTWH(750, 0, 50, 600)],
+        titleUsableSections: [Rect.fromLTWH(0, 0, 750, 50)],
+        toolbarUsableSections: [Rect.fromLTWH(0, 50, 750, 50)],
       );
 
       expect(geo1, isNot(geo2));

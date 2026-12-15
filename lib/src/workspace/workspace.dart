@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../panel/record_panel.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
+import '_distribute_items_helper.dart';
 import 'adaptive_workspace_renderer.dart';
 import 'dock_geometry.dart';
 import 'dock_placement.dart';
@@ -115,24 +116,48 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Widget _account() => PopupMenuButton<String>(
+  Widget _account() => IconButton(
     tooltip: 'Account',
     icon: const Icon(Icons.account_circle),
-    onSelected: (id) {
-      if (id == 'domain') {
-        _host.onChangeDomain?.call();
-      } else if (id == 'password') {
-        _host.onRequestChangePassword();
-      } else if (id == 'signOut') {
-        _host.onRequestSignOut(() => _owner.hasChanges);
-      }
-    },
-    itemBuilder: (_) => [
-      if (_host.onChangeDomain != null)
-        const PopupMenuItem(value: 'domain', child: Text('Change domain')),
-      const PopupMenuItem(value: 'password', child: Text('Change password')),
-      const PopupMenuItem(value: 'signOut', child: Text('Sign out')),
-    ],
+    onPressed: () => _scaffold.currentState?.openEndDrawer(),
+  );
+
+  Widget _accountDrawer() => Drawer(
+    child: SafeArea(
+      child: ListView(
+        children: [
+          const DrawerHeader(
+            decoration: BoxDecoration(color: Colors.transparent),
+            child: Text('Account'),
+          ),
+          if (_host.onChangeDomain != null)
+            ListTile(
+              leading: const Icon(Icons.domain),
+              title: const Text('Change domain'),
+              onTap: () {
+                _scaffold.currentState?.closeEndDrawer();
+                _host.onChangeDomain?.call();
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.password),
+            title: const Text('Change password'),
+            onTap: () {
+              _scaffold.currentState?.closeEndDrawer();
+              _host.onRequestChangePassword();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: const Text('Sign out'),
+            onTap: () {
+              _scaffold.currentState?.closeEndDrawer();
+              _host.onRequestSignOut(() => _owner.hasChanges);
+            },
+          ),
+        ],
+      ),
+    ),
   );
 
   Widget _drawer() => Drawer(
@@ -173,6 +198,7 @@ class _WorkspaceState extends State<Workspace> {
         key: _scaffold,
         resizeToAvoidBottomInset: false,
         drawer: _drawer(),
+        endDrawer: _accountDrawer(),
         body: PageStorage(
           bucket: _storage,
           child: AdaptiveWorkspaceRenderer(
@@ -180,22 +206,13 @@ class _WorkspaceState extends State<Workspace> {
             accountButton: _account(),
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: _actions,
-            layout: (geometry, size, settings) {
+            layout: (geometry, _, settings, _, _) {
               _settings = settings;
-              final inset = MediaQuery.viewInsetsOf(context).bottom;
               final surface = geometry.surfaceBounds;
               return Stack(
                 children: [
                   Positioned.fromRect(
-                    rect: Rect.fromLTRB(
-                      surface.left,
-                      surface.top,
-                      surface.right,
-                      (surface.bottom - inset).clamp(
-                        surface.top,
-                        surface.bottom,
-                      ),
-                    ),
+                    rect: surface,
                     child: active == null
                         ? const Center(child: Text('Select a destination'))
                         : RecordPanel(
@@ -205,16 +222,13 @@ class _WorkspaceState extends State<Workspace> {
                             client: widget.client,
                             host: _host,
                             registry: widget.registry,
-                            offsets: geometry.cornerReservations,
+                            geometry: geometry,
                             confirmDiscard: _confirm,
                           ),
                   ),
                   if (geometry.resolvedPlacement != DockPlacement.hiddenDrawer)
                     Positioned.fromRect(
-                      rect: geometry.getDockBounds(
-                        size,
-                        MediaQuery.paddingOf(context),
-                      ),
+                      rect: geometry.dockBounds,
                       child: _dock(geometry),
                     ),
                 ],
@@ -241,53 +255,50 @@ class _WorkspaceState extends State<Workspace> {
         _ => Icons.table_chart_outlined,
       }),
     );
-    if (placement == DockPlacement.bottomBar || items.length < 2) {
-      final buttons = [
-        for (final item in items)
-          IconButton(
-            isSelected: item.id == _owner.activeDestination,
-            icon: icon(item),
-            onPressed: () => _activate(item.id),
-          ),
-      ];
-      if (placement.isSide) {
-        return Padding(
-          padding: const EdgeInsets.only(top: kPanelBarHeight),
-          child: SingleChildScrollView(
-            primary: false,
-            child: Column(children: buttons),
-          ),
-        );
-      }
-      return LayoutBuilder(
-        builder: (context, box) => SingleChildScrollView(
-          primary: false,
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: box.maxWidth),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: buttons,
+
+    final gaps = geometry.dockUsableSections
+        .map((section) => section.shift(-geometry.dockBounds.topLeft))
+        .toList();
+    if (gaps.isEmpty || items.isEmpty) return const SizedBox.shrink();
+
+    // Preserve native rail selection and scrolling for one continuous lane.
+    if (placement.isSide && gaps.length == 1 && items.length >= 2) {
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: gaps.single,
+            child: NavigationRail(
+              minWidth: geometry.dockWidth,
+              scrollable: true,
+              labelType: NavigationRailLabelType.none,
+              selectedIndex: index < 0 ? null : index,
+              onDestinationSelected: (i) => _activate(items[i].id),
+              destinations: [
+                for (final item in items)
+                  NavigationRailDestination(
+                    icon: icon(item),
+                    label: Text(item.label),
+                  ),
+              ],
             ),
           ),
-        ),
+        ],
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: kPanelBarHeight),
-      child: NavigationRail(
-        minWidth: geometry.dockWidth,
-        scrollable: true,
-        labelType: NavigationRailLabelType.none,
-        selectedIndex: index < 0 ? null : index,
-        onDestinationSelected: (i) => _activate(items[i].id),
-        destinations: [
+    return Stack(
+      children: distributeItemsAcrossSections(
+        buttons: [
           for (final item in items)
-            NavigationRailDestination(
+            IconButton(
+              isSelected: item.id == _owner.activeDestination,
               icon: icon(item),
-              label: Text(item.label),
+              onPressed: () => _activate(item.id),
             ),
         ],
+        sections: gaps,
+        isHorizontal: placement.isHorizontal,
+        extent: geometry.targetExtent,
+        direction: Directionality.of(context),
       ),
     );
   }

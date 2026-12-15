@@ -7,6 +7,7 @@ import '../control/type_catalog_builder.dart';
 import '../layout/bar_layout.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
+import '../workspace/dock_geometry.dart';
 import '../workspace/workspace_host.dart';
 import 'form_body.dart';
 import 'panel_toolbar.dart';
@@ -21,7 +22,7 @@ class RecordPanel extends StatefulWidget {
     required this.client,
     required this.host,
     required this.registry,
-    required this.offsets,
+    required this.geometry,
     required this.confirmDiscard,
   });
 
@@ -30,7 +31,7 @@ class RecordPanel extends StatefulWidget {
   final IWorkspaceData client;
   final WorkspaceHost host;
   final RendererRegistry registry;
-  final EdgeInsets offsets;
+  final DockGeometry geometry;
   final Future<bool> Function() confirmDiscard;
 
   @override
@@ -75,6 +76,11 @@ class _RecordPanelState extends State<RecordPanel> {
       (d) => d.id == _owner.activeDestination,
     );
     final definition = _owner.surfaces[destination.viewKey]!;
+    final geometry = widget.geometry;
+    List<Rect> local(List<Rect> sections) => [
+      for (final section in sections)
+        section.shift(-geometry.surfaceBounds.topLeft),
+    ];
     final content = widget.registry.render(
       RendererRole.surface,
       definition.uix.i,
@@ -108,10 +114,21 @@ class _RecordPanelState extends State<RecordPanel> {
             }
           }
 
+          // Content may need horizontal scrolling to honor a declared minimum.
+          // Keep the interactive rows fixed in the protected viewport.
+          Widget body = BarLayout.active(
+            bar: panel.bar,
+            child: _body(state, panel),
+          );
+          if (definition.bar case final bar?) {
+            body = BarLayout.active(bar: bar, child: body);
+          }
           final active = PopScope(
             canPop: !_owner.canGoBack,
             onPopInvokedWithResult: (popped, _) {
-              if (!popped && Scaffold.maybeOf(context)?.isDrawerOpen != true) {
+              if (!popped &&
+                  Scaffold.maybeOf(context)?.isDrawerOpen != true &&
+                  Scaffold.maybeOf(context)?.isEndDrawerOpen != true) {
                 run('back');
               }
             },
@@ -123,9 +140,9 @@ class _RecordPanelState extends State<RecordPanel> {
                 children: [
                   PanelTopBar(
                     title: panel.title,
-                    cornerOffsets:
-                        widget.offsets +
-                        const EdgeInsets.symmetric(horizontal: 12),
+                    height: geometry.titleBarHeight,
+                    fontSize: geometry.titleFontSize,
+                    sections: local(geometry.titleUsableSections),
                     trailingAction: PanelTopBarAction.close,
                     closeTooltip: 'Close surface',
                     onTrailingAction: () {
@@ -141,6 +158,8 @@ class _RecordPanelState extends State<RecordPanel> {
                     visit: visit,
                     interests: const {'hasChanges', 'isSaving'},
                     builder: (context, current) => PanelToolbar(
+                      height: geometry.toolbarHeight,
+                      sections: local(geometry.toolbarUsableSections),
                       commands: commands,
                       onCommand: run,
                       showBack:
@@ -173,19 +192,23 @@ class _RecordPanelState extends State<RecordPanel> {
                   Expanded(
                     child: KeyedSubtree(
                       key: PageStorageKey((state.handle, panel.key, visit)),
-                      child: _body(state, panel),
+                      child: body,
                     ),
                   ),
                 ],
               ),
             ),
           );
-          return BarLayout.active(bar: panel.bar, child: active);
+          // Keep the editor mounted when the keyboard opens. The panel only
+          // scrolls as a whole when its rows and one body target cannot fit.
+          return SingleChildScrollView(
+            primary: false,
+            child: SizedBox(height: geometry.panelContentHeight, child: active),
+          );
         },
       ),
     );
-    final bar = definition.bar;
-    return bar == null ? content : BarLayout.active(bar: bar, child: content);
+    return content;
   }
 
   Widget _body(jux.SurfaceController state, jux.PanelDef panel) {

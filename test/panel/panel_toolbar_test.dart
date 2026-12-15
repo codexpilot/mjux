@@ -8,6 +8,63 @@ import 'package:mjux/src/panel/panel_toolbar.dart';
 
 void main() {
   group('PanelToolbar', () {
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'Two 44 pt gaps keep Back and Save available in ${direction.name}',
+        (tester) async {
+          final actions = <String>[];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.iOS),
+              home: Scaffold(
+                body: Directionality(
+                  textDirection: direction,
+                  child: PanelToolbar(
+                    sections: const [
+                      Rect.fromLTWH(0, 0, 44, 50),
+                      Rect.fromLTWH(176, 0, 44, 50),
+                    ],
+                    showBack: true,
+                    onBack: () => actions.add('back'),
+                    onCommand: actions.add,
+                    commands: [
+                      jux.CommandDef(command: 'save', label: 'Save'),
+                      jux.CommandDef(command: 'refresh', label: 'Refresh'),
+                    ],
+                    isEnabled: (command) => command != 'refresh',
+                  ),
+                ),
+              ),
+            ),
+          );
+          final back = find.byTooltip('Back');
+          final more = find.byTooltip('More commands');
+          expect(
+            tester.getCenter(back).dx,
+            direction == TextDirection.ltr ? 22 : 198,
+          );
+          expect(
+            tester.getCenter(more).dx,
+            direction == TextDirection.ltr ? 198 : 22,
+          );
+          await tester.tap(back);
+          await tester.tap(more);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<PopupMenuItem<String>>(
+                  find.widgetWithText(PopupMenuItem<String>, 'Refresh'),
+                )
+                .enabled,
+            isFalse,
+          );
+          await tester.tap(find.text('Save'));
+          await tester.pumpAndSettle();
+          expect(actions, ['back', 'save']);
+        },
+      );
+    }
+
     testWidgets('renders with no commands', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(

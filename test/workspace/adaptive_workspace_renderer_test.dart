@@ -27,7 +27,7 @@ void main() {
           width: width,
           child: AdaptiveWorkspaceRenderer(
             bar: bar,
-            layout: (geometry, size, openSettings) {
+            layout: (geometry, size, openSettings, _, _) {
               dock = geometry;
               settings = openSettings;
               return const Text('Content');
@@ -220,10 +220,7 @@ void main() {
     final bottom = geometry(650);
     expect(bottom.dockHeight, 47.5);
     expect(bottom.surfaceBounds, const Rect.fromLTWH(8, 16, 630, 552.5));
-    expect(
-      bottom.getDockBounds(const Size(650, 640), safe),
-      const Rect.fromLTWH(8, 568.5, 630, 47.5),
-    );
+    expect(bottom.getDockBounds(), const Rect.fromLTWH(8, 568.5, 630, 47.5));
     final rail = geometry(660);
     expect(rail.resolvedPlacement, DockPlacement.rightRail);
     expect(
@@ -231,9 +228,6 @@ void main() {
       const EdgeInsets.only(left: 50, right: 2.5),
     );
     expect(rail.surfaceBounds, const Rect.fromLTWH(8, 16, 592.5, 600));
-    expect(
-      rail.getDockBounds(const Size(660, 640), safe),
-      const Rect.fromLTWH(600.5, 16, 47.5, 600),
-    );
+    expect(rail.getDockBounds(), const Rect.fromLTWH(600.5, 16, 47.5, 600));
   });
 }

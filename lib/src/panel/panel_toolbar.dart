@@ -1,27 +1,31 @@
 /// Panel Toolbar component for MJUX native workspace pattern.
 ///
-/// Fixed 50dp command row with Back button and action commands.
-/// Uses full pane width without corner offsets.
+/// Configurable height command row with Back button and action commands.
+/// Each command fits in one continuous section of the row.
 library;
+
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' as jux;
 
-import '../workspace/dock_geometry.dart' show kPanelBarHeight;
+import '../workspace/dock_geometry.dart';
 
-/// Panel Toolbar - fixed 50dp command row.
+/// Panel Toolbar - configurable height command row.
 ///
 /// Contains:
 /// - Back button (optional, when showBack=true, leading position)
 /// - Command buttons (right-aligned, FilledButton style)
 /// - Overflow menu when the commands do not fit
 ///
-/// Uses full pane width - NO corner offsets applied.
+/// Uses the full pane width when there are no obstacles.
 class PanelToolbar extends StatelessWidget {
   /// Creates a Panel Toolbar.
   const PanelToolbar({
     super.key,
     required this.commands,
+    this.height = 50.0,
+    this.sections,
     this.showBack = false,
     this.onBack,
     this.onCommand,
@@ -30,6 +34,15 @@ class PanelToolbar extends StatelessWidget {
 
   /// Command definitions from PanelDef.
   final List<jux.CommandDef> commands;
+
+  /// Height of the toolbar in dp.
+  ///
+  /// Defaults to 50.0 for backward compatibility.
+  final double height;
+
+  /// Usable intervals in panel coordinates, in physical left-to-right order.
+  final List<Rect>? sections;
+
   final bool Function(String command)? isEnabled;
 
   /// Whether to show Back button.
@@ -48,101 +61,183 @@ class PanelToolbar extends StatelessWidget {
   /// Maximum commands before showing overflow menu.
   static const int maxVisibleCommands = 4;
 
-  int _visibleCount(BuildContext context, double available) {
-    final style = Theme.of(context).textTheme.labelLarge;
-    final scaler = MediaQuery.textScalerOf(context);
-    final direction = Directionality.of(context);
-    var count = 0;
-    for (final command in commands.take(maxVisibleCommands)) {
-      final more = count + 1 < commands.length;
-      if (more && count + 1 == maxVisibleCommands) break;
-      final label = TextPainter.computeWidth(
-        text: TextSpan(text: command.label, style: style),
-        textDirection: direction,
-        textScaler: scaler,
-      );
-      // Material button padding, minimum width and the gap after the button.
-      final width = (label + 48).clamp(64, double.infinity) + 8;
-      if (width + (more ? 48 : 0) > available) break;
-      available -= width;
-      count++;
-    }
-    return count;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final scaler = MediaQuery.textScalerOf(context);
+    final back = showBack && onBack != null;
+    final target = math.min(height, minimumWorkspaceTarget(theme.platform));
+    final widths = [
+      for (final command in commands)
+        math.max(
+          64.0,
+          TextPainter.computeWidth(
+                text: TextSpan(
+                  text: command.label,
+                  style: theme.textTheme.labelLarge,
+                ),
+                textScaler: scaler,
+                textDirection: Directionality.of(context),
+              ).ceilToDouble() +
+              48,
+        ),
+    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final back = showBack && onBack != null;
-        final available = constraints.maxWidth - 32 - (back ? 56 : 0);
-        final count = _visibleCount(context, available);
-        final visibleCommands = commands.take(count);
-        final overflowCommands = commands.skip(count);
+        final gaps =
+            sections ?? [Rect.fromLTWH(0, 0, constraints.maxWidth, height)];
+        if (gaps.isEmpty) return SizedBox(height: height);
+        final lanes = rtl ? gaps.reversed.toList() : gaps;
+        // Retain the normal margin only where a complete target still fits.
+        final margin = [
+          for (final lane in lanes)
+            ((lane.width - target) / 2).clamp(0.0, 16.0),
+        ];
+        final capacity = [
+          for (final (i, gap) in lanes.indexed) gap.width - 2 * margin[i],
+        ];
+        final placed = [for (final _ in lanes) <int>[]];
+        final visible = <int>[];
+        final hidden = <int>[];
+        var menuBack = false;
 
-        return Container(
-          height: kPanelBarHeight,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(
-              bottom: BorderSide(
-                color: theme.colorScheme.outlineVariant,
-                width: 1.0,
-              ),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        // Pack in reading order from the trailing edge. Reserve the overflow
+        // target before allocating command buttons, never across a blocked gap.
+        bool allocate() {
+          final free = [...capacity];
+          if (back && !menuBack) free.first -= target;
+          if (hidden.isNotEmpty || menuBack) free.last -= target;
+          if (free.any((width) => width < 0)) return false;
+          for (final lane in placed) {
+            lane.clear();
+          }
+          var lane = lanes.length - 1;
+          for (final index in visible.reversed) {
+            final width = widths[index] + 8;
+            while (lane >= 0 && free[lane] < width) {
+              lane--;
+            }
+            if (lane < 0) return false;
+            free[lane] -= width;
+            placed[lane].insert(0, index);
+          }
+          return true;
+        }
+
+        // Prefer Back and Save when only some commands fit. Keep the original
+        // order of both the visible controls and the overflow entries.
+        final priority = [
+          for (final (i, c) in commands.indexed)
+            if (c.command == 'back' || c.command == 'save') i,
+          for (final (i, c) in commands.indexed)
+            if (c.command != 'back' && c.command != 'save') i,
+        ];
+        final limit = commands.length > maxVisibleCommands
+            ? maxVisibleCommands - 1
+            : commands.length;
+        for (var count = limit; count >= 0; count--) {
+          visible
+            ..clear()
+            ..addAll(priority.take(count))
+            ..sort();
+          hidden
+            ..clear()
+            ..addAll(priority.skip(count))
+            ..sort();
+          if (allocate()) break;
+          if (count == 0) {
+            menuBack = back;
+            allocate();
+          }
+        }
+
+        Widget row(int i) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: margin[i]),
           child: Row(
             children: [
-              // Back button (leading position when present)
-              if (back) ...[
+              if (i == 0 && back && !menuBack)
                 IconButton(
                   icon: const Icon(Icons.arrow_back),
                   tooltip: 'Back',
+                  style: IconButton.styleFrom(
+                    minimumSize: Size.square(target),
+                    fixedSize: Size.square(target),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: onBack,
                 ),
-                const SizedBox(width: 8.0),
-              ],
-
-              // Spacer to push commands to the right
               const Spacer(),
-
-              // Visible command buttons
-              for (final cmd in visibleCommands) ...[
+              for (final index in placed[i]) ...[
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                  ),
                   onPressed:
                       onCommand != null &&
-                          (isEnabled?.call(cmd.command) ?? true)
-                      ? () => onCommand!(cmd.command)
+                          (isEnabled?.call(commands[index].command) ?? true)
+                      ? () => onCommand!(commands[index].command)
                       : null,
-                  child: Text(cmd.label),
+                  child: Text(
+                    commands[index].label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const SizedBox(width: 8.0),
+                const SizedBox(width: 8),
               ],
-
-              // Overflow menu for additional commands
-              if (overflowCommands.isNotEmpty)
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert),
-                  tooltip: 'More commands',
-                  onSelected: (commandCode) {
-                    if (onCommand != null) {
-                      onCommand!(commandCode);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    for (final cmd in overflowCommands)
-                      PopupMenuItem<String>(
-                        value: cmd.command,
-                        enabled: isEnabled?.call(cmd.command) ?? true,
-                        child: Text(cmd.label),
-                      ),
-                  ],
+              if (i == lanes.length - 1 && (hidden.isNotEmpty || menuBack))
+                SizedBox.square(
+                  dimension: target,
+                  child: PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert),
+                    tooltip: 'More commands',
+                    onSelected: (code) {
+                      if (menuBack && code == 'back') {
+                        onBack?.call();
+                      } else {
+                        onCommand?.call(code);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (menuBack)
+                        const PopupMenuItem(value: 'back', child: Text('Back')),
+                      for (final index in hidden)
+                        PopupMenuItem<String>(
+                          value: commands[index].command,
+                          enabled:
+                              isEnabled?.call(commands[index].command) ?? true,
+                          child: Text(commands[index].label),
+                        ),
+                    ],
+                  ),
                 ),
             ],
           ),
+        );
+        return Container(
+          height: height,
+          color: theme.colorScheme.surface,
+          foregroundDecoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+            ),
+          ),
+          child: sections == null
+              ? row(0)
+              : Stack(
+                  children: [
+                    for (final (i, lane) in lanes.indexed)
+                      Positioned(
+                        left: lane.left,
+                        width: lane.width,
+                        top: 0,
+                        bottom: 0,
+                        child: row(i),
+                      ),
+                  ],
+                ),
         );
       },
     );

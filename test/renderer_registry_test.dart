@@ -54,7 +54,7 @@ void main() {
             accountButton: const Icon(Icons.account_circle),
             onNavigationPressed: () => settings(),
             onGlobalActionsPressed: () {},
-            layout: (geometry, size, openSettings) {
+            layout: (geometry, size, openSettings, _, _) {
               dock = geometry;
               settings = openSettings;
               return Stack(

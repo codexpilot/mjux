@@ -263,7 +263,7 @@ void main() {
           accountButton: const SizedBox(),
           onNavigationPressed: () {},
           onGlobalActionsPressed: () {},
-          layout: (geometry, size, settings) => Stack(
+          layout: (geometry, size, settings, _, _) => Stack(
             children: [
               Positioned.fromRect(
                 rect: geometry.surfaceBounds,
@@ -329,7 +329,7 @@ void main() {
               accountButton: const Icon(Icons.account_circle),
               onNavigationPressed: () {},
               onGlobalActionsPressed: () {},
-              layout: (geometry, size, settings) => Stack(
+              layout: (geometry, size, settings, _, _) => Stack(
                 children: [
                   Positioned.fromRect(
                     rect: geometry.surfaceBounds,

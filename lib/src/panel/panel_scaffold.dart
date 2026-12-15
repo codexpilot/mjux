@@ -6,6 +6,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/bar_layout.dart';
 import '../workspace/dock_geometry.dart';
 import '../workspace/dock_placement.dart';
 
@@ -34,6 +35,7 @@ class PanelScaffold extends StatelessWidget {
     required this.title,
     required this.body,
     this.dockPlacement = DockPlacement.bottomBar,
+    this.titleBarHeight = 50.0,
     this.actions = const [],
     this.leading,
     this.bottom,
@@ -49,6 +51,12 @@ class PanelScaffold extends StatelessWidget {
 
   /// Current dock placement (determines corner reservations).
   final DockPlacement dockPlacement;
+
+  /// Height of the title bar in dp.
+  ///
+  /// Defaults to 50.0 for backward compatibility.
+  /// Should match the workspace's configured title bar height.
+  final double titleBarHeight;
 
   /// Actions displayed in AppBar (before corner reservation).
   final List<Widget> actions;
@@ -70,12 +78,32 @@ class PanelScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final geometry = WorkspaceBars.maybeOf(context)?.geometry;
+    if (geometry != null) {
+      // The outer workspace already reserved the safe insets and keyboard.
+      return Scaffold(
+        primary: false,
+        resizeToAvoidBottomInset: false,
+        backgroundColor: backgroundColor,
+        appBar: AppBar(
+          primary: false,
+          toolbarHeight: geometry.titleBarHeight,
+          automaticallyImplyLeading: false,
+          automaticallyImplyActions: false,
+          titleSpacing: 0,
+          title: _measuredTitle(context, geometry),
+          bottom: bottom,
+        ),
+        body: body,
+        floatingActionButton: floatingActionButton,
+      );
+    }
     final insets = DockGeometry.headerInsets(dockPlacement);
 
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
-        toolbarHeight: kPanelBarHeight,
+        toolbarHeight: titleBarHeight,
         automaticallyImplyLeading: false,
 
         // Reserve leading space for Navigation button (if not covered by rail)
@@ -98,6 +126,61 @@ class PanelScaffold extends StatelessWidget {
       ),
       body: body,
       floatingActionButton: floatingActionButton,
+    );
+  }
+
+  Widget _measuredTitle(BuildContext context, DockGeometry geometry) {
+    final sections = geometry.titleUsableSections;
+    if (sections.isEmpty) return const SizedBox.shrink();
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final lanes = rtl ? sections.reversed.toList() : sections;
+    final target = geometry.targetExtent;
+    double free(Rect lane) =>
+        lane.width -
+        (lane == lanes.first && leading != null ? target : 0) -
+        (lane == lanes.last ? actions.length * target : 0);
+    final textLane = lanes.reduce((a, b) => free(a) >= free(b) ? a : b);
+    return SizedBox(
+      height: geometry.titleBarHeight,
+      width: double.infinity,
+      child: Stack(
+        children: [
+          for (final lane in lanes)
+            Positioned(
+              left: lane.left - geometry.surfaceBounds.left,
+              width: lane.width,
+              top: 0,
+              bottom: 0,
+              child: SingleChildScrollView(
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (lane == lanes.first && leading != null)
+                      SizedBox.square(dimension: target, child: leading),
+                    if (free(lane) > 0)
+                      SizedBox(
+                        width: free(lane),
+                        child: lane == textLane
+                            ? Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: geometry.titleFontSize,
+                                ),
+                              )
+                            : null,
+                      ),
+                    if (lane == lanes.last)
+                      for (final action in actions)
+                        SizedBox.square(dimension: target, child: action),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

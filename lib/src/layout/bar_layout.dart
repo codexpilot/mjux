@@ -6,6 +6,8 @@ import 'package:jcore/data.dart' show Numeric;
 import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../workspace/dock_geometry.dart';
+
 /// The window's capacity is computed before a Surface splits into Panels.
 /// Each nested layout also fits its children to its own, possibly smaller width.
 class WorkspaceBars extends InheritedWidget {
@@ -13,18 +15,22 @@ class WorkspaceBars extends InheritedWidget {
     super.key,
     required this.bar,
     required this.capacity,
+    this.geometry,
     required super.child,
   });
 
   final WorkspaceBar bar;
   final int capacity;
+  final DockGeometry? geometry;
 
   static WorkspaceBars? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WorkspaceBars>();
 
   @override
   bool updateShouldNotify(WorkspaceBars oldWidget) =>
-      bar != oldWidget.bar || capacity != oldWidget.capacity;
+      bar != oldWidget.bar ||
+      capacity != oldWidget.capacity ||
+      geometry != oldWidget.geometry;
 }
 
 /// A Panel in a Surface, or a control in a Panel. Use stable child keys when

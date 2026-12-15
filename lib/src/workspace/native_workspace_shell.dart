@@ -6,9 +6,12 @@
 /// - Layer 0: Workspace content (dock, panels)
 library;
 
+import 'dart:ui' as ui show DisplayFeature;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'dock_geometry.dart';
+import 'obstacle_geometry.dart';
 import 'universal_button.dart';
 
 /// Main application shell for native workspaces.
@@ -40,12 +43,18 @@ class NativeWorkspaceShell extends StatelessWidget {
     super.key,
     required this.workspace,
     required this.surfaceBounds,
+    required this.controlBounds,
+    required this.safeInsets,
     required this.onNavigationPressed,
     this.onAccountPressed,
     required this.onGlobalActionsPressed,
     this.dockPlacement,
     this.accountButton,
     this.showFAB = true,
+    this.useSafeArea = true,
+    this.displayFeatures = const [],
+    this.buttons,
+    this.keyboardInset = 0.0,
   }) : assert(
          (accountButton == null) != (onAccountPressed == null),
          'Provide an account button or its callback.',
@@ -57,9 +66,30 @@ class NativeWorkspaceShell extends StatelessWidget {
 
   /// Usable surface area after dock, safe insets, keyboard, and hinge.
   ///
-  /// The FAB is positioned within this rectangle to avoid overlap
-  /// with system UI and dock.
+  /// Panels are always positioned within this rectangle.
   final Rect surfaceBounds;
+
+  /// Control boundary for dock and buttons.
+  ///
+  /// When useSafeArea=true, equals safe rectangle.
+  /// When useSafeArea=false, equals full window.
+  final Rect controlBounds;
+
+  /// System safe area insets.
+  final EdgeInsets safeInsets;
+
+  /// Whether to constrain universal buttons to safe area.
+  ///
+  /// When true (default), buttons stay inside safe area.
+  /// When false, buttons position at window edges.
+  final bool useSafeArea;
+
+  /// Display features (cutouts, hinges) for obstacle avoidance.
+  final List<ui.DisplayFeature> displayFeatures;
+
+  /// Keyboard inset from bottom (viewInsets.bottom).
+  final double keyboardInset;
+  final WorkspaceButtonBounds? buttons;
 
   /// Callback when top-left Navigation button is pressed.
   ///
@@ -91,39 +121,18 @@ class NativeWorkspaceShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeInsets = MediaQuery.paddingOf(context);
-
+    final resolved = buttons ?? _standaloneBounds();
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Layer 0: Workspace content (dock + panels)
         workspace,
-
-        // Layer 500: Global FAB
-        if (showFAB)
+        if (showFAB && resolved.fab != null)
           Positioned.fromRect(
-            rect: Rect.fromLTRB(
-              surfaceBounds.left,
-              surfaceBounds.top,
-              surfaceBounds.right,
-              (surfaceBounds.bottom - MediaQuery.viewInsetsOf(context).bottom)
-                  .clamp(surfaceBounds.top, surfaceBounds.bottom),
-            ),
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: _GlobalActionButton(onPressed: onGlobalActionsPressed),
-              ),
-            ),
+            rect: resolved.fab!,
+            child: _GlobalActionButton(onPressed: onGlobalActionsPressed),
           ),
-
-        // Keep both controls centered within the title row's reserved corners.
-        Positioned(
-          top: safeInsets.top,
-          left: safeInsets.left,
-          width: kCornerReservation,
-          height: kPanelBarHeight,
+        Positioned.fromRect(
+          rect: resolved.menu,
           child: Center(
             child: UniversalFloatingButton(
               onPressed: onNavigationPressed,
@@ -132,11 +141,8 @@ class NativeWorkspaceShell extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
-          top: safeInsets.top,
-          right: safeInsets.right,
-          width: kCornerReservation,
-          height: kPanelBarHeight,
+        Positioned.fromRect(
+          rect: resolved.account,
           child: Center(
             child:
                 accountButton ??
@@ -148,6 +154,23 @@ class NativeWorkspaceShell extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  WorkspaceButtonBounds _standaloneBounds() {
+    final safe = useSafeArea
+        ? safeInsets.deflateRect(controlBounds)
+        : controlBounds;
+    final bounds = Rect.fromLTRB(
+      safe.left,
+      safe.top,
+      safe.right,
+      (controlBounds.bottom - keyboardInset).clamp(safe.top, safe.bottom),
+    );
+    return DockGeometry.resolveButtons(
+      bounds: bounds,
+      showFAB: showFAB,
+      hardware: ObstacleGeometry.fromFeatures(displayFeatures: displayFeatures),
     );
   }
 }
