@@ -147,7 +147,7 @@ packages:
       path: "../jcore/dart"
       relative: true
     source: path
-    version: "4.6.1"
+    version: "4.9.2"
   jni:
     dependency: transitive
     description:

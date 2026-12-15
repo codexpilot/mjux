@@ -1,6 +1,6 @@
 name: mjux
 description: Material app chrome and JSON-driven data workspaces for Flutter with JCore JUX integration.
-version: 0.2.1
+version: 0.9.2
 publish_to: none
 
 environment:
