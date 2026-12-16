@@ -106,6 +106,8 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     }
 
     setState(() {
+      // Parse saved placement. Falls back to auto for invalid values,
+      // including legacy "topBar" which is no longer supported.
       _userPlacement = DockPlacement.values.firstWhere(
         (p) => p.name == savedPlacement,
         orElse: () => DockPlacement.auto,

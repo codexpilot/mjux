@@ -10,8 +10,9 @@ import 'workspace_size_class.dart';
 
 /// Placement modes for the workspace navigation dock.
 ///
-/// The dock can appear as a rail on any edge, a horizontal bar, or hidden drawer.
+/// The dock can appear as a rail on the left or right edge, a bottom bar, or hidden drawer.
 /// The `auto` mode selects between bottomBar and leftRail based on screen width.
+/// Top bar placement is not supported in production.
 enum DockPlacement {
   /// Automatically select placement based on width breakpoint.
   ///
@@ -23,9 +24,6 @@ enum DockPlacement {
   /// Fixed-width rail on the left edge, full height.
   leftRail,
 
-  /// Fixed-height bar at the top edge, full width.
-  topBar,
-
   /// Fixed-width rail on the right edge, full height.
   rightRail,
 
@@ -36,7 +34,7 @@ enum DockPlacement {
   hiddenDrawer;
 
   bool get isSide => this == leftRail || this == rightRail;
-  bool get isHorizontal => this == topBar || this == bottomBar;
+  bool get isHorizontal => this == bottomBar;
 }
 
 /// Policy for how many destination items to display in the dock.

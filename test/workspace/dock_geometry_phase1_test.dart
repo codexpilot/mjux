@@ -16,46 +16,24 @@ import 'package:mjux/src/workspace/dock_geometry.dart';
 import 'package:mjux/src/workspace/dock_placement.dart';
 
 void main() {
-  group('Phase 1: Top dock placement', () {
-    test('topBar enum value exists', () {
-      expect(DockPlacement.values.contains(DockPlacement.topBar), isTrue);
+  group('Phase 1: Top dock removed', () {
+    test('topBar enum value no longer exists', () {
+      // Top dock was removed per design decision 2026-12-16.
+      // Historical evidence preserved in doc/evidence/2026-12-16-workspace-screenshot-evidence/
+      expect(
+        DockPlacement.values.any((p) => p.name == 'topBar'),
+        isFalse,
+        reason: 'Top dock placement is not supported in production',
+      );
     });
 
-    test('390×800 dp, Top dock 50dp, title 50dp, toolbar 50dp', () {
-      final geometry = DockGeometry.calculate(
-        config: const DockConfiguration(placement: DockPlacement.topBar),
-        availableSize: const Size(390, 800),
-        safeInsets: EdgeInsets.zero,
-        textDirection: TextDirection.ltr,
-        barHeights: const BarHeights(
-          dockThickness: 50,
-          titleBarHeight: 50,
-          toolbarHeight: 50,
-        ),
-      );
-
-      expect(geometry.resolvedPlacement, DockPlacement.topBar);
-      expect(geometry.surfaceBounds.width, 390);
-      expect(geometry.surfaceBounds.height, 750);
-      expect(geometry.surfaceBounds.top, 50); // Dock pushes surface down
-      expect(geometry.bodyOrigin.dy, 150); // Top + title + toolbar = 50+50+50
-    });
-
-    test('390×800 dp, Top dock 56dp, title 60dp, toolbar 48dp', () {
-      final geometry = DockGeometry.calculate(
-        config: const DockConfiguration(placement: DockPlacement.topBar),
-        availableSize: const Size(390, 800),
-        safeInsets: EdgeInsets.zero,
-        textDirection: TextDirection.ltr,
-        barHeights: const BarHeights(
-          dockThickness: 56,
-          titleBarHeight: 60,
-          toolbarHeight: 48,
-        ),
-      );
-
-      expect(geometry.surfaceBounds.height, 744);
-      expect(geometry.bodyOrigin.dy, 164); // 56+60+48
+    test('only 5 permitted placements exist', () {
+      expect(DockPlacement.values.length, 5);
+      expect(DockPlacement.values.contains(DockPlacement.auto), isTrue);
+      expect(DockPlacement.values.contains(DockPlacement.leftRail), isTrue);
+      expect(DockPlacement.values.contains(DockPlacement.rightRail), isTrue);
+      expect(DockPlacement.values.contains(DockPlacement.bottomBar), isTrue);
+      expect(DockPlacement.values.contains(DockPlacement.hiddenDrawer), isTrue);
     });
   });
 

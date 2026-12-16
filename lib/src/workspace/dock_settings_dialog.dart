@@ -86,8 +86,6 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
         return 'Auto (Recommended)';
       case DockPlacement.leftRail:
         return 'Left Rail';
-      case DockPlacement.topBar:
-        return 'Top Bar';
       case DockPlacement.rightRail:
         return 'Right Rail';
       case DockPlacement.bottomBar:
@@ -103,8 +101,6 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
         return 'Adapts to window size and reading direction';
       case DockPlacement.leftRail:
         return 'Icon-only rail on the physical left';
-      case DockPlacement.topBar:
-        return 'Horizontal navigation at top';
       case DockPlacement.rightRail:
         return 'Icon-only rail on the physical right';
       case DockPlacement.bottomBar:

@@ -64,12 +64,12 @@ class DockGeometry {
   /// Width of the dock in dp.
   ///
   /// - leftRail/rightRail: configured dock span
-  /// - topBar/bottomBar/hiddenDrawer: 0dp (full width available to surface)
+  /// - bottomBar/hiddenDrawer: 0dp (full width available to surface)
   final double dockWidth;
 
   /// Height of the dock in dp.
   ///
-  /// - topBar/bottomBar: configured dock span
+  /// - bottomBar: configured dock span
   /// - leftRail/rightRail/hiddenDrawer: 0dp (full height available to surface)
   final double dockHeight;
 
@@ -157,11 +157,6 @@ class DockGeometry {
   }) {
     if (placement == DockPlacement.auto) {
       throw ArgumentError('Resolve automatic placement first.');
-    }
-
-    // Both corner controls are above the title row.
-    if (placement == DockPlacement.topBar) {
-      return EdgeInsets.zero;
     }
 
     // The portion behind a rail has already been reserved by the workspace.
@@ -265,11 +260,9 @@ class DockGeometry {
         dockWidth,
         controlBounds.height,
       ),
-      DockPlacement.topBar || DockPlacement.bottomBar => Rect.fromLTWH(
+      DockPlacement.bottomBar => Rect.fromLTWH(
         controlBounds.left,
-        resolved == DockPlacement.topBar
-            ? controlBounds.top
-            : controlBounds.bottom - dockHeight,
+        controlBounds.bottom - dockHeight,
         controlBounds.width,
         dockHeight,
       ),
@@ -286,7 +279,7 @@ class DockGeometry {
       if (overlap.isEmpty) return region;
       return Rect.fromLTRB(
         resolved == DockPlacement.leftRail ? overlap.right : region.left,
-        resolved == DockPlacement.topBar ? overlap.bottom : region.top,
+        region.top,
         resolved == DockPlacement.rightRail ? overlap.left : region.right,
         resolved == DockPlacement.bottomBar ? overlap.top : region.bottom,
       );
