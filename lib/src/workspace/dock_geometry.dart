@@ -50,6 +50,7 @@ class DockGeometry {
     required this.dockUsableSections,
     required this.titleUsableSections,
     required this.toolbarUsableSections,
+    this.panelInsets = EdgeInsets.zero,
     this.buttons,
     this.titleFontSize,
     this.targetExtent = 48,
@@ -80,11 +81,11 @@ class DockGeometry {
   /// Panels always stay inside the safe area regardless of control settings.
   final Rect surfaceBounds;
 
-  /// Control boundary for dock and buttons.
-  ///
-  /// When useSafeArea=true, this is the safe rectangle.
-  /// When useSafeArea=false, this is the full window.
-  /// Used for positioning dock, navigation button, account button, and FAB.
+  /// Additional vertical clearance for the panel rows inside the Surface.
+  /// Horizontal gesture bands constrain each row separately.
+  final EdgeInsets panelInsets;
+
+  /// Effective target boundary after safe area, gestures and keyboard.
   final Rect controlBounds;
   final WorkspaceButtonBounds? buttons;
   final double? titleFontSize;
@@ -93,7 +94,7 @@ class DockGeometry {
   /// Leave room for one body target when a keyboard squeezes the panel.
   /// The outer viewport clips and scrolls the rows together in this case.
   double get panelContentHeight => math.max(
-    surfaceBounds.height,
+    surfaceBounds.height - panelInsets.vertical,
     titleBarHeight + toolbarHeight + targetExtent,
   );
 
@@ -122,12 +123,12 @@ class DockGeometry {
   /// Used by panel rendering for command row layout.
   final double toolbarHeight;
 
-  /// Absolute dock bounds in window coordinates.
-  ///
-  /// This is the actual rectangle where the dock should be rendered.
-  /// For useSafeArea=true, dock is positioned relative to safe rectangle.
-  /// For useSafeArea=false, dock is positioned relative to window edges.
+  /// Painted dock, including any noninteractive strip at its outer edge.
   final Rect dockBounds;
+
+  /// The usable thickness excludes the system gesture strip.
+  Rect get dockTargetBounds =>
+      dockBounds.isEmpty ? Rect.zero : dockBounds.intersect(controlBounds);
 
   /// Usable sections within the dock row that avoid obstacles.
   ///
@@ -170,6 +171,38 @@ class DockGeometry {
       right: placement == DockPlacement.rightRail
           ? uncovered
           : cornerReservation,
+    );
+  }
+
+  /// Resolve the edges independently. On iOS, a safe inset can be the only
+  /// indication of a camera or system control. A reported cutout on one
+  /// edge cannot establish clearance for a different edge.
+  static EdgeInsets controlInsets({
+    required Rect window,
+    required EdgeInsets safe,
+    required EdgeInsets gestures,
+    required bool useSafeArea,
+    required TargetPlatform? platform,
+    required ObstacleGeometry hardware,
+  }) {
+    final protected = safe.deflateRect(window);
+    double edge(double inset, double gesture, bool Function(Offset) onEdge) {
+      if (useSafeArea) return math.max(inset, gesture);
+      if (platform != TargetPlatform.iOS || inset <= gesture) return gesture;
+      final known = hardware.obstacles.any(
+        (obstacle) =>
+            obstacle.type == ObstacleType.cutout &&
+            window.contains(obstacle.bounds.center) &&
+            onEdge(obstacle.bounds.center),
+      );
+      return known ? gesture : inset;
+    }
+
+    return EdgeInsets.fromLTRB(
+      edge(safe.left, gestures.left, (p) => p.dx < protected.left),
+      edge(safe.top, gestures.top, (p) => p.dy < protected.top),
+      edge(safe.right, gestures.right, (p) => p.dx >= protected.right),
+      edge(safe.bottom, gestures.bottom, (p) => p.dy >= protected.bottom),
     );
   }
 
@@ -217,13 +250,17 @@ class DockGeometry {
     }
 
     final safeRect = inset(safeInsets);
-    final limits = controlsConfig.useSafeArea ? safeInsets : EdgeInsets.zero;
+    final hardware = ObstacleGeometry.fromFeatures(
+      displayFeatures: displayFeatures,
+    );
     final controlBounds = inset(
-      EdgeInsets.fromLTRB(
-        math.max(limits.left, gestureInsets.left),
-        math.max(limits.top, gestureInsets.top),
-        math.max(limits.right, gestureInsets.right),
-        math.max(limits.bottom, gestureInsets.bottom),
+      controlInsets(
+        window: window,
+        safe: safeInsets,
+        gestures: gestureInsets,
+        useSafeArea: controlsConfig.useSafeArea,
+        platform: targetPlatform,
+        hardware: hardware,
       ),
     );
     final requested = _resolvePlacement(
@@ -251,7 +288,7 @@ class DockGeometry {
     final dockHeight = resolved.isHorizontal
         ? math.min(thickness, controlBounds.height)
         : 0.0;
-    final dock = switch (resolved) {
+    final lane = switch (resolved) {
       DockPlacement.leftRail || DockPlacement.rightRail => Rect.fromLTWH(
         resolved == DockPlacement.leftRail
             ? controlBounds.left
@@ -269,9 +306,30 @@ class DockGeometry {
       DockPlacement.hiddenDrawer || DockPlacement.auto => Rect.zero,
     };
 
-    final hardware = ObstacleGeometry.fromFeatures(
-      displayFeatures: displayFeatures,
-    );
+    // A gesture inset can leave a disconnected strip *inside* the safe
+    // rectangle. Paint the dock through that strip but keep its targets
+    // in the lane. A lane already outside the safe edge needs no expansion.
+    final dock = switch (resolved) {
+      DockPlacement.leftRail => Rect.fromLTRB(
+        math.min(safeRect.left, lane.left),
+        lane.top,
+        lane.right,
+        lane.bottom,
+      ),
+      DockPlacement.rightRail => Rect.fromLTRB(
+        lane.left,
+        lane.top,
+        math.max(safeRect.right, lane.right),
+        lane.bottom,
+      ),
+      DockPlacement.bottomBar => Rect.fromLTRB(
+        lane.left,
+        lane.top,
+        lane.right,
+        math.max(safeRect.bottom, lane.bottom),
+      ),
+      DockPlacement.hiddenDrawer || DockPlacement.auto => Rect.zero,
+    };
     // The mounted renderer owns one active panel. Choose its largest
     // continuous viewport after charging only the actual dock intersection.
     Rect reserveDock(Rect region) {
@@ -292,20 +350,31 @@ class DockGeometry {
             (a, b) => a.width * a.height >= b.width * b.height ? a : b,
           );
 
-    // In a short, scrolling viewport a row can pass behind buttons above
-    // its initial position. Check the band it crosses within the viewport.
+    // Keep the body width. Only the row contents need horizontal gesture
+    // clearance. A title target spans the entire row height, so move both
+    // rows down together if the gesture area extends below the safe inset.
+    final rowViewport = surface.intersect(controlBounds);
+    final top = rowViewport.top.clamp(surface.top, surface.bottom);
+    final minHeight = titleHeight + toolbarHeight + target;
+    final panelInsets = EdgeInsets.only(
+      top: top - surface.top,
+      bottom: rowViewport.height < minHeight
+          ? surface.bottom - rowViewport.bottom.clamp(top, surface.bottom)
+          : 0,
+    );
+    // In a short viewport check the full band traversed during scrolling.
     final travel = math.max(
       0.0,
-      titleHeight + toolbarHeight + target - surface.height,
+      minHeight - (surface.height - panelInsets.vertical),
     );
-    Rect rowBand(double top, double height) => Rect.fromLTRB(
-      surface.left,
-      top - travel,
-      surface.right,
-      top + height,
-    ).intersect(surface);
-    final titleBand = rowBand(surface.top, titleHeight);
-    final toolbarBand = rowBand(surface.top + titleHeight, toolbarHeight);
+    Rect rowBand(double y, double height) => Rect.fromLTRB(
+      rowViewport.left,
+      y - travel,
+      rowViewport.right,
+      y + height,
+    ).intersect(rowViewport);
+    final titleBand = rowBand(top, titleHeight);
+    final toolbarBand = rowBand(top + titleHeight, toolbarHeight);
     final dockAxis = resolved.isSide ? Axis.vertical : Axis.horizontal;
 
     WorkspaceButtonBounds place(ObstacleGeometry exclusions) => resolveButtons(
@@ -317,7 +386,7 @@ class DockGeometry {
     // Rows are checked independently. Refit controls only if an otherwise
     // usable row would lose its last full target.
     final rows = [
-      (dock, dockAxis),
+      (lane, dockAxis),
       (titleBand, Axis.horizontal),
       (toolbarBand, Axis.horizontal),
     ];
@@ -341,7 +410,7 @@ class DockGeometry {
     var measured = measure(buttons);
     if (measured[1].isEmpty ||
         measured[2].isEmpty ||
-        (!dock.isEmpty && measured.first.isEmpty)) {
+        (!lane.isEmpty && measured.first.isEmpty)) {
       final reserved = <Rect>[];
       for (final (i, (row, axis)) in rows.indexed) {
         if (row.isEmpty) continue;
@@ -382,10 +451,10 @@ class DockGeometry {
     List<Rect> restoreRow(List<Rect> gaps, double top, double height) => [
       for (final gap in gaps) Rect.fromLTWH(gap.left, top, gap.width, height),
     ];
-    final titleSections = restoreRow(titleGaps, surface.top, titleHeight);
+    final titleSections = restoreRow(titleGaps, top, titleHeight);
     final toolbarSections = restoreRow(
       toolbarGaps,
-      surface.top + titleHeight,
+      top + titleHeight,
       toolbarHeight,
     );
 
@@ -394,6 +463,7 @@ class DockGeometry {
       dockWidth: dockWidth,
       dockHeight: dockHeight,
       surfaceBounds: surface,
+      panelInsets: panelInsets,
       controlBounds: controlBounds,
       buttons: buttons,
       targetExtent: target,
@@ -403,10 +473,7 @@ class DockGeometry {
               left: titleSections.first.left - surface.left,
               right: surface.right - titleSections.last.right,
             ),
-      bodyOrigin: Offset(
-        surface.left,
-        surface.top + titleHeight + toolbarHeight,
-      ),
+      bodyOrigin: Offset(surface.left, top + titleHeight + toolbarHeight),
       titleBarHeight: titleHeight,
       toolbarHeight: toolbarHeight,
       titleFontSize: barHeights.titleFontSize,
@@ -492,6 +559,7 @@ class DockGeometry {
           dockWidth == other.dockWidth &&
           dockHeight == other.dockHeight &&
           surfaceBounds == other.surfaceBounds &&
+          panelInsets == other.panelInsets &&
           controlBounds == other.controlBounds &&
           buttons == other.buttons &&
           targetExtent == other.targetExtent &&
@@ -511,6 +579,7 @@ class DockGeometry {
       dockWidth.hashCode ^
       dockHeight.hashCode ^
       surfaceBounds.hashCode ^
+      panelInsets.hashCode ^
       controlBounds.hashCode ^
       buttons.hashCode ^
       targetExtent.hashCode ^

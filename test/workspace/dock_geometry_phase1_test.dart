@@ -4,10 +4,11 @@
 /// 1. Panels always stay inside safe area
 /// 2. Handle real obstacles separately
 /// 3. Measure once - deduct only dock's intersection with safe area
-/// 4. Placement and size - support Top dock, independent bar heights
+/// 4. Placement and size - three physical edges, independent bar heights
 /// 5. Controls and bars - resolve independently with platform targets
 library;
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/data.dart';
@@ -35,6 +36,60 @@ void main() {
       expect(DockPlacement.values.contains(DockPlacement.bottomBar), isTrue);
       expect(DockPlacement.values.contains(DockPlacement.hiddenDrawer), isTrue);
     });
+  });
+
+  group('Gesture-safe controls and measured dock depth', () {
+    for (final safe in [true, false]) {
+      for (final placement in DockPlacement.values) {
+        test('${placement.name} safe=$safe', () {
+          const window = Size(412, 915);
+          const insets = EdgeInsets.only(top: 78, bottom: 24);
+          const gestures = EdgeInsets.fromLTRB(30, 90, 30, 32);
+          final g = DockGeometry.calculate(
+            config: DockConfiguration(placement: placement),
+            availableSize: window,
+            safeInsets: insets,
+            gestureInsets: gestures,
+            controlsConfig: WorkspaceControls(useSafeArea: safe),
+            textDirection: TextDirection.rtl,
+            targetPlatform: TargetPlatform.android,
+          );
+          final protected = insets.deflateRect(Offset.zero & window);
+          final allowed = gestures.deflateRect(Offset.zero & window);
+          expect(g.panelInsets, const EdgeInsets.only(top: 12));
+          expect(g.bodyOrigin.dy, 190);
+          expect(g.titleUsableSections, isNotEmpty);
+          expect(g.toolbarUsableSections, isNotEmpty);
+          for (final section in [
+            ...g.dockUsableSections,
+            ...g.titleUsableSections,
+            ...g.toolbarUsableSections,
+          ]) {
+            expect(allowed.intersect(section), section);
+          }
+          final dock = g.dockBounds;
+          final lane = g.dockTargetBounds;
+          if (placement.isSide) {
+            expect(dock.width, 80);
+            expect(lane.width, 50);
+            expect(g.surfaceBounds.width, protected.width - 80);
+            expect(
+              g.surfaceBounds.left,
+              placement == DockPlacement.leftRail ? 80 : 0,
+            );
+          } else if (placement == DockPlacement.hiddenDrawer) {
+            expect(dock, Rect.zero);
+            expect(lane, Rect.zero);
+            expect(g.surfaceBounds, protected);
+          } else {
+            expect(dock.height, 58);
+            expect(lane.height, 50);
+            expect(g.surfaceBounds.height, protected.height - 58);
+            expect(g.surfaceBounds.width, protected.width);
+          }
+        });
+      }
+    }
   });
 
   group('Phase 1: Independent bar heights', () {

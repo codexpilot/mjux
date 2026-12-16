@@ -90,14 +90,8 @@ class PanelToolbar extends StatelessWidget {
             sections ?? [Rect.fromLTWH(0, 0, constraints.maxWidth, height)];
         if (gaps.isEmpty) return SizedBox(height: height);
         final lanes = rtl ? gaps.reversed.toList() : gaps;
-        // Retain the normal margin only where a complete target still fits.
-        final margin = [
-          for (final lane in lanes)
-            ((lane.width - target) / 2).clamp(0.0, 16.0),
-        ];
-        final capacity = [
-          for (final (i, gap) in lanes.indexed) gap.width - 2 * margin[i],
-        ];
+        // Allocate full targets before spending spare space on margins.
+        final margin = List.filled(lanes.length, 0.0);
         final placed = [for (final _ in lanes) <int>[]];
         final visible = <int>[];
         final hidden = <int>[];
@@ -106,7 +100,7 @@ class PanelToolbar extends StatelessWidget {
         // Pack in reading order from the trailing edge. Reserve the overflow
         // target before allocating command buttons, never across a blocked gap.
         bool allocate() {
-          final free = [...capacity];
+          final free = [for (final lane in lanes) lane.width];
           if (back && !menuBack) free.first -= target;
           if (hidden.isNotEmpty || menuBack) free.last -= target;
           if (free.any((width) => width < 0)) return false;
@@ -122,6 +116,9 @@ class PanelToolbar extends StatelessWidget {
             if (lane < 0) return false;
             free[lane] -= width;
             placed[lane].insert(0, index);
+          }
+          for (final (i, remaining) in free.indexed) {
+            margin[i] = math.min(16.0, remaining / 2);
           }
           return true;
         }
@@ -164,6 +161,7 @@ class PanelToolbar extends StatelessWidget {
                   style: IconButton.styleFrom(
                     minimumSize: Size.square(target),
                     fixedSize: Size.square(target),
+                    visualDensity: VisualDensity.standard,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: onBack,
@@ -172,6 +170,8 @@ class PanelToolbar extends StatelessWidget {
               for (final index in placed[i]) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(
+                    minimumSize: Size(64, target),
+                    visualDensity: VisualDensity.standard,
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                   ),
                   onPressed:

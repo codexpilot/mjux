@@ -118,6 +118,12 @@ class _WorkspaceState extends State<Workspace> {
 
   Widget _account() => IconButton(
     tooltip: 'Account',
+    style: IconButton.styleFrom(
+      minimumSize: Size.square(
+        minimumWorkspaceTarget(Theme.of(context).platform),
+      ),
+      visualDensity: VisualDensity.standard,
+    ),
     icon: const Icon(Icons.account_circle),
     onPressed: () => _scaffold.currentState?.openEndDrawer(),
   );
@@ -229,7 +235,10 @@ class _WorkspaceState extends State<Workspace> {
                   if (geometry.resolvedPlacement != DockPlacement.hiddenDrawer)
                     Positioned.fromRect(
                       rect: geometry.dockBounds,
-                      child: _dock(geometry),
+                      child: ColoredBox(
+                        color: Theme.of(context).colorScheme.surface,
+                        child: _dock(geometry),
+                      ),
                     ),
                 ],
               );
@@ -263,6 +272,9 @@ class _WorkspaceState extends State<Workspace> {
 
     // Preserve native rail selection and scrolling for one continuous lane.
     if (placement.isSide && gaps.length == 1 && items.length >= 2) {
+      // Material 3 adds 6 dp above and below each unlabelled icon. The
+      // native 32 dp indicator alone leaves only a 44 dp hit region.
+      const railSpacing = 12.0;
       return Stack(
         children: [
           Positioned.fromRect(
@@ -276,7 +288,12 @@ class _WorkspaceState extends State<Workspace> {
               destinations: [
                 for (final item in items)
                   NavigationRailDestination(
-                    icon: icon(item),
+                    icon: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: geometry.targetExtent - railSpacing,
+                      ),
+                      child: Center(heightFactor: 1, child: icon(item)),
+                    ),
                     label: Text(item.label),
                   ),
               ],

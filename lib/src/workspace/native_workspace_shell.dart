@@ -69,10 +69,7 @@ class NativeWorkspaceShell extends StatelessWidget {
   /// Panels are always positioned within this rectangle.
   final Rect surfaceBounds;
 
-  /// Control boundary for dock and buttons.
-  ///
-  /// When useSafeArea=true, equals safe rectangle.
-  /// When useSafeArea=false, equals full window.
+  /// Resolved control boundary, or the window when computing standalone bounds.
   final Rect controlBounds;
 
   /// System safe area insets.
@@ -81,7 +78,7 @@ class NativeWorkspaceShell extends StatelessWidget {
   /// Whether to constrain universal buttons to safe area.
   ///
   /// When true (default), buttons stay inside safe area.
-  /// When false, buttons position at window edges.
+  /// When false, buttons may use clear parts of the inset bands.
   final bool useSafeArea;
 
   /// Display features (cutouts, hinges) for obstacle avoidance.
@@ -121,7 +118,7 @@ class NativeWorkspaceShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved = buttons ?? _standaloneBounds();
+    final resolved = buttons ?? _standaloneBounds(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -157,10 +154,18 @@ class NativeWorkspaceShell extends StatelessWidget {
     );
   }
 
-  WorkspaceButtonBounds _standaloneBounds() {
-    final safe = useSafeArea
-        ? safeInsets.deflateRect(controlBounds)
-        : controlBounds;
+  WorkspaceButtonBounds _standaloneBounds(BuildContext context) {
+    final hardware = ObstacleGeometry.fromFeatures(
+      displayFeatures: displayFeatures,
+    );
+    final safe = DockGeometry.controlInsets(
+      window: controlBounds,
+      safe: safeInsets,
+      gestures: MediaQuery.systemGestureInsetsOf(context),
+      useSafeArea: useSafeArea,
+      platform: Theme.of(context).platform,
+      hardware: hardware,
+    ).deflateRect(controlBounds);
     final bounds = Rect.fromLTRB(
       safe.left,
       safe.top,
@@ -170,7 +175,7 @@ class NativeWorkspaceShell extends StatelessWidget {
     return DockGeometry.resolveButtons(
       bounds: bounds,
       showFAB: showFAB,
-      hardware: ObstacleGeometry.fromFeatures(displayFeatures: displayFeatures),
+      hardware: hardware,
     );
   }
 }

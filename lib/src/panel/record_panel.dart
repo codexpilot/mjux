@@ -201,9 +201,15 @@ class _RecordPanelState extends State<RecordPanel> {
           );
           // Keep the editor mounted when the keyboard opens. The panel only
           // scrolls as a whole when its rows and one body target cannot fit.
-          return SingleChildScrollView(
-            primary: false,
-            child: SizedBox(height: geometry.panelContentHeight, child: active),
+          return Padding(
+            padding: geometry.panelInsets,
+            child: SingleChildScrollView(
+              primary: false,
+              child: SizedBox(
+                height: geometry.panelContentHeight,
+                child: active,
+              ),
+            ),
           );
         },
       ),

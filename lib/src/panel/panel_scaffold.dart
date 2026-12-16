@@ -81,21 +81,24 @@ class PanelScaffold extends StatelessWidget {
     final geometry = WorkspaceBars.maybeOf(context)?.geometry;
     if (geometry != null) {
       // The outer workspace already reserved the safe insets and keyboard.
-      return Scaffold(
-        primary: false,
-        resizeToAvoidBottomInset: false,
-        backgroundColor: backgroundColor,
-        appBar: AppBar(
+      return Padding(
+        padding: geometry.panelInsets,
+        child: Scaffold(
           primary: false,
-          toolbarHeight: geometry.titleBarHeight,
-          automaticallyImplyLeading: false,
-          automaticallyImplyActions: false,
-          titleSpacing: 0,
-          title: _measuredTitle(context, geometry),
-          bottom: bottom,
+          resizeToAvoidBottomInset: false,
+          backgroundColor: backgroundColor,
+          appBar: AppBar(
+            primary: false,
+            toolbarHeight: geometry.titleBarHeight,
+            automaticallyImplyLeading: false,
+            automaticallyImplyActions: false,
+            titleSpacing: 0,
+            title: _measuredTitle(context, geometry),
+            bottom: bottom,
+          ),
+          body: body,
+          floatingActionButton: floatingActionButton,
         ),
-        body: body,
-        floatingActionButton: floatingActionButton,
       );
     }
     final insets = DockGeometry.headerInsets(dockPlacement);
