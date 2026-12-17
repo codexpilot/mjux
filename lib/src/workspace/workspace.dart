@@ -279,24 +279,34 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           Positioned.fromRect(
             rect: gaps.single,
-            child: NavigationRail(
-              minWidth: geometry.dockWidth,
-              scrollable: true,
-              labelType: NavigationRailLabelType.none,
-              selectedIndex: index < 0 ? null : index,
-              onDestinationSelected: (i) => _activate(items[i].id),
-              destinations: [
-                for (final item in items)
-                  NavigationRailDestination(
-                    icon: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: geometry.targetExtent - railSpacing,
+            // Dock geometry has already accounted for the window's insets.
+            // NavigationRail applies its own SafeArea, so clear the consumed
+            // padding here to keep destination targets inside the dock.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              removeTop: true,
+              removeRight: true,
+              removeBottom: true,
+              child: NavigationRail(
+                minWidth: geometry.dockWidth,
+                scrollable: true,
+                labelType: NavigationRailLabelType.none,
+                selectedIndex: index < 0 ? null : index,
+                onDestinationSelected: (i) => _activate(items[i].id),
+                destinations: [
+                  for (final item in items)
+                    NavigationRailDestination(
+                      icon: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: geometry.targetExtent - railSpacing,
+                        ),
+                        child: Center(heightFactor: 1, child: icon(item)),
                       ),
-                      child: Center(heightFactor: 1, child: icon(item)),
+                      label: Text(item.label),
                     ),
-                    label: Text(item.label),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
