@@ -168,6 +168,32 @@ void main() {
       expect(rightChipWidget.selected, isTrue);
     });
 
+    testWidgets('dragging the dock snaps it to the nearest edge', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceLayoutEditor(
+            base: const WorkspaceLayoutDefaults(),
+            currentDraft: const {},
+            bar: WorkspaceBar(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dockHandle = find.byIcon(Icons.drag_indicator);
+      expect(dockHandle, findsOneWidget);
+      await tester.dragFrom(tester.getCenter(dockHandle), const Offset(730, 0));
+      await tester.pumpAndSettle();
+
+      final rightChip = find.ancestor(
+        of: find.text('Right'),
+        matching: find.byType(ChoiceChip),
+      );
+      expect(tester.widget<ChoiceChip>(rightChip).selected, isTrue);
+    });
+
     testWidgets('disables side rails when width too narrow', (tester) async {
       final base = const WorkspaceLayoutDefaults();
       // Start with a side rail placement
@@ -207,13 +233,16 @@ void main() {
       expect(leftChipWidget.onSelected, isNull);
 
       // Should show warning message since we're on a side rail with narrow screen
+      expect(find.textContaining('Side rails require width'), findsOneWidget);
       expect(
-        find.textContaining('Side rails require width'),
-        findsOneWidget,
+        tester.getCenter(find.byIcon(Icons.drag_indicator)).dy,
+        greaterThan(500),
       );
     });
 
-    testWidgets('stores button positions in relative format', (tester) async {
+    testWidgets('drags each button and stores positions in relative format', (
+      tester,
+    ) async {
       final base = const WorkspaceLayoutDefaults();
       final currentDraft = <String, Map<String, Object?>>{};
 
@@ -241,17 +270,34 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      // Find a button overlay and simulate a drag
-      // In a real test, we'd need to properly simulate gestures
-      // For now, verify the editor is set up correctly
-      expect(find.text('Edit layout'), findsOneWidget);
-      expect(find.text('Done'), findsOneWidget);
+      for (final (icon, key, drag) in [
+        (Icons.menu, 'primaryMenu', const Offset(80, 60)),
+        (Icons.account_circle, 'secondaryMenu', const Offset(-80, 60)),
+        (Icons.add, 'fab', const Offset(-80, -60)),
+      ]) {
+        final button = find.byIcon(icon);
+        expect(button, findsOneWidget);
+        final initial = tester.getCenter(button);
+        await tester.dragFrom(initial, drag);
+        await tester.pumpAndSettle();
+        final moved = tester.getCenter(button);
+        expect(moved.dx, closeTo(initial.dx + drag.dx, 1), reason: key);
+        expect(moved.dy, closeTo(initial.dy + drag.dy, 1), reason: key);
+      }
 
-      // Done without changes
+      expect(find.text('Done'), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
-      expect(result, isNotNull);
+      for (final key in ['primaryMenu', 'secondaryMenu', 'fab']) {
+        final position = result?[key]?['position'];
+        expect(position, isA<Map<String, Object?>>(), reason: key);
+        expect(
+          (position as Map<String, Object?>)['relative'],
+          isA<List<num>>(),
+          reason: key,
+        );
+      }
     });
 
     testWidgets('preserves existing draft values', (tester) async {

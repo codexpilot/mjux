@@ -63,6 +63,7 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
 
   // Track which control is being dragged
   _DragTarget? _dragging;
+  Offset _dragAnchorOffset = Offset.zero;
 
   @override
   void initState() {
@@ -104,6 +105,27 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
       } catch (_) {}
     }
     return widget.base.placement;
+  }
+
+  DockPlacement _previewPlacement(
+    WorkspaceLayoutDefaults preview,
+    Size size,
+    double minWidth,
+    TextDirection textDirection,
+  ) {
+    final requested = preview.visiblePlacement;
+    if (requested == DockPlacement.hiddenDrawer) return requested;
+
+    final resolved = requested != DockPlacement.auto
+        ? requested
+        : size.width < preview.breakpointCompactToMedium
+        ? DockPlacement.bottomBar
+        : textDirection == TextDirection.rtl
+        ? DockPlacement.rightRail
+        : DockPlacement.leftRail;
+    return resolved.isSide && size.width <= minWidth
+        ? DockPlacement.bottomBar
+        : resolved;
   }
 
   void _updateButtonPosition(
@@ -183,12 +205,16 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
     // Calculate relative position (0-1 for each axis)
     // Offset from control boundary start divided by available travel
     final relativeX = availableWidth > 0
-        ? ((clampedPosition.dx - controlBounds.left) / availableWidth)
-            .clamp(0.0, 1.0)
+        ? ((clampedPosition.dx - controlBounds.left) / availableWidth).clamp(
+            0.0,
+            1.0,
+          )
         : 0.0;
     final relativeY = availableHeight > 0
-        ? ((clampedPosition.dy - controlBounds.top) / availableHeight)
-            .clamp(0.0, 1.0)
+        ? ((clampedPosition.dy - controlBounds.top) / availableHeight).clamp(
+            0.0,
+            1.0,
+          )
         : 0.0;
 
     setState(() {
@@ -214,11 +240,13 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
     final availableHeight = math.max(0.0, bounds.height - buttonSize);
 
     final relative = settings.position.relative;
-    final left = bounds.left +
+    final left =
+        bounds.left +
         (relative != null
             ? relative.dx * availableWidth
             : settings.position.inset.dx);
-    final top = bounds.top +
+    final top =
+        bounds.top +
         (relative != null
             ? relative.dy * availableHeight
             : settings.position.inset.dy);
@@ -242,6 +270,13 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
     final media = MediaQuery.of(context);
     final theme = Theme.of(context);
     final minWidth = widget.bar.minWidthForSideDock;
+    final canvasOrigin = Offset(0, media.padding.top + kToolbarHeight);
+    final previewPlacement = _previewPlacement(
+      preview,
+      media.size,
+      minWidth,
+      Directionality.of(context),
+    );
 
     return PopScope(
       canPop: false,
@@ -258,14 +293,8 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
             tooltip: 'Cancel',
           ),
           actions: [
-            TextButton(
-              onPressed: _cancel,
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: _done,
-              child: const Text('Done'),
-            ),
+            TextButton(onPressed: _cancel, child: const Text('Cancel')),
+            TextButton(onPressed: _done, child: const Text('Done')),
             const SizedBox(width: 8),
           ],
         ),
@@ -273,16 +302,71 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
           children: [
             // Workspace preview background
             _WorkspacePreview(
-              placement: preview.visiblePlacement,
+              placement: previewPlacement,
               dockThickness: preview.barHeights.dockThickness ?? 50,
             ),
 
+            // Keep the editing controls below draggable workspace controls.
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 16,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Dock edge', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final edge in [
+                            DockPlacement.leftRail,
+                            DockPlacement.rightRail,
+                            DockPlacement.bottomBar,
+                          ])
+                            ChoiceChip(
+                              label: Text(_edgeName(edge)),
+                              selected: _getDockPlacement() == edge,
+                              onSelected:
+                                  media.size.width <= minWidth && edge.isSide
+                                  ? null
+                                  : (_) => _updateDockPlacement(edge),
+                            ),
+                        ],
+                      ),
+                      if (media.size.width <= minWidth &&
+                          _getDockPlacement().isSide) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Side rails require width > ${minWidth.toInt()} dp',
+                          style: TextStyle(
+                            color: theme.colorScheme.error,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 24),
+                      Text(
+                        'Drag the dock or buttons to reposition them',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
             // Draggable dock overlay
-            if (preview.visiblePlacement != DockPlacement.hiddenDrawer)
+            if (previewPlacement != DockPlacement.hiddenDrawer)
               _DraggableDockOverlay(
-                placement: preview.visiblePlacement,
+                placement: previewPlacement,
                 thickness: preview.barHeights.dockThickness ?? 50,
                 windowSize: media.size,
+                canvasOrigin: canvasOrigin,
                 minWidthForSideDock: minWidth,
                 isDragging: _dragging == _DragTarget.dock,
                 onDragUpdate: (position) {
@@ -321,20 +405,26 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
               settings: preview.primaryMenu,
               windowSize: media.size,
               safeInsets: media.padding,
+              canvasOrigin: canvasOrigin,
               useSafeArea: preview.useSafeArea,
               isDragging: _dragging == _DragTarget.primaryMenu,
               icon: Icons.menu,
               onDragUpdate: (position) => _updateButtonPosition(
                 'primaryMenu',
-                position,
+                position - _dragAnchorOffset,
                 media.size,
                 media.padding,
                 preview.useSafeArea,
                 preview.primaryMenu.sizeDp,
               ),
-              onDragStart: () =>
-                  setState(() => _dragging = _DragTarget.primaryMenu),
-              onDragEnd: () => setState(() => _dragging = null),
+              onDragStart: (anchor) => setState(() {
+                _dragging = _DragTarget.primaryMenu;
+                _dragAnchorOffset = anchor;
+              }),
+              onDragEnd: () => setState(() {
+                _dragging = null;
+                _dragAnchorOffset = Offset.zero;
+              }),
             ),
 
             _DraggableButtonOverlay(
@@ -343,20 +433,26 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
               settings: preview.secondaryMenu,
               windowSize: media.size,
               safeInsets: media.padding,
+              canvasOrigin: canvasOrigin,
               useSafeArea: preview.useSafeArea,
               isDragging: _dragging == _DragTarget.secondaryMenu,
               icon: Icons.account_circle,
               onDragUpdate: (position) => _updateButtonPosition(
                 'secondaryMenu',
-                position,
+                position - _dragAnchorOffset,
                 media.size,
                 media.padding,
                 preview.useSafeArea,
                 preview.secondaryMenu.sizeDp,
               ),
-              onDragStart: () =>
-                  setState(() => _dragging = _DragTarget.secondaryMenu),
-              onDragEnd: () => setState(() => _dragging = null),
+              onDragStart: (anchor) => setState(() {
+                _dragging = _DragTarget.secondaryMenu;
+                _dragAnchorOffset = anchor;
+              }),
+              onDragEnd: () => setState(() {
+                _dragging = null;
+                _dragAnchorOffset = Offset.zero;
+              }),
             ),
 
             if (preview.fab.visible)
@@ -366,77 +462,27 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
                 settings: preview.fab,
                 windowSize: media.size,
                 safeInsets: media.padding,
+                canvasOrigin: canvasOrigin,
                 useSafeArea: preview.useSafeArea,
                 isDragging: _dragging == _DragTarget.fab,
                 icon: Icons.add,
                 onDragUpdate: (position) => _updateButtonPosition(
                   'fab',
-                  position,
+                  position - _dragAnchorOffset,
                   media.size,
                   media.padding,
                   preview.useSafeArea,
                   preview.fab.sizeDp,
                 ),
-                onDragStart: () => setState(() => _dragging = _DragTarget.fab),
-                onDragEnd: () => setState(() => _dragging = null),
+                onDragStart: (anchor) => setState(() {
+                  _dragging = _DragTarget.fab;
+                  _dragAnchorOffset = anchor;
+                }),
+                onDragEnd: () => setState(() {
+                  _dragging = null;
+                  _dragAnchorOffset = Offset.zero;
+                }),
               ),
-
-            // Edge picker and controls
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Dock edge',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final edge in [
-                            DockPlacement.leftRail,
-                            DockPlacement.rightRail,
-                            DockPlacement.bottomBar,
-                          ])
-                            ChoiceChip(
-                              label: Text(_edgeName(edge)),
-                              selected: _getDockPlacement() == edge,
-                              onSelected: media.size.width <= minWidth &&
-                                      edge.isSide
-                                  ? null
-                                  : (_) => _updateDockPlacement(edge),
-                            ),
-                        ],
-                      ),
-                      if (media.size.width <= minWidth &&
-                          _getDockPlacement().isSide) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Side rails require width > ${minWidth.toInt()} dp',
-                          style: TextStyle(
-                            color: theme.colorScheme.error,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                      const Divider(height: 24),
-                      Text(
-                        'Drag the dock or buttons to reposition them',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -444,19 +490,14 @@ class _WorkspaceLayoutEditorState extends State<WorkspaceLayoutEditor> {
   }
 
   String _edgeName(DockPlacement placement) => switch (placement) {
-        DockPlacement.leftRail => 'Left',
-        DockPlacement.rightRail => 'Right',
-        DockPlacement.bottomBar => 'Bottom',
-        _ => 'Auto',
-      };
+    DockPlacement.leftRail => 'Left',
+    DockPlacement.rightRail => 'Right',
+    DockPlacement.bottomBar => 'Bottom',
+    _ => 'Auto',
+  };
 }
 
-enum _DragTarget {
-  dock,
-  primaryMenu,
-  secondaryMenu,
-  fab,
-}
+enum _DragTarget { dock, primaryMenu, secondaryMenu, fab }
 
 /// Simplified workspace preview showing dock and surface areas.
 class _WorkspacePreview extends StatelessWidget {
@@ -512,12 +553,22 @@ class _WorkspacePreviewPainter extends CustomPainter {
         dockPaint,
       );
       canvas.drawRect(
-        Rect.fromLTWH(dockThickness, 0, size.width - dockThickness, size.height),
+        Rect.fromLTWH(
+          dockThickness,
+          0,
+          size.width - dockThickness,
+          size.height,
+        ),
         surfacePaint,
       );
     } else if (placement == DockPlacement.rightRail) {
       canvas.drawRect(
-        Rect.fromLTWH(size.width - dockThickness, 0, dockThickness, size.height),
+        Rect.fromLTWH(
+          size.width - dockThickness,
+          0,
+          dockThickness,
+          size.height,
+        ),
         dockPaint,
       );
       canvas.drawRect(
@@ -526,7 +577,12 @@ class _WorkspacePreviewPainter extends CustomPainter {
       );
     } else if (placement == DockPlacement.bottomBar) {
       canvas.drawRect(
-        Rect.fromLTWH(0, size.height - dockThickness, size.width, dockThickness),
+        Rect.fromLTWH(
+          0,
+          size.height - dockThickness,
+          size.width,
+          dockThickness,
+        ),
         dockPaint,
       );
       canvas.drawRect(
@@ -551,6 +607,7 @@ class _DraggableDockOverlay extends StatelessWidget {
     required this.placement,
     required this.thickness,
     required this.windowSize,
+    required this.canvasOrigin,
     required this.minWidthForSideDock,
     required this.isDragging,
     required this.onDragUpdate,
@@ -561,6 +618,7 @@ class _DraggableDockOverlay extends StatelessWidget {
   final DockPlacement placement;
   final double thickness;
   final Size windowSize;
+  final Offset canvasOrigin;
   final double minWidthForSideDock;
   final bool isDragging;
   final ValueChanged<Offset> onDragUpdate;
@@ -592,7 +650,7 @@ class _DraggableDockOverlay extends StatelessWidget {
 
     return Positioned(
       left: dockBounds.left,
-      top: dockBounds.top,
+      top: dockBounds.top - canvasOrigin.dy,
       width: dockBounds.width,
       height: dockBounds.height,
       child: GestureDetector(
@@ -604,17 +662,10 @@ class _DraggableDockOverlay extends StatelessWidget {
             color: isDragging
                 ? Colors.blue.withValues(alpha: 0.6)
                 : Colors.blue.withValues(alpha: 0.3),
-            border: Border.all(
-              color: Colors.blue,
-              width: isDragging ? 3 : 2,
-            ),
+            border: Border.all(color: Colors.blue, width: isDragging ? 3 : 2),
           ),
           child: Center(
-            child: Icon(
-              Icons.drag_indicator,
-              color: Colors.white,
-              size: 32,
-            ),
+            child: Icon(Icons.drag_indicator, color: Colors.white, size: 32),
           ),
         ),
       ),
@@ -630,6 +681,7 @@ class _DraggableButtonOverlay extends StatelessWidget {
     required this.settings,
     required this.windowSize,
     required this.safeInsets,
+    required this.canvasOrigin,
     required this.useSafeArea,
     required this.isDragging,
     required this.icon,
@@ -643,39 +695,34 @@ class _DraggableButtonOverlay extends StatelessWidget {
   final WorkspaceButtonSettings settings;
   final Size windowSize;
   final EdgeInsets safeInsets;
+  final Offset canvasOrigin;
   final bool useSafeArea;
   final bool isDragging;
   final IconData icon;
   final ValueChanged<Offset> onDragUpdate;
-  final VoidCallback onDragStart;
+  final ValueChanged<Offset> onDragStart;
   final VoidCallback onDragEnd;
 
   @override
   Widget build(BuildContext context) {
     if (!settings.visible) return const SizedBox.shrink();
 
-    // Calculate button position
+    // Resolve the anchor or relative position inside the selected boundary.
     final controlBounds = useSafeArea
         ? safeInsets.deflateRect(Offset.zero & windowSize)
         : Offset.zero & windowSize;
 
     final buttonSize = settings.sizeDp;
-    final availableWidth = math.max(0.0, controlBounds.width - buttonSize);
-    final availableHeight = math.max(0.0, controlBounds.height - buttonSize);
-
-    final relative = settings.position.relative;
-    final left = controlBounds.left +
-        (relative != null ? relative.dx * availableWidth : settings.position.inset.dx);
-    final top = controlBounds.top +
-        (relative != null ? relative.dy * availableHeight : settings.position.inset.dy);
+    final buttonRect = settings.position.target(controlBounds, buttonSize);
+    final visibleTop = math.max(buttonRect.top, canvasOrigin.dy);
 
     return Positioned(
-      left: left,
-      top: top,
+      left: buttonRect.left - canvasOrigin.dx,
+      top: visibleTop - canvasOrigin.dy,
       width: buttonSize,
       height: buttonSize,
       child: GestureDetector(
-        onPanStart: (_) => onDragStart(),
+        onPanStart: (details) => onDragStart(details.localPosition),
         onPanUpdate: (details) => onDragUpdate(details.globalPosition),
         onPanEnd: (_) => onDragEnd(),
         child: Container(
@@ -684,16 +731,9 @@ class _DraggableButtonOverlay extends StatelessWidget {
                 ? Colors.orange.withValues(alpha: 0.8)
                 : Colors.orange.withValues(alpha: 0.5),
             shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.orange,
-              width: isDragging ? 3 : 2,
-            ),
+            border: Border.all(color: Colors.orange, width: isDragging ? 3 : 2),
           ),
-          child: Icon(
-            icon,
-            color: Colors.white,
-            size: buttonSize * 0.5,
-          ),
+          child: Icon(icon, color: Colors.white, size: buttonSize * 0.5),
         ),
       ),
     );
