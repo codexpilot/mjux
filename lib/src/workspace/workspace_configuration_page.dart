@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dock_placement.dart';
 import 'workspace_layout_defaults.dart';
+import 'workspace_layout_editor.dart';
 import 'workspace_layout_preferences.dart';
 import 'workspace_size_class.dart';
 
@@ -85,6 +86,29 @@ class _WorkspaceConfigurationPageState
   void _resetPositions() {
     for (final key in ['primaryMenu', 'secondaryMenu', 'fab']) {
       if (_draft[key]?.containsKey('position') == true) _reset(key, 'position');
+    }
+  }
+
+  Future<void> _editLayout() async {
+    // Open the visual layout editor
+    final editedDraft = await editWorkspaceLayout(
+      context,
+      base: widget.defaults,
+      currentDraft: _draft,
+      bar: widget.bar,
+    );
+
+    // If user confirmed changes, merge them into our draft
+    if (editedDraft != null && mounted) {
+      setState(() {
+        // Merge the edited draft into our current draft
+        for (final group in editedDraft.entries) {
+          if (group.value.isNotEmpty) {
+            (_draft[group.key] ??= {}).addAll(group.value);
+          }
+        }
+        _changed = true;
+      });
     }
   }
 
@@ -413,6 +437,25 @@ class _WorkspaceConfigurationPageState
         _notice(
           'Confirming will clear your saved layout and keep only new edits.',
         ),
+      const SizedBox(height: 16),
+      FilledButton.tonal(
+        onPressed: _editLayout,
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.edit, size: 20),
+            SizedBox(width: 8),
+            Text('Edit layout'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'Drag the dock and buttons to reposition them visually',
+        style: text.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
     ];
   }
 
