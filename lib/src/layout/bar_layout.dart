@@ -7,6 +7,7 @@ import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../workspace/dock_geometry.dart';
+import '../workspace/workspace_layout_defaults.dart';
 
 /// The window's capacity is computed before a Surface splits into Panels.
 /// Each nested layout also fits its children to its own, possibly smaller width.
@@ -16,12 +17,31 @@ class WorkspaceBars extends InheritedWidget {
     required this.bar,
     required this.capacity,
     this.geometry,
+    this.requested = const WorkspaceLayoutDefaults(),
     required super.child,
   });
 
   final WorkspaceBar bar;
   final int capacity;
   final DockGeometry? geometry;
+  final WorkspaceLayoutDefaults requested;
+
+  /// Raise the active panel minimum without changing its JCore definition,
+  /// the enclosing surface, or any individual field's layout request.
+  IBar panelBar(IBar panel) {
+    final columns = math.max(panel.minCol, requested.minCol);
+    final span = panel.span < bar.span ? bar.span : panel.span;
+    if (columns == panel.minCol && span == panel.span) return panel;
+    return Bar(
+      minCol: columns,
+      span: span,
+      weight: panel.weight,
+      behaviour: panel.behaviour,
+      alignment: panel.alignment,
+      anchor: panel.anchor,
+      collapseOrder: panel.collapseOrder,
+    );
+  }
 
   static WorkspaceBars? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WorkspaceBars>();
@@ -30,6 +50,7 @@ class WorkspaceBars extends InheritedWidget {
   bool updateShouldNotify(WorkspaceBars oldWidget) =>
       bar != oldWidget.bar ||
       capacity != oldWidget.capacity ||
+      requested != oldWidget.requested ||
       geometry != oldWidget.geometry;
 }
 

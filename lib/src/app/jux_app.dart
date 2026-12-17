@@ -25,6 +25,7 @@ class JuxApp extends StatefulWidget {
     this.actions = const [],
     this.registry = const RendererRegistry.defaults(),
     this.loadLayoutDefaults,
+    this.layoutPreferences,
   });
   final String appId;
   final String title;
@@ -36,6 +37,10 @@ class JuxApp extends StatefulWidget {
   final List<WorkspaceAction> actions;
   final RendererRegistry registry;
   final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
+
+  /// Select a personal preferences document for the current user and workspace.
+  final Map<String, Object?>? Function(int userId, String workspaceKey)?
+  layoutPreferences;
 
   @override
   State<JuxApp> createState() => _JuxAppState();
@@ -112,6 +117,10 @@ class _JuxAppState extends State<JuxApp> {
             .toSet(),
         enabledGlobalActions: widget.actions,
         loadLayoutDefaults: widget.loadLayoutDefaults,
+        layoutPreferences: widget.layoutPreferences?.call(
+          app.client.userId ?? 0,
+          workspace.workspace.key,
+        ),
         onChangeDomain: window.domain == null
             ? null
             : () => app.setWindow(

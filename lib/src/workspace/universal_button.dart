@@ -38,6 +38,7 @@ class UniversalFloatingButton extends StatelessWidget {
     required this.child,
     required this.semanticLabel,
     this.enabled = true,
+    this.visualSize,
   });
 
   /// Callback when button is pressed.
@@ -51,13 +52,14 @@ class UniversalFloatingButton extends StatelessWidget {
 
   /// Whether the button is enabled.
   final bool enabled;
+  final double? visualSize;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final size = minimumWorkspaceTarget(theme.platform);
+    final size = visualSize ?? minimumWorkspaceTarget(theme.platform);
 
     return Semantics(
       button: true,
@@ -68,37 +70,41 @@ class UniversalFloatingButton extends StatelessWidget {
         child: InkWell(
           onTap: enabled ? onPressed : null,
           customBorder: const CircleBorder(),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: enabled
-                  ? colorScheme.surface.withValues(alpha: 0.95)
-                  : colorScheme.surface.withValues(alpha: 0.5),
-              shape: BoxShape.circle,
-              boxShadow: enabled
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.1),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.2),
-                width: 1,
-              ),
-            ),
-            child: Center(
-              child: IconTheme(
-                data: IconThemeData(
-                  size: 24,
-                  color: enabled
-                      ? colorScheme.onSurface
-                      : colorScheme.onSurface.withValues(alpha: 0.5),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: enabled
+                    ? colorScheme.surface.withValues(alpha: 0.95)
+                    : colorScheme.surface.withValues(alpha: 0.5),
+                shape: BoxShape.circle,
+                boxShadow: enabled
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  width: 1,
                 ),
-                child: child,
+              ),
+              child: Center(
+                child: IconTheme(
+                  data: IconThemeData(
+                    size: 24,
+                    color: enabled
+                        ? colorScheme.onSurface
+                        : colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                  child: child,
+                ),
               ),
             ),
           ),

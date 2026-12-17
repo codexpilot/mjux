@@ -13,6 +13,7 @@ import 'package:jcore/jux.dart' show WorkspaceBar;
 
 import 'dock_placement.dart';
 import 'obstacle_geometry.dart';
+import 'workspace_layout_defaults.dart';
 
 /// Standard dock dimension in density-independent pixels.
 ///
@@ -230,6 +231,9 @@ class DockGeometry {
     double keyboardInset = 0,
     EdgeInsets gestureInsets = EdgeInsets.zero,
     bool showFAB = true,
+    WorkspaceButtonSettings? primaryMenu,
+    WorkspaceButtonSettings? secondaryMenu,
+    WorkspaceButtonSettings? fab,
   }) {
     final rules = bar ?? defaultBar;
     final window = Offset.zero & availableSize;
@@ -263,8 +267,9 @@ class DockGeometry {
         hardware: hardware,
       ),
     );
+    final hideControls = controlsConfig.autoHideOnKeyboard && keyboardInset > 0;
     final requested = _resolvePlacement(
-      config.placement,
+      hideControls ? DockPlacement.hiddenDrawer : config.placement,
       availableSize.width,
       config.breakpointCompactToMedium,
       textDirection,
@@ -377,12 +382,21 @@ class DockGeometry {
     final toolbarBand = rowBand(top + titleHeight, toolbarHeight);
     final dockAxis = resolved.isSide ? Axis.vertical : Axis.horizontal;
 
-    WorkspaceButtonBounds place(ObstacleGeometry exclusions) => resolveButtons(
-      bounds: controlBounds,
-      hardware: exclusions,
-      dock: dock,
-      showFAB: showFAB,
-    );
+    WorkspaceButtonBounds place(ObstacleGeometry exclusions) {
+      if (hideControls) return (menu: Rect.zero, account: Rect.zero, fab: null);
+      return resolveButtons(
+        bounds: controlBounds,
+        hardware: exclusions,
+        dock: dock,
+        showFAB: showFAB,
+        target: target,
+        primaryMenu: primaryMenu,
+        secondaryMenu: secondaryMenu,
+        fab: fab,
+        requireMenu: resolved == DockPlacement.hiddenDrawer,
+      );
+    }
+
     // Rows are checked independently. Refit controls only if an otherwise
     // usable row would lose its last full target.
     final rows = [
@@ -392,8 +406,8 @@ class DockGeometry {
     ];
     List<List<Rect>> measure(WorkspaceButtonBounds positions) {
       final obstacles = hardware.withButtons([
-        positions.menu,
-        positions.account,
+        if (!positions.menu.isEmpty) positions.menu,
+        if (!positions.account.isEmpty) positions.account,
         ?positions.fab,
       ]);
       return [
@@ -439,8 +453,8 @@ class DockGeometry {
         }
       }
       final candidate = place(hardware.withButtons(reserved));
-      if (!candidate.menu.isEmpty &&
-          !candidate.account.isEmpty &&
+      if ((buttons.menu.isEmpty || !candidate.menu.isEmpty) &&
+          (buttons.account.isEmpty || !candidate.account.isEmpty) &&
           (buttons.fab == null || candidate.fab != null)) {
         buttons = candidate;
         measured = measure(buttons);
@@ -490,32 +504,62 @@ class DockGeometry {
     required ObstacleGeometry hardware,
     required bool showFAB,
     Rect dock = Rect.zero,
+    double target = 48,
+    WorkspaceButtonSettings? primaryMenu,
+    WorkspaceButtonSettings? secondaryMenu,
+    WorkspaceButtonSettings? fab,
+    bool requireMenu = false,
   }) {
-    final menuSlot = math.min(kCornerReservation, bounds.shortestSide);
-    final size = Size.square(menuSlot);
-    final menu = hardware.fit(bounds.topLeft & size, bounds) ?? Rect.zero;
-    final withMenu = hardware.withButtons([menu]);
-    final account =
-        withMenu.fit((bounds.topRight - Offset(menuSlot, 0)) & size, bounds) ??
-        Rect.zero;
-    Rect? fab;
-    if (showFAB) {
-      // Keep the requested margin from the window (or safe area) and
-      // prefer a clear corner beside the dock. The surface stays protected.
-      const extent = 56.0;
-      const margin = 16.0;
-      final desired =
-          (bounds.bottomRight -
-              const Offset(extent + margin, extent + margin)) &
-          const Size.square(extent);
-      final occupied = withMenu.withButtons([account]);
-      fab =
-          occupied
-              .withButtons([if (!dock.isEmpty) dock.inflate(margin)])
-              .fit(desired, bounds) ??
-          occupied.fit(desired, bounds);
+    // Preserve the original corner slots for unconfigured hosts.
+    final slot = math.min(kCornerReservation, bounds.shortestSide);
+    Rect? fit(
+      WorkspaceButtonSettings? button,
+      ObstacleGeometry occupied,
+      Rect fallback, {
+      bool forceVisible = false,
+    }) {
+      if (button == null) return occupied.fit(fallback, bounds);
+      if (!forceVisible && !button.visible) return null;
+      Rect? place(double extent) =>
+          occupied.fit(button.position.target(bounds, extent), bounds);
+      return place(math.max(button.sizeDp, target)) ??
+          (button.sizeDp > target ? place(target) : null);
     }
-    return (menu: menu, account: account, fab: fab);
+
+    final menu =
+        fit(
+          primaryMenu,
+          hardware,
+          bounds.topLeft & Size.square(slot),
+          forceVisible: requireMenu,
+        ) ??
+        Rect.zero;
+    final withMenu = hardware.withButtons([if (!menu.isEmpty) menu]);
+    final account =
+        fit(
+          secondaryMenu,
+          withMenu,
+          (bounds.topRight - Offset(slot, 0)) & Size.square(slot),
+        ) ??
+        Rect.zero;
+    Rect? action;
+    if (showFAB) {
+      const margin = 16.0;
+      final fallback =
+          (bounds.bottomRight - const Offset(72, 72)) & const Size.square(56);
+      final occupied = withMenu.withButtons([if (!account.isEmpty) account]);
+      // Prefer clearance from the dock, then let the dock split around
+      // the button if a short window leaves no other option.
+      if (!dock.isEmpty) {
+        action = fit(
+          fab,
+          occupied.withButtons([dock.inflate(margin)]),
+          fallback,
+        );
+      }
+      action ??= fit(fab, occupied, fallback);
+    }
+    return (menu: menu, account: account, fab: action);
   }
 
   /// Resolves auto placement to a concrete placement mode.

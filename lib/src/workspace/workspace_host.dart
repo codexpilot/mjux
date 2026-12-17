@@ -36,6 +36,7 @@ class WorkspaceHost {
     this.hasDraft,
     this.confirmDiscardChanges,
     this.loadLayoutDefaults,
+    this.layoutPreferences,
   });
 
   /// Session context (user ID, channel ID, token).
@@ -69,4 +70,7 @@ class WorkspaceHost {
 
   /// Loads server-provided workspace defaults; failures use built-in defaults.
   final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
+
+  /// Version 1 personal choices already scoped to this workspace and user.
+  final Map<String, Object?>? layoutPreferences;
 }

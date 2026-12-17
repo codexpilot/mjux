@@ -13,11 +13,11 @@ import 'package:material_ui/material_ui.dart';
 import 'dock_geometry.dart';
 import 'obstacle_geometry.dart';
 import 'universal_button.dart';
+import 'workspace_layout_defaults.dart';
 
 /// Main application shell for native workspaces.
 ///
-/// Provides two fixed corner buttons and one global FAB that persist
-/// across all workspace destinations, panels, and dock placements.
+/// Places the visible menus and FAB at their measured target bounds.
 ///
 /// The shell owns:
 /// - Top-left: Navigation and dock settings (z-index 1000)
@@ -54,6 +54,7 @@ class NativeWorkspaceShell extends StatelessWidget {
     this.useSafeArea = true,
     this.displayFeatures = const [],
     this.buttons,
+    this.buttonSettings,
     this.keyboardInset = 0.0,
   }) : assert(
          (accountButton == null) != (onAccountPressed == null),
@@ -87,6 +88,7 @@ class NativeWorkspaceShell extends StatelessWidget {
   /// Keyboard inset from bottom (viewInsets.bottom).
   final double keyboardInset;
   final WorkspaceButtonBounds? buttons;
+  final WorkspaceLayoutDefaults? buttonSettings;
 
   /// Callback when top-left Navigation button is pressed.
   ///
@@ -119,6 +121,8 @@ class NativeWorkspaceShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = buttons ?? _standaloneBounds(context);
+    Widget target(Widget child) =>
+        buttonSettings == null ? Center(child: child) : child;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -126,30 +130,36 @@ class NativeWorkspaceShell extends StatelessWidget {
         if (showFAB && resolved.fab != null)
           Positioned.fromRect(
             rect: resolved.fab!,
-            child: _GlobalActionButton(onPressed: onGlobalActionsPressed),
-          ),
-        Positioned.fromRect(
-          rect: resolved.menu,
-          child: Center(
-            child: UniversalFloatingButton(
-              onPressed: onNavigationPressed,
-              semanticLabel: 'Navigation and dock settings',
-              child: const Icon(Icons.menu),
+            child: _GlobalActionButton(
+              onPressed: onGlobalActionsPressed,
+              visualSize: buttonSettings?.fab.sizeDp ?? 56,
             ),
           ),
-        ),
-        Positioned.fromRect(
-          rect: resolved.account,
-          child: Center(
-            child:
-                accountButton ??
-                UniversalFloatingButton(
-                  onPressed: onAccountPressed!,
-                  semanticLabel: 'Account and notifications',
-                  child: const Icon(Icons.account_circle),
-                ),
+        if (!resolved.menu.isEmpty)
+          Positioned.fromRect(
+            rect: resolved.menu,
+            child: target(
+              UniversalFloatingButton(
+                visualSize: buttonSettings?.primaryMenu.sizeDp,
+                onPressed: onNavigationPressed,
+                semanticLabel: 'Navigation and dock settings',
+                child: const Icon(Icons.menu),
+              ),
+            ),
           ),
-        ),
+        if (!resolved.account.isEmpty)
+          Positioned.fromRect(
+            rect: resolved.account,
+            child: target(
+              accountButton ??
+                  UniversalFloatingButton(
+                    visualSize: buttonSettings?.secondaryMenu.sizeDp,
+                    onPressed: onAccountPressed!,
+                    semanticLabel: 'Account and notifications',
+                    child: const Icon(Icons.account_circle),
+                  ),
+            ),
+          ),
       ],
     );
   }
@@ -182,10 +192,15 @@ class NativeWorkspaceShell extends StatelessWidget {
 
 /// Global action button (FAB-style) for the workspace shell.
 ///
-/// A 56×56dp circular button that opens the global actions menu
+/// A circular button that opens the global actions menu
 /// with AI Chat, Export, and other context-aware commands.
 class _GlobalActionButton extends StatelessWidget {
-  const _GlobalActionButton({required this.onPressed});
+  const _GlobalActionButton({
+    required this.onPressed,
+    required this.visualSize,
+  });
+
+  final double visualSize;
 
   final VoidCallback onPressed;
 
@@ -202,25 +217,27 @@ class _GlobalActionButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           customBorder: const CircleBorder(),
-          child: Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+          child: Center(
+            child: Container(
+              width: visualSize,
+              height: visualSize,
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.15),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.apps,
+                  size: 24,
+                  color: colorScheme.onPrimaryContainer,
                 ),
-              ],
-            ),
-            child: Center(
-              child: Icon(
-                Icons.apps,
-                size: 24,
-                color: colorScheme.onPrimaryContainer,
               ),
             ),
           ),

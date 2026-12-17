@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/bar_layout.dart';
 import '../panel/record_panel.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
@@ -10,6 +13,7 @@ import 'adaptive_workspace_renderer.dart';
 import 'dock_geometry.dart';
 import 'dock_placement.dart';
 import 'workspace_host.dart';
+import 'workspace_layout_defaults.dart';
 
 Future<bool> confirmDiscard(
   BuildContext context, {
@@ -210,6 +214,7 @@ class _WorkspaceState extends State<Workspace> {
           child: AdaptiveWorkspaceRenderer(
             bar: owner.workspace.bar,
             loadLayoutDefaults: _host.loadLayoutDefaults,
+            layoutPreferences: _host.layoutPreferences,
             accountButton: _account(),
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: _actions,
@@ -238,7 +243,23 @@ class _WorkspaceState extends State<Workspace> {
                       rect: geometry.dockBounds,
                       child: ColoredBox(
                         color: Theme.of(context).colorScheme.surface,
-                        child: _dock(geometry),
+                        child: Builder(
+                          builder: (context) {
+                            final requested = WorkspaceBars.maybeOf(context)!
+                                .requested;
+                            final dock = _dock(context, geometry, requested);
+                            if (requested.primaryMenu.visible) return dock;
+                            // Keep drawer-only destinations and settings reachable.
+                            void openMenu() =>
+                                _scaffold.currentState?.openDrawer();
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onLongPress: openMenu,
+                              onSecondaryTap: openMenu,
+                              child: dock,
+                            );
+                          },
+                        ),
                       ),
                     ),
                 ],
@@ -250,12 +271,36 @@ class _WorkspaceState extends State<Workspace> {
     },
   );
 
-  Widget _dock(DockGeometry geometry) {
+  Widget _dock(
+    BuildContext context,
+    DockGeometry geometry,
+    WorkspaceLayoutDefaults requested,
+  ) {
     final placement = geometry.resolvedPlacement;
+    final fixed = requested.itemPolicy == DockItemPolicy.fixedCount;
     final primary = _owner.workspace.primaryDestinations;
-    final items = _destinations
-        .where((d) => primary == null || primary.contains(d.id))
+    final destinations = _destinations;
+    final eligible =
+        requested.itemPolicy == DockItemPolicy.unlimitedScrolling ||
+            primary == null
+        ? destinations
+        : destinations.where((d) => primary.contains(d.id));
+    final gaps = geometry.dockUsableSections
+        .map((section) => section.shift(-geometry.dockBounds.topLeft))
         .toList();
+    final capacity = gaps.fold<int>(
+      0,
+      (total, gap) =>
+          total +
+          ((placement.isSide ? gap.height : gap.width) / geometry.targetExtent)
+              .floor(),
+    );
+    final items = fixed
+        ? eligible.take(math.min(requested.fixedItemCount, capacity)).toList()
+        : eligible.toList();
+    final offset = requested.itemPolicy == null && requested.itemOffsetDp == 0
+        ? null
+        : requested.itemOffsetDp;
     final index = items.indexWhere((d) => d.id == _owner.activeDestination);
     Widget icon(jux.DestinationDef item) => Tooltip(
       message: item.label,
@@ -266,13 +311,18 @@ class _WorkspaceState extends State<Workspace> {
       }),
     );
 
-    final gaps = geometry.dockUsableSections
-        .map((section) => section.shift(-geometry.dockBounds.topLeft))
-        .toList();
     if (gaps.isEmpty || items.isEmpty) return const SizedBox.shrink();
 
     // Preserve native rail selection and scrolling for one continuous lane.
-    if (placement.isSide && gaps.length == 1 && items.length >= 2) {
+    // Material reserves 8 dp above the group. Use the exact-fit strip if
+    // this extra spacer would make a fixed-count destination scroll.
+    const railTop = 8.0;
+    final free =
+        gaps.first.height - railTop - items.length * geometry.targetExtent;
+    if (placement.isSide &&
+        gaps.length == 1 &&
+        items.length >= 2 &&
+        (!fixed || free >= 0)) {
       // Material 3 adds 6 dp above and below each unlabelled icon. The
       // native 32 dp indicator alone leaves only a 44 dp hit region.
       const railSpacing = 12.0;
@@ -291,7 +341,10 @@ class _WorkspaceState extends State<Workspace> {
               removeBottom: true,
               child: NavigationRail(
                 minWidth: geometry.dockWidth,
-                scrollable: true,
+                scrollable: !fixed,
+                groupAlignment: offset == null
+                    ? null
+                    : dockGroupAlignment(free, offset),
                 labelType: NavigationRailLabelType.none,
                 selectedIndex: index < 0 ? null : index,
                 onDestinationSelected: (i) => _activate(items[i].id),
@@ -324,6 +377,7 @@ class _WorkspaceState extends State<Workspace> {
             ),
         ],
         sections: gaps,
+        itemOffsetDp: offset,
         isHorizontal: placement.isHorizontal,
         extent: geometry.targetExtent,
         direction: Directionality.of(context),

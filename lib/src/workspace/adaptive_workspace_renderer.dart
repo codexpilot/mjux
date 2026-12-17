@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' show DisplayFeature;
 
 import 'package:flutter/services.dart' show MissingPluginException;
-import 'package:jcore/jux.dart' show WorkspaceBar;
+import 'package:jcore/data.dart' show Numeric;
+import 'package:jcore/jux.dart' show IBar, WorkspaceBar;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +26,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
     this.showFAB = true,
     this.bar,
     this.loadLayoutDefaults,
+    this.layoutPreferences,
   });
 
   final Widget Function(
@@ -41,6 +43,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
   final bool showFAB;
   final WorkspaceBar? bar;
   final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
+  final Map<String, Object?>? layoutPreferences;
 
   @override
   State<AdaptiveWorkspaceRenderer> createState() =>
@@ -48,6 +51,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
 }
 
 class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
+  WorkspaceLayoutDefaults? _source;
   WorkspaceLayoutDefaults _defaults = const WorkspaceLayoutDefaults();
   DockPlacement? _placementOverride;
   bool? _safeAreaOverride;
@@ -55,17 +59,34 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   double? _titleOverride;
   double? _toolbarOverride;
   double? _fontOverride;
-  DockPlacement get _userPlacement => _placementOverride ?? _defaults.placement;
-  bool get _useSafeArea => _safeAreaOverride ?? _defaults.useSafeArea;
-  BarHeights get _barHeights => BarHeights(
-    dockThickness: _dockOverride ?? _defaults.barHeights.dockThickness,
-    titleBarHeight: _titleOverride ?? _defaults.barHeights.titleBarHeight,
-    toolbarHeight: _toolbarOverride ?? _defaults.barHeights.toolbarHeight,
-    titleFontSize: _fontOverride ?? _defaults.barHeights.titleFontSize,
-  );
+  WorkspaceLayoutDefaults get _requested {
+    if (_placementOverride == null &&
+        _safeAreaOverride == null &&
+        _dockOverride == null &&
+        _titleOverride == null &&
+        _toolbarOverride == null &&
+        _fontOverride == null) {
+      return _defaults;
+    }
+    return _defaults.withOverrides({
+      'dock': {
+        'placement': ?_placementOverride?.name,
+        if (_placementOverride != null)
+          'visible': _placementOverride != DockPlacement.hiddenDrawer,
+        'thicknessDp': ?_dockOverride,
+      },
+      'controls': {'useSafeArea': ?_safeAreaOverride},
+      'panelBars': {
+        'titleBarHeightDp': ?_titleOverride,
+        'toolbarHeightDp': ?_toolbarOverride,
+        'titleFontSizeSp': ?_fontOverride,
+      },
+    });
+  }
+
   int _defaultsGeneration = 0;
   bool _settingsOpen = false;
-  (int, WorkspaceLayoutDefaults)? _pendingDefaults;
+  (int, WorkspaceLayoutDefaults?)? _pendingDefaults;
 
   static const _placementKey = 'workspace_dock_placement';
   static const _useSafeAreaKey = 'workspace_use_safe_area';
@@ -93,13 +114,10 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loadLayoutDefaults != widget.loadLayoutDefaults) {
       _pendingDefaults = null;
-      if (!_settingsOpen) _defaults = const WorkspaceLayoutDefaults();
+      if (!_settingsOpen) _source = null;
       _loadDefaults();
       if (_settingsOpen) {
-        _pendingDefaults = (
-          _defaultsGeneration,
-          const WorkspaceLayoutDefaults(),
-        );
+        _pendingDefaults = (_defaultsGeneration, null);
       }
     }
   }
@@ -114,7 +132,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
         if (_settingsOpen) {
           _pendingDefaults = (generation, defaults);
         } else {
-          setState(() => _defaults = defaults);
+          setState(() => _source = defaults);
         }
       }
     } catch (_) {
@@ -196,8 +214,10 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     }
   }
 
-  Future<void> _saveBarHeights(BarHeights barHeights) async {
-    final previous = _barHeights;
+  Future<void> _saveBarHeights(
+    BarHeights barHeights,
+    BarHeights previous,
+  ) async {
     final changedDock = previous.dockThickness != barHeights.dockThickness;
     final changedTitle = previous.titleBarHeight != barHeights.titleBarHeight;
     final changedToolbar = previous.toolbarHeight != barHeights.toolbarHeight;
@@ -233,6 +253,21 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     }
   }
 
+  Future<void> _resetNavigation() async {
+    _placementChanged = _useSafeAreaChanged = true;
+    setState(() {
+      _placementOverride = null;
+      _safeAreaOverride = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_placementKey);
+      await prefs.remove(_useSafeAreaKey);
+    } on MissingPluginException {
+      // Embedded workspaces keep the reset in memory.
+    }
+  }
+
   Future<void> _resetBarHeights() async {
     _dockChanged = _titleChanged = _toolbarChanged = _fontChanged = true;
     setState(() {
@@ -257,7 +292,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   }
 
   // Resolve text growth without writing it back to the user's preferences.
-  BarHeights _measuredBars(BuildContext context) {
+  BarHeights _measuredBars(BuildContext context, BarHeights bars) {
     final text = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     double lineHeight(TextStyle? style) {
@@ -271,16 +306,13 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
       return height;
     }
 
-    return _barHeights.copyWith(
+    return bars.copyWith(
       titleBarHeight: math.max(
-        _barHeights.titleBarHeight,
-        lineHeight(
-              text.titleLarge?.copyWith(fontSize: _barHeights.titleFontSize),
-            ) +
-            8,
+        bars.titleBarHeight,
+        lineHeight(text.titleLarge?.copyWith(fontSize: bars.titleFontSize)) + 8,
       ),
       toolbarHeight: math.max(
-        _barHeights.toolbarHeight,
+        bars.toolbarHeight,
         lineHeight(text.labelLarge) + 16,
       ),
     );
@@ -289,23 +321,29 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   WorkspaceBar? _cachedSourceBar;
   WorkspaceBar? _cachedBar;
   double? _cachedThreshold;
+  double? _cachedSpan;
 
   WorkspaceBar get _bar {
     final original = widget.bar ?? DockGeometry.defaultBar;
-    final threshold = _defaults.minWidthForSideDock;
-    if (threshold == null || threshold == original.minWidthForSideDock) {
+    final threshold =
+        _defaults.minWidthForSideDock ?? original.minWidthForSideDock;
+    final span = _defaults.span ?? IBar.defaultSpan.toDouble();
+    final largerSpan = span > original.span.toNum();
+    if (!largerSpan && threshold == original.minWidthForSideDock) {
       return original;
     }
     if (identical(_cachedSourceBar, original) &&
         _cachedThreshold == threshold &&
+        _cachedSpan == span &&
         _cachedBar != null) {
       return _cachedBar!;
     }
     _cachedSourceBar = original;
     _cachedThreshold = threshold;
+    _cachedSpan = span;
     return _cachedBar = WorkspaceBar(
       minCol: original.minCol,
-      span: original.span,
+      span: largerSpan ? Numeric.from(span) : original.span,
       weight: original.weight,
       behaviour: original.behaviour,
       alignment: original.alignment,
@@ -327,6 +365,11 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   void _openDockSettings(Size size) {
     if (_settingsOpen) return;
     _settingsOpen = true;
+    // Compare edits with what the user opened. A fold or rotation can
+    // change inherited values while this separate dialog route is visible.
+    final current = _requested;
+    final inherited = _defaults;
+    var previousBars = current.barHeights;
     _settings.value = (size.width, _bar);
     showDialog<void>(
       context: context,
@@ -335,19 +378,25 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
         builder: (context, bounds, _) {
           final (width, bar) = bounds!;
           return DockSettingsDialog(
-            currentPlacement: _userPlacement,
-            currentUseSafeArea: _useSafeArea,
-            currentBarHeights: _barHeights,
+            currentPlacement: current.visiblePlacement,
+            defaultPlacement: inherited.visiblePlacement,
+            defaultUseSafeArea: inherited.useSafeArea,
+            onResetNavigation: _resetNavigation,
+            currentUseSafeArea: current.useSafeArea,
+            currentBarHeights: current.barHeights,
             defaultThickness: bar.dock.span.toNum().toDouble(),
-            defaultBarHeights: _defaults.barHeights,
-            onResetBarHeights: _resetBarHeights,
+            defaultBarHeights: inherited.barHeights,
+            onResetBarHeights: () {
+              previousBars = inherited.barHeights;
+              return _resetBarHeights();
+            },
             currentSizeClass: WorkspaceSizeClass.fromWidth(width),
             sideDockBlockedThrough: bar.allowsSideDock(width)
                 ? null
                 : bar.minWidthForSideDock,
             onPlacementChanged: _saveDockPlacement,
             onUseSafeAreaChanged: _saveUseSafeArea,
-            onBarHeightsChanged: _saveBarHeights,
+            onBarHeightsChanged: (bars) => _saveBarHeights(bars, previousBars),
           );
         },
       ),
@@ -356,7 +405,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
       final pending = _pendingDefaults;
       _pendingDefaults = null;
       if (mounted && pending != null && pending.$1 == _defaultsGeneration) {
-        setState(() => _defaults = pending.$2);
+        setState(() => _source = pending.$2);
       }
     });
   }
@@ -365,33 +414,51 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = constraints.biggest;
+      final media = MediaQuery.of(context);
+      final platform = Theme.of(context).platform;
+      final displayFeatures = media.displayFeatures;
+      final safe = media.padding;
+      final keyboardInset = media.viewInsets.bottom;
+      _defaults = (_source ?? const WorkspaceLayoutDefaults()).resolve(
+        platform: platform,
+        size: size,
+        pixelRatio: media.devicePixelRatio,
+        safeInsets: safe,
+        displayFeatures: displayFeatures,
+        user: widget.layoutPreferences,
+      );
+      final requested = _requested;
+      final configured = _source != null || widget.layoutPreferences != null;
+
       // Dialog routes live outside the embedded workspace's constraints.
       if (_settings.value != null && _settings.value != (size.width, _bar)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _settings.value = (size.width, _bar);
         });
       }
-      final safe = MediaQuery.paddingOf(context);
-      final platform = Theme.of(context).platform;
-
-      // Read display features and keyboard inset for obstacle-aware geometry
-      final displayFeatures = MediaQuery.of(context).displayFeatures;
-      final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
       final geometry = DockGeometry.calculate(
         bar: _bar,
         config: DockConfiguration(
-          placement: _userPlacement,
-          breakpointCompactToMedium: _defaults.breakpointCompactToMedium,
+          placement: requested.visiblePlacement,
+          breakpointCompactToMedium: requested.breakpointCompactToMedium,
+          itemPolicy: requested.itemPolicy ?? DockItemPolicy.unlimitedScrolling,
+          fixedItemCount: requested.fixedItemCount,
         ),
-        controlsConfig: WorkspaceControls(useSafeArea: _useSafeArea),
+        controlsConfig: WorkspaceControls(
+          useSafeArea: requested.useSafeArea,
+          autoHideOnKeyboard: requested.autoHideOnKeyboard,
+        ),
+        primaryMenu: configured ? requested.primaryMenu : null,
+        secondaryMenu: configured ? requested.secondaryMenu : null,
+        fab: configured ? requested.fab : null,
         availableSize: size,
         safeInsets: safe,
         textDirection: Directionality.of(context),
         targetPlatform: platform,
-        barHeights: _measuredBars(context),
+        barHeights: _measuredBars(context, requested.barHeights),
         keyboardInset: keyboardInset,
-        gestureInsets: MediaQuery.systemGestureInsetsOf(context),
+        gestureInsets: media.systemGestureInsets,
         showFAB: widget.showFAB,
         displayFeatures: displayFeatures,
       );
@@ -409,6 +476,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
         workspace: WorkspaceBars(
           bar: _bar,
           capacity: capacity,
+          requested: requested,
           geometry: geometry,
           child: widget.layout(
             geometry,
@@ -420,9 +488,10 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
         ),
         surfaceBounds: geometry.surfaceBounds,
         buttons: geometry.buttons,
+        buttonSettings: configured ? requested : null,
         controlBounds: geometry.controlBounds,
         safeInsets: safe,
-        useSafeArea: _useSafeArea,
+        useSafeArea: requested.useSafeArea,
         onNavigationPressed: widget.onNavigationPressed,
         accountButton: widget.accountButton,
         onGlobalActionsPressed: widget.onGlobalActionsPressed,

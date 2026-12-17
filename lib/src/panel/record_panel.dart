@@ -117,7 +117,9 @@ class _RecordPanelState extends State<RecordPanel> {
           // Content may need horizontal scrolling to honor a declared minimum.
           // Keep the interactive rows fixed in the protected viewport.
           Widget body = BarLayout.active(
-            bar: panel.bar,
+            bar:
+                WorkspaceBars.maybeOf(context)?.panelBar(panel.bar) ??
+                panel.bar,
             child: _body(state, panel),
           );
           if (definition.bar case final bar?) {

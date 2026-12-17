@@ -31,6 +31,9 @@ class DockSettingsDialog extends StatefulWidget {
     this.defaultThickness = 50,
     this.defaultBarHeights = const BarHeights(),
     this.onResetBarHeights,
+    this.onResetNavigation,
+    this.defaultPlacement = DockPlacement.auto,
+    this.defaultUseSafeArea = true,
   });
 
   /// Current dock placement preference.
@@ -50,6 +53,9 @@ class DockSettingsDialog extends StatefulWidget {
   final double defaultThickness;
   final BarHeights defaultBarHeights;
   final Future<void> Function()? onResetBarHeights;
+  final Future<void> Function()? onResetNavigation;
+  final DockPlacement defaultPlacement;
+  final bool defaultUseSafeArea;
 
   /// Callback when placement is changed and confirmed.
   final Future<void> Function(DockPlacement) onPlacementChanged;
@@ -69,6 +75,7 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
   late bool _selectedUseSafeArea;
   late BarHeights _selectedBarHeights;
   bool _resetBarHeights = false;
+  bool _resetNavigation = false;
 
   @override
   void initState() {
@@ -118,7 +125,10 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final blocked = widget.sideDockBlockedThrough;
-    final unavailable = blocked != null && _selectedPlacement.isSide;
+    final unavailable =
+        blocked != null &&
+        _selectedPlacement.isSide &&
+        !(_resetNavigation && _selectedPlacement == widget.defaultPlacement);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -246,6 +256,18 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                   ],
                 ),
               ),
+              if (widget.onResetNavigation != null)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _resetNavigation = true;
+                      _selectedPlacement = widget.defaultPlacement;
+                      _selectedUseSafeArea = widget.defaultUseSafeArea;
+                    }),
+                    child: const Text('Reset navigation'),
+                  ),
+                ),
               // Warning for compact + rail
               if (_showCompactWarning) ...[
                 const SizedBox(height: 16),
@@ -291,10 +313,17 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
               ? null
               : () async {
                   // Leave inherited defaults untouched unless the user edits.
-                  if (_selectedPlacement != widget.currentPlacement) {
+                  if (_resetNavigation) await widget.onResetNavigation!();
+                  if (_selectedPlacement !=
+                      (_resetNavigation
+                          ? widget.defaultPlacement
+                          : widget.currentPlacement)) {
                     await widget.onPlacementChanged(_selectedPlacement);
                   }
-                  if (_selectedUseSafeArea != widget.currentUseSafeArea) {
+                  if (_selectedUseSafeArea !=
+                      (_resetNavigation
+                          ? widget.defaultUseSafeArea
+                          : widget.currentUseSafeArea)) {
                     await widget.onUseSafeAreaChanged(_selectedUseSafeArea);
                   }
                   if (_resetBarHeights && widget.onResetBarHeights != null) {
