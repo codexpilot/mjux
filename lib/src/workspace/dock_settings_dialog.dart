@@ -29,6 +29,8 @@ class DockSettingsDialog extends StatefulWidget {
     required this.onBarHeightsChanged,
     this.sideDockBlockedThrough,
     this.defaultThickness = 50,
+    this.defaultBarHeights = const BarHeights(),
+    this.onResetBarHeights,
   });
 
   /// Current dock placement preference.
@@ -46,6 +48,8 @@ class DockSettingsDialog extends StatefulWidget {
   /// Exclusive side docking threshold when the current bounds block rails.
   final double? sideDockBlockedThrough;
   final double defaultThickness;
+  final BarHeights defaultBarHeights;
+  final Future<void> Function()? onResetBarHeights;
 
   /// Callback when placement is changed and confirmed.
   final Future<void> Function(DockPlacement) onPlacementChanged;
@@ -64,6 +68,7 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
   late DockPlacement _selectedPlacement;
   late bool _selectedUseSafeArea;
   late BarHeights _selectedBarHeights;
+  bool _resetBarHeights = false;
 
   @override
   void initState() {
@@ -216,8 +221,10 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
-                  onPressed: () =>
-                      setState(() => _selectedBarHeights = const BarHeights()),
+                  onPressed: () => setState(() {
+                    _selectedBarHeights = widget.defaultBarHeights;
+                    _resetBarHeights = true;
+                  }),
                   child: const Text('Reset bar dimensions'),
                 ),
               ),
@@ -283,10 +290,21 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
           onPressed: unavailable
               ? null
               : () async {
-                  // Save and apply immediately
-                  await widget.onPlacementChanged(_selectedPlacement);
-                  await widget.onUseSafeAreaChanged(_selectedUseSafeArea);
-                  await widget.onBarHeightsChanged(_selectedBarHeights);
+                  // Leave inherited defaults untouched unless the user edits.
+                  if (_selectedPlacement != widget.currentPlacement) {
+                    await widget.onPlacementChanged(_selectedPlacement);
+                  }
+                  if (_selectedUseSafeArea != widget.currentUseSafeArea) {
+                    await widget.onUseSafeAreaChanged(_selectedUseSafeArea);
+                  }
+                  if (_resetBarHeights && widget.onResetBarHeights != null) {
+                    await widget.onResetBarHeights!();
+                    if (_selectedBarHeights != widget.defaultBarHeights) {
+                      await widget.onBarHeightsChanged(_selectedBarHeights);
+                    }
+                  } else if (_selectedBarHeights != widget.currentBarHeights) {
+                    await widget.onBarHeightsChanged(_selectedBarHeights);
+                  }
                   if (context.mounted) {
                     Navigator.of(context).pop();
                   }

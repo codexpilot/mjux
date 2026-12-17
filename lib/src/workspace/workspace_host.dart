@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' show SessionContext, ActionContext;
 
+import 'workspace_layout_defaults.dart';
+
 /// Global action definition for FAB menu.
 class WorkspaceAction {
   const WorkspaceAction({
@@ -33,6 +35,7 @@ class WorkspaceHost {
     this.enabledGlobalActions = const [],
     this.hasDraft,
     this.confirmDiscardChanges,
+    this.loadLayoutDefaults,
   });
 
   /// Session context (user ID, channel ID, token).
@@ -63,4 +66,7 @@ class WorkspaceHost {
 
   /// Shows confirmation dialog and returns true if navigation should proceed.
   final Future<bool> Function(BuildContext context)? confirmDiscardChanges;
+
+  /// Loads server-provided workspace defaults; failures use built-in defaults.
+  final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
 }

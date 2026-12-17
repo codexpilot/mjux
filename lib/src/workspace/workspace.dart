@@ -209,6 +209,7 @@ class _WorkspaceState extends State<Workspace> {
           bucket: _storage,
           child: AdaptiveWorkspaceRenderer(
             bar: owner.workspace.bar,
+            loadLayoutDefaults: _host.loadLayoutDefaults,
             accountButton: _account(),
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: _actions,

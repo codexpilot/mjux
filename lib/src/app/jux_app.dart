@@ -8,6 +8,7 @@ import '../workspace/workspace_host.dart';
 import '../control/change_password.dart';
 import '../control/domain_selector.dart';
 import '../workspace/workspace.dart';
+import '../workspace/workspace_layout_defaults.dart';
 
 /// Renders the bootstrap controller and mounts the authorized window only
 /// after catalog activation and authorized channel or domain selection.
@@ -23,6 +24,7 @@ class JuxApp extends StatefulWidget {
     this.password = '',
     this.actions = const [],
     this.registry = const RendererRegistry.defaults(),
+    this.loadLayoutDefaults,
   });
   final String appId;
   final String title;
@@ -33,6 +35,7 @@ class JuxApp extends StatefulWidget {
   final String password;
   final List<WorkspaceAction> actions;
   final RendererRegistry registry;
+  final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
 
   @override
   State<JuxApp> createState() => _JuxAppState();
@@ -108,6 +111,7 @@ class _JuxAppState extends State<JuxApp> {
             .map((d) => d.id)
             .toSet(),
         enabledGlobalActions: widget.actions,
+        loadLayoutDefaults: widget.loadLayoutDefaults,
         onChangeDomain: window.domain == null
             ? null
             : () => app.setWindow(

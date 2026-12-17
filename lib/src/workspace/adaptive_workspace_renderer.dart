@@ -12,6 +12,7 @@ import 'dock_placement.dart';
 import 'dock_settings_dialog.dart';
 import 'native_workspace_shell.dart';
 import 'workspace_size_class.dart';
+import 'workspace_layout_defaults.dart';
 
 /// Lays out one shell using its actual bounds, including when embedded in a tab.
 class AdaptiveWorkspaceRenderer extends StatefulWidget {
@@ -23,6 +24,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
     required this.onGlobalActionsPressed,
     this.showFAB = true,
     this.bar,
+    this.loadLayoutDefaults,
   });
 
   final Widget Function(
@@ -38,6 +40,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
   final VoidCallback onGlobalActionsPressed;
   final bool showFAB;
   final WorkspaceBar? bar;
+  final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
 
   @override
   State<AdaptiveWorkspaceRenderer> createState() =>
@@ -45,9 +48,24 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
 }
 
 class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
-  DockPlacement _userPlacement = DockPlacement.auto;
-  bool _useSafeArea = true;
-  BarHeights _barHeights = const BarHeights();
+  WorkspaceLayoutDefaults _defaults = const WorkspaceLayoutDefaults();
+  DockPlacement? _placementOverride;
+  bool? _safeAreaOverride;
+  double? _dockOverride;
+  double? _titleOverride;
+  double? _toolbarOverride;
+  double? _fontOverride;
+  DockPlacement get _userPlacement => _placementOverride ?? _defaults.placement;
+  bool get _useSafeArea => _safeAreaOverride ?? _defaults.useSafeArea;
+  BarHeights get _barHeights => BarHeights(
+    dockThickness: _dockOverride ?? _defaults.barHeights.dockThickness,
+    titleBarHeight: _titleOverride ?? _defaults.barHeights.titleBarHeight,
+    toolbarHeight: _toolbarOverride ?? _defaults.barHeights.toolbarHeight,
+    titleFontSize: _fontOverride ?? _defaults.barHeights.titleFontSize,
+  );
+  int _defaultsGeneration = 0;
+  bool _settingsOpen = false;
+  (int, WorkspaceLayoutDefaults)? _pendingDefaults;
 
   static const _placementKey = 'workspace_dock_placement';
   static const _useSafeAreaKey = 'workspace_use_safe_area';
@@ -58,12 +76,50 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
 
   bool _placementChanged = false;
   bool _useSafeAreaChanged = false;
-  bool _barHeightsChanged = false;
+  bool _dockChanged = false;
+  bool _titleChanged = false;
+  bool _toolbarChanged = false;
+  bool _fontChanged = false;
 
   @override
   void initState() {
     super.initState();
     _loadPreferences();
+    _loadDefaults();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdaptiveWorkspaceRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadLayoutDefaults != widget.loadLayoutDefaults) {
+      _pendingDefaults = null;
+      if (!_settingsOpen) _defaults = const WorkspaceLayoutDefaults();
+      _loadDefaults();
+      if (_settingsOpen) {
+        _pendingDefaults = (
+          _defaultsGeneration,
+          const WorkspaceLayoutDefaults(),
+        );
+      }
+    }
+  }
+
+  Future<void> _loadDefaults() async {
+    final generation = ++_defaultsGeneration;
+    final loader = widget.loadLayoutDefaults;
+    if (loader == null) return;
+    try {
+      final defaults = await loader();
+      if (mounted && generation == _defaultsGeneration) {
+        if (_settingsOpen) {
+          _pendingDefaults = (generation, defaults);
+        } else {
+          setState(() => _defaults = defaults);
+        }
+      }
+    } catch (_) {
+      // Layout stays usable with its built-in fallback and local overrides.
+    }
   }
 
   Future<void> _loadPreferences() async {
@@ -98,33 +154,29 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
       // Embedded workspaces can run without platform storage.
     }
 
-    if (!mounted ||
-        _placementChanged ||
-        _useSafeAreaChanged ||
-        _barHeightsChanged) {
-      return;
-    }
+    if (!mounted) return;
 
     setState(() {
       // Parse saved placement. Falls back to auto for invalid values,
       // including legacy "topBar" which is no longer supported.
-      _userPlacement = DockPlacement.values.firstWhere(
-        (p) => p.name == savedPlacement,
-        orElse: () => DockPlacement.auto,
-      );
-      _useSafeArea = savedUseSafeArea ?? true;
-      _barHeights = BarHeights(
-        dockThickness: savedDockThickness,
-        titleBarHeight: savedTitleHeight ?? 50.0,
-        toolbarHeight: savedToolbarHeight ?? 50.0,
-        titleFontSize: savedTitleFontSize,
-      );
+      if (!_placementChanged && savedPlacement != null) {
+        _placementOverride =
+            DockPlacement.values
+                .where((p) => p.name == savedPlacement)
+                .firstOrNull ??
+            DockPlacement.auto;
+      }
+      if (!_useSafeAreaChanged) _safeAreaOverride = savedUseSafeArea;
+      if (!_dockChanged) _dockOverride = savedDockThickness;
+      if (!_titleChanged) _titleOverride = savedTitleHeight;
+      if (!_toolbarChanged) _toolbarOverride = savedToolbarHeight;
+      if (!_fontChanged) _fontOverride = savedTitleFontSize;
     });
   }
 
   Future<void> _saveDockPlacement(DockPlacement placement) async {
     _placementChanged = true;
-    setState(() => _userPlacement = placement);
+    setState(() => _placementOverride = placement);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_placementKey, placement.name);
@@ -135,7 +187,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
 
   Future<void> _saveUseSafeArea(bool useSafeArea) async {
     _useSafeAreaChanged = true;
-    setState(() => _useSafeArea = useSafeArea);
+    setState(() => _safeAreaOverride = useSafeArea);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_useSafeAreaKey, useSafeArea);
@@ -145,24 +197,62 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   }
 
   Future<void> _saveBarHeights(BarHeights barHeights) async {
-    _barHeightsChanged = true;
-    setState(() => _barHeights = barHeights);
+    final previous = _barHeights;
+    final changedDock = previous.dockThickness != barHeights.dockThickness;
+    final changedTitle = previous.titleBarHeight != barHeights.titleBarHeight;
+    final changedToolbar = previous.toolbarHeight != barHeights.toolbarHeight;
+    final changedFont = previous.titleFontSize != barHeights.titleFontSize;
+    _dockChanged |= changedDock;
+    _titleChanged |= changedTitle;
+    _toolbarChanged |= changedToolbar;
+    _fontChanged |= changedFont;
+    setState(() {
+      if (changedDock) _dockOverride = barHeights.dockThickness;
+      if (changedTitle) _titleOverride = barHeights.titleBarHeight;
+      if (changedToolbar) _toolbarOverride = barHeights.toolbarHeight;
+      if (changedFont) _fontOverride = barHeights.titleFontSize;
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (barHeights.dockThickness != null) {
-        await prefs.setDouble(_dockThicknessKey, barHeights.dockThickness!);
-      } else {
-        await prefs.remove(_dockThicknessKey);
+      Future<void> save(String key, double? value) async {
+        if (value == null) {
+          await prefs.remove(key);
+        } else {
+          await prefs.setDouble(key, value);
+        }
       }
-      await prefs.setDouble(_titleHeightKey, barHeights.titleBarHeight);
-      await prefs.setDouble(_toolbarHeightKey, barHeights.toolbarHeight);
-      if (barHeights.titleFontSize != null) {
-        await prefs.setDouble(_titleFontSizeKey, barHeights.titleFontSize!);
-      } else {
-        await prefs.remove(_titleFontSizeKey);
+
+      if (changedDock) await save(_dockThicknessKey, barHeights.dockThickness);
+      if (changedTitle) await save(_titleHeightKey, barHeights.titleBarHeight);
+      if (changedToolbar) {
+        await save(_toolbarHeightKey, barHeights.toolbarHeight);
       }
+      if (changedFont) await save(_titleFontSizeKey, barHeights.titleFontSize);
     } on MissingPluginException {
       // Keep the selection for this window.
+    }
+  }
+
+  Future<void> _resetBarHeights() async {
+    _dockChanged = _titleChanged = _toolbarChanged = _fontChanged = true;
+    setState(() {
+      _dockOverride = null;
+      _titleOverride = null;
+      _toolbarOverride = null;
+      _fontOverride = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in [
+        _dockThicknessKey,
+        _titleHeightKey,
+        _toolbarHeightKey,
+        _titleFontSizeKey,
+      ]) {
+        await prefs.remove(key);
+      }
+    } on MissingPluginException {
+      // Reset for this window when platform storage is unavailable.
     }
   }
 
@@ -196,7 +286,36 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
     );
   }
 
-  WorkspaceBar get _bar => widget.bar ?? DockGeometry.defaultBar;
+  WorkspaceBar? _cachedSourceBar;
+  WorkspaceBar? _cachedBar;
+  double? _cachedThreshold;
+
+  WorkspaceBar get _bar {
+    final original = widget.bar ?? DockGeometry.defaultBar;
+    final threshold = _defaults.minWidthForSideDock;
+    if (threshold == null || threshold == original.minWidthForSideDock) {
+      return original;
+    }
+    if (identical(_cachedSourceBar, original) &&
+        _cachedThreshold == threshold &&
+        _cachedBar != null) {
+      return _cachedBar!;
+    }
+    _cachedSourceBar = original;
+    _cachedThreshold = threshold;
+    return _cachedBar = WorkspaceBar(
+      minCol: original.minCol,
+      span: original.span,
+      weight: original.weight,
+      behaviour: original.behaviour,
+      alignment: original.alignment,
+      anchor: original.anchor,
+      collapseOrder: original.collapseOrder,
+      dock: original.dock,
+      minWidthForSideDock: threshold,
+    );
+  }
+
   final _settings = ValueNotifier<(double, WorkspaceBar)?>(null);
 
   @override
@@ -206,6 +325,8 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
   }
 
   void _openDockSettings(Size size) {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
     _settings.value = (size.width, _bar);
     showDialog<void>(
       context: context,
@@ -218,6 +339,8 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
             currentUseSafeArea: _useSafeArea,
             currentBarHeights: _barHeights,
             defaultThickness: bar.dock.span.toNum().toDouble(),
+            defaultBarHeights: _defaults.barHeights,
+            onResetBarHeights: _resetBarHeights,
             currentSizeClass: WorkspaceSizeClass.fromWidth(width),
             sideDockBlockedThrough: bar.allowsSideDock(width)
                 ? null
@@ -228,7 +351,14 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      _settingsOpen = false;
+      final pending = _pendingDefaults;
+      _pendingDefaults = null;
+      if (mounted && pending != null && pending.$1 == _defaultsGeneration) {
+        setState(() => _defaults = pending.$2);
+      }
+    });
   }
 
   @override
@@ -250,7 +380,10 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
 
       final geometry = DockGeometry.calculate(
         bar: _bar,
-        config: DockConfiguration(placement: _userPlacement),
+        config: DockConfiguration(
+          placement: _userPlacement,
+          breakpointCompactToMedium: _defaults.breakpointCompactToMedium,
+        ),
         controlsConfig: WorkspaceControls(useSafeArea: _useSafeArea),
         availableSize: size,
         safeInsets: safe,
