@@ -13,6 +13,7 @@ export 'src/workspace/workspace.dart' show Workspace;
 export 'src/workspace/universal_button.dart';
 export 'src/workspace/workspace_host.dart';
 export 'src/workspace/workspace_layout_defaults.dart';
+export 'src/workspace/workspace_layout_preferences.dart';
 export 'src/workspace/workspace_size_class.dart';
 export 'src/panel/form_body.dart';
 export 'src/panel/panel_scaffold.dart';

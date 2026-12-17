@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../workspace/dock_geometry.dart';
 import '../workspace/workspace_layout_defaults.dart';
+import '../workspace/workspace_layout_preferences.dart';
 
 /// The window's capacity is computed before a Surface splits into Panels.
 /// Each nested layout also fits its children to its own, possibly smaller width.
@@ -18,6 +19,7 @@ class WorkspaceBars extends InheritedWidget {
     required this.capacity,
     this.geometry,
     this.requested = const WorkspaceLayoutDefaults(),
+    this.preferences,
     required super.child,
   });
 
@@ -25,6 +27,7 @@ class WorkspaceBars extends InheritedWidget {
   final int capacity;
   final DockGeometry? geometry;
   final WorkspaceLayoutDefaults requested;
+  final WorkspaceLayoutPreferences? preferences;
 
   /// Raise the active panel minimum without changing its JCore definition,
   /// the enclosing surface, or any individual field's layout request.
@@ -51,6 +54,7 @@ class WorkspaceBars extends InheritedWidget {
       bar != oldWidget.bar ||
       capacity != oldWidget.capacity ||
       requested != oldWidget.requested ||
+      preferences != oldWidget.preferences ||
       geometry != oldWidget.geometry;
 }
 

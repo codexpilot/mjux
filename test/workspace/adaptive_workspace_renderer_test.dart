@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jcore/jcore.dart' as jux;
 import 'package:material_ui/material_ui.dart';
@@ -10,10 +12,13 @@ void main() {
   late int navigation;
   late int account;
   late int actions;
+  WorkspaceLayoutPreferences? preferences;
 
   setUp(() {
     navigation = account = actions = 0;
     SharedPreferences.setMockInitialValues({});
+    preferences = null;
+    addTearDown(() => preferences?.dispose());
   });
 
   Widget shell({
@@ -27,6 +32,9 @@ void main() {
           width: width,
           child: AdaptiveWorkspaceRenderer(
             bar: bar,
+            preferenceController: preferences ??= WorkspaceLayoutPreferences(
+              scope: (appKey: 'test', userKey: 'u_1', workspaceKey: 'sales'),
+            ),
             layout: (geometry, size, openSettings, _, _) {
               dock = geometry;
               settings = openSettings;
@@ -72,6 +80,57 @@ void main() {
     final content = tester.element(find.text('Content'));
     await tester.pumpAndSettle();
     expect(tester.element(find.text('Content')), same(content));
+  });
+
+  testWidgets(
+    'switching owners detaches a late read from a mounted workspace',
+    (tester) async {
+      final wait = Completer<SharedPreferences>();
+      final old = WorkspaceLayoutPreferences(
+        scope: (appKey: 'test', userKey: 'u_1', workspaceKey: 'sales'),
+        open: () => wait.future,
+      );
+      addTearDown(old.dispose);
+      preferences = old;
+      await tester.pumpWidget(shell());
+      expect(find.text('Content'), findsOneWidget);
+      preferences = WorkspaceLayoutPreferences(
+        scope: (appKey: 'test', userKey: 'u_2', workspaceKey: 'sales'),
+      );
+      await tester.pumpWidget(shell());
+      await tester.pumpAndSettle();
+      await preferences!.apply({
+        'dock': {'placement': 'bottomBar'},
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('workspace_dock_placement', 'rightRail');
+      wait.complete(prefs);
+      await tester.pumpAndSettle();
+      expect(old.overrides['dock']!['placement'], 'rightRail');
+      expect(dock.resolvedPlacement, DockPlacement.bottomBar);
+    },
+  );
+
+  testWidgets('storage failure shows a warning and keeps the active choice', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    var opens = 0;
+    preferences = WorkspaceLayoutPreferences(
+      scope: (appKey: 'test', userKey: 'u_1', workspaceKey: 'sales'),
+      open: () async {
+        if (++opens > 1) throw StateError('no space');
+        return prefs;
+      },
+    );
+    await tester.pumpWidget(shell());
+    await tester.pumpAndSettle();
+    await preferences!.apply({
+      'dock': {'placement': 'rightRail'},
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('could not be saved'), findsOneWidget);
+    expect(dock.resolvedPlacement, DockPlacement.rightRail);
   });
 
   testWidgets('applies a saved placement', (tester) async {

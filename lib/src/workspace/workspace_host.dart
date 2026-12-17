@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' show SessionContext, ActionContext;
 
 import 'workspace_layout_defaults.dart';
+import 'workspace_layout_preferences.dart';
 
 /// Global action definition for FAB menu.
 class WorkspaceAction {
@@ -37,6 +38,7 @@ class WorkspaceHost {
     this.confirmDiscardChanges,
     this.loadLayoutDefaults,
     this.layoutPreferences,
+    this.preferenceController,
   });
 
   /// Session context (user ID, channel ID, token).
@@ -73,4 +75,7 @@ class WorkspaceHost {
 
   /// Version 1 personal choices already scoped to this workspace and user.
   final Map<String, Object?>? layoutPreferences;
+
+  /// The host owns the preferences for this session and definition.
+  final WorkspaceLayoutPreferences? preferenceController;
 }

@@ -215,6 +215,7 @@ class _WorkspaceState extends State<Workspace> {
             bar: owner.workspace.bar,
             loadLayoutDefaults: _host.loadLayoutDefaults,
             layoutPreferences: _host.layoutPreferences,
+            preferenceController: _host.preferenceController,
             accountButton: _account(),
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: _actions,

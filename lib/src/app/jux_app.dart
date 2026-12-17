@@ -9,6 +9,7 @@ import '../control/change_password.dart';
 import '../control/domain_selector.dart';
 import '../workspace/workspace.dart';
 import '../workspace/workspace_layout_defaults.dart';
+import '../workspace/workspace_layout_preferences.dart';
 
 /// Renders the bootstrap controller and mounts the authorized window only
 /// after catalog activation and authorized channel or domain selection.
@@ -26,6 +27,7 @@ class JuxApp extends StatefulWidget {
     this.registry = const RendererRegistry.defaults(),
     this.loadLayoutDefaults,
     this.layoutPreferences,
+    this.useScopedLayoutPreferences = false,
   });
   final String appId;
   final String title;
@@ -38,6 +40,9 @@ class JuxApp extends StatefulWidget {
   final RendererRegistry registry;
   final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
 
+  /// Hosts opt into scoped storage and migration independently.
+  final bool useScopedLayoutPreferences;
+
   /// Select a personal preferences document for the current user and workspace.
   final Map<String, Object?>? Function(int userId, String workspaceKey)?
   layoutPreferences;
@@ -48,6 +53,34 @@ class JuxApp extends StatefulWidget {
 
 class _JuxAppState extends State<JuxApp> {
   late JuxAppController _app = _create();
+  Object? _preferenceSession;
+  int? _preferenceUser;
+  final _preferences = <String, WorkspaceLayoutPreferences>{};
+
+  void _clearPreferences() {
+    for (final controller in _preferences.values) {
+      controller.dispose();
+    }
+    _preferences.clear();
+    _preferenceSession = null;
+    _preferenceUser = null;
+  }
+
+  WorkspaceLayoutPreferences _preferencesFor(JuxAppController app, String key) {
+    // An authenticated ID of zero is valid. A missing ID has no disk scope.
+    final id = app.client.userId;
+    return _preferences.putIfAbsent(key, () {
+      if (!widget.useScopedLayoutPreferences) {
+        return WorkspaceLayoutPreferences.legacy();
+      }
+      return WorkspaceLayoutPreferences(
+        scope: id == null
+            ? null
+            : (appKey: app.appId, userKey: 'u_$id', workspaceKey: key),
+        initial: id == null ? null : widget.layoutPreferences?.call(id, key),
+      );
+    });
+  }
 
   JuxAppController _create() => JuxAppController(
     appId: widget.appId,
@@ -59,9 +92,14 @@ class _JuxAppState extends State<JuxApp> {
   @override
   void didUpdateWidget(JuxApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.useScopedLayoutPreferences !=
+        widget.useScopedLayoutPreferences) {
+      _clearPreferences();
+    }
     if (oldWidget.gateway != widget.gateway ||
         oldWidget.scope != widget.scope ||
         oldWidget.appId != widget.appId) {
+      _clearPreferences();
       _app.dispose();
       _app = _create();
     }
@@ -69,6 +107,7 @@ class _JuxAppState extends State<JuxApp> {
 
   @override
   void dispose() {
+    _clearPreferences();
     _app.dispose();
     super.dispose();
   }
@@ -94,6 +133,12 @@ class _JuxAppState extends State<JuxApp> {
   );
 
   Widget _page(BuildContext context, JuxAppController app) {
+    if (!identical(app.data, _preferenceSession) ||
+        app.client.userId != _preferenceUser) {
+      _clearPreferences();
+      _preferenceSession = app.data;
+      _preferenceUser = app.client.userId;
+    }
     if (app.stage == JuxAppStage.selectingScope) {
       final domain = app.scope == WorkspaceScope.domain;
       return _ScopePage(
@@ -117,10 +162,13 @@ class _JuxAppState extends State<JuxApp> {
             .toSet(),
         enabledGlobalActions: widget.actions,
         loadLayoutDefaults: widget.loadLayoutDefaults,
-        layoutPreferences: widget.layoutPreferences?.call(
-          app.client.userId ?? 0,
-          workspace.workspace.key,
-        ),
+        preferenceController: _preferencesFor(app, workspace.workspace.key),
+        layoutPreferences: widget.useScopedLayoutPreferences
+            ? null
+            : widget.layoutPreferences?.call(
+                app.client.userId ?? 0,
+                workspace.workspace.key,
+              ),
         onChangeDomain: window.domain == null
             ? null
             : () => app.setWindow(

@@ -18,6 +18,16 @@ double? _number(Object? value, double min, double max) =>
     ? value.toDouble()
     : null;
 bool? _flag(Object? value) => value is bool ? value : null;
+
+// The resolver and local store accept exactly the same units and ranges.
+double? _dimension(String key, Object? value) => switch (key) {
+  'sizeDp' => _number(value, 28, 160),
+  'thicknessDp' => _number(value, 32, 72),
+  'itemOffsetDp' => _number(value, -10000, 10000),
+  'titleBarHeightDp' || 'toolbarHeightDp' => _number(value, 36, 80),
+  'titleFontSizeSp' => _number(value, 12, 36),
+  _ => null,
+};
 T? _choice<T extends Enum>(List<T> values, Object? name) =>
     values.where((value) => value.name == name).firstOrNull;
 
@@ -87,7 +97,7 @@ class WorkspaceButtonSettings {
     final button = _object(value);
     if (button.isEmpty) return this;
     return WorkspaceButtonSettings(
-      sizeDp: _number(button['sizeDp'], 28, 160) ?? sizeDp,
+      sizeDp: _dimension('sizeDp', button['sizeDp']) ?? sizeDp,
       position: WorkspaceButtonPosition._parse(button['position']) ?? position,
       visible: _flag(button['visible']) ?? visible,
     );
@@ -215,6 +225,60 @@ class WorkspaceLayoutDefaults {
     return layout;
   }
 
+  /// Filters personal edits without filling omitted values from defaults.
+  /// Only these fields may cross the local storage boundary.
+  static Map<String, Map<String, Object?>> validateOverrides(Object? input) {
+    final values = _object(input);
+    final dock = _object(values['dock']);
+    final controls = _object(values['controls']);
+    final bars = _object(values['panelBars']);
+    final result = <String, Map<String, Object?>>{
+      'dock': {
+        'placement': ?_choice(DockPlacement.values, dock['placement'])?.name,
+        for (final key in ['thicknessDp', 'itemOffsetDp'])
+          key: ?_dimension(key, dock[key]),
+        'visible': ?_flag(dock['visible']),
+      },
+      'controls': {
+        for (final key in ['useSafeArea', 'autoHideOnKeyboard'])
+          key: ?_flag(controls[key]),
+      },
+      'panelBars': {
+        for (final key in [
+          'titleBarHeightDp',
+          'toolbarHeightDp',
+          'titleFontSizeSp',
+        ])
+          key: ?_dimension(key, bars[key]),
+        if (bars.containsKey('titleFontSizeSp') &&
+            bars['titleFontSizeSp'] == null)
+          'titleFontSizeSp': null,
+      },
+    };
+    for (final name in ['primaryMenu', 'secondaryMenu', 'fab']) {
+      final button = _object(values[name]);
+      final raw = _object(button['position']);
+      final position = WorkspaceButtonPosition._parse(raw);
+      result[name] = {
+        'sizeDp': ?_dimension('sizeDp', button['sizeDp']),
+        'visible': ?_flag(button['visible']),
+        if (position != null)
+          'position': Map<String, Object?>.unmodifiable(
+            position.relative == null
+                ? raw
+                : {
+                    'relative': List<double>.unmodifiable([
+                      position.relative!.dx,
+                      position.relative!.dy,
+                    ]),
+                  },
+          ),
+      };
+    }
+    result.removeWhere((_, fields) => fields.isEmpty);
+    return result;
+  }
+
   /// Applies sparse personal choices without changing the developer rules.
   WorkspaceLayoutDefaults withOverrides(Map<String, Object?> overrides) =>
       _merge(overrides, allowUnsafeArea: true);
@@ -239,7 +303,7 @@ class WorkspaceLayoutDefaults {
       placement: _choice(DockPlacement.values, dock['placement']) ?? placement,
       dockVisible: _flag(dock['visible']) ?? dockVisible,
       itemOffsetDp:
-          _number(dock['itemOffsetDp'], -10000, 10000) ?? itemOffsetDp,
+          _dimension('itemOffsetDp', dock['itemOffsetDp']) ?? itemOffsetDp,
       useSafeArea: allowUnsafeArea || safe == true
           ? safe ?? useSafeArea
           : useSafeArea,
@@ -250,18 +314,19 @@ class WorkspaceLayoutDefaults {
       fab: fab._merge(values['fab']),
       barHeights: BarHeights(
         dockThickness:
-            _number(dock['thicknessDp'], 32, 72) ?? barHeights.dockThickness,
+            _dimension('thicknessDp', dock['thicknessDp']) ??
+            barHeights.dockThickness,
         titleBarHeight:
-            _number(bars['titleBarHeightDp'], 36, 80) ??
+            _dimension('titleBarHeightDp', bars['titleBarHeightDp']) ??
             barHeights.titleBarHeight,
         toolbarHeight:
-            _number(bars['toolbarHeightDp'], 36, 80) ??
+            _dimension('toolbarHeightDp', bars['toolbarHeightDp']) ??
             barHeights.toolbarHeight,
         titleFontSize:
             bars.containsKey('titleFontSizeSp') &&
                 bars['titleFontSizeSp'] == null
             ? null
-            : _number(bars['titleFontSizeSp'], 12, 36) ??
+            : _dimension('titleFontSizeSp', bars['titleFontSizeSp']) ??
                   barHeights.titleFontSize,
       ),
     );

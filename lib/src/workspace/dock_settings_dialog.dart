@@ -15,8 +15,7 @@ import 'workspace_size_class.dart';
 /// Bottom bar, Hidden drawer) and shows a warning when the user selects a side
 /// rail on a Compact screen (<600dp).
 ///
-/// Changes are applied immediately via the [onPlacementChanged] callback and
-/// persisted to SharedPreferences by the caller.
+/// The caller receives only confirmed changes and resets.
 class DockSettingsDialog extends StatefulWidget {
   const DockSettingsDialog({
     super.key,
@@ -32,6 +31,8 @@ class DockSettingsDialog extends StatefulWidget {
     this.defaultBarHeights = const BarHeights(),
     this.onResetBarHeights,
     this.onResetNavigation,
+    this.onResetPositions,
+    this.onResetAll,
     this.defaultPlacement = DockPlacement.auto,
     this.defaultUseSafeArea = true,
   });
@@ -54,6 +55,8 @@ class DockSettingsDialog extends StatefulWidget {
   final BarHeights defaultBarHeights;
   final Future<void> Function()? onResetBarHeights;
   final Future<void> Function()? onResetNavigation;
+  final Future<void> Function()? onResetPositions;
+  final Future<void> Function()? onResetAll;
   final DockPlacement defaultPlacement;
   final bool defaultUseSafeArea;
 
@@ -76,6 +79,9 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
   late BarHeights _selectedBarHeights;
   bool _resetBarHeights = false;
   bool _resetNavigation = false;
+  bool _resetPositions = false;
+  bool _resetAll = false;
+  bool _applying = false;
 
   @override
   void initState() {
@@ -268,6 +274,35 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                     child: const Text('Reset navigation'),
                   ),
                 ),
+              if (widget.onResetPositions != null || widget.onResetAll != null)
+                Wrap(
+                  children: [
+                    if (widget.onResetPositions != null)
+                      TextButton(
+                        onPressed: _resetPositions || _resetAll
+                            ? null
+                            : () => setState(() => _resetPositions = true),
+                        child: const Text('Reset positions'),
+                      ),
+                    if (widget.onResetAll != null)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _resetAll = _resetNavigation = _resetBarHeights =
+                              true;
+                          _selectedPlacement = widget.defaultPlacement;
+                          _selectedUseSafeArea = widget.defaultUseSafeArea;
+                          _selectedBarHeights = widget.defaultBarHeights;
+                        }),
+                        child: const Text('Reset all'),
+                      ),
+                  ],
+                ),
+              if (_resetAll || _resetPositions)
+                Text(
+                  _resetAll
+                      ? 'Apply to clear all saved workspace settings.'
+                      : 'Apply to restore the three button positions.',
+                ),
               // Warning for compact + rail
               if (_showCompactWarning) ...[
                 const SizedBox(height: 16),
@@ -309,11 +344,17 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: unavailable
+          onPressed: unavailable || _applying
               ? null
               : () async {
                   // Leave inherited defaults untouched unless the user edits.
-                  if (_resetNavigation) await widget.onResetNavigation!();
+                  setState(() => _applying = true);
+                  if (_resetAll) {
+                    await widget.onResetAll!();
+                  } else {
+                    if (_resetPositions) await widget.onResetPositions!();
+                    if (_resetNavigation) await widget.onResetNavigation!();
+                  }
                   if (_selectedPlacement !=
                       (_resetNavigation
                           ? widget.defaultPlacement
@@ -327,7 +368,7 @@ class _DockSettingsDialogState extends State<DockSettingsDialog> {
                     await widget.onUseSafeAreaChanged(_selectedUseSafeArea);
                   }
                   if (_resetBarHeights && widget.onResetBarHeights != null) {
-                    await widget.onResetBarHeights!();
+                    if (!_resetAll) await widget.onResetBarHeights!();
                     if (_selectedBarHeights != widget.defaultBarHeights) {
                       await widget.onBarHeightsChanged(_selectedBarHeights);
                     }

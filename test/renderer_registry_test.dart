@@ -45,12 +45,17 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final preferences = WorkspaceLayoutPreferences(
+      scope: (appKey: 'test', userKey: 'u_1', workspaceKey: 'sales'),
+    );
+    addTearDown(preferences.dispose);
     late DockGeometry dock;
     late VoidCallback settings;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AdaptiveWorkspaceRenderer(
+            preferenceController: preferences,
             accountButton: const Icon(Icons.account_circle),
             onNavigationPressed: () => settings(),
             onGlobalActionsPressed: () {},
@@ -91,7 +96,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
-      expect(prefs.getString('workspace_dock_placement'), placement.name);
+      expect(prefs.containsKey('workspace_dock_placement'), isFalse);
+      final saved = WorkspaceLayoutPreferences(scope: preferences.scope);
+      await saved.ready;
+      expect(
+        const WorkspaceLayoutDefaults()
+            .withOverrides(saved.overrides)
+            .visiblePlacement,
+        placement,
+      );
+      saved.dispose();
       expect(
         dock.resolvedPlacement,
         placement == DockPlacement.auto ? DockPlacement.leftRail : placement,
