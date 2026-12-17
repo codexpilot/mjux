@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mjux/mjux.dart';
 
@@ -136,7 +136,7 @@ void main() {
       [
         {...verified, 'revision': 0},
       ],
-      for (final condition in [
+      for (final condition in <Map<String, Object?>>[
         {},
         {...match, 'model': 'example'},
         {...match, 'windowHeightDp': '768'},

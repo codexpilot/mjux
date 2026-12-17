@@ -10,6 +10,7 @@ import '../control/domain_selector.dart';
 import '../workspace/workspace.dart';
 import '../workspace/workspace_layout_defaults.dart';
 import '../workspace/workspace_layout_preferences.dart';
+import '../workspace/workspace_configuration_page.dart';
 
 /// Renders the bootstrap controller and mounts the authorized window only
 /// after catalog activation and authorized channel or domain selection.
@@ -28,6 +29,7 @@ class JuxApp extends StatefulWidget {
     this.loadLayoutDefaults,
     this.layoutPreferences,
     this.useScopedLayoutPreferences = false,
+    this.configureWorkspaceOnEntry = false,
   });
   final String appId;
   final String title;
@@ -43,9 +45,15 @@ class JuxApp extends StatefulWidget {
   /// Hosts opt into scoped storage and migration independently.
   final bool useScopedLayoutPreferences;
 
+  /// Shows the full configuration page after channel selection. The page
+  /// requires all 18 settings, so opting in also enables scoped preferences.
+  final bool configureWorkspaceOnEntry;
+
   /// Select a personal preferences document for the current user and workspace.
   final Map<String, Object?>? Function(int userId, String workspaceKey)?
   layoutPreferences;
+
+  bool get _scoped => useScopedLayoutPreferences || configureWorkspaceOnEntry;
 
   @override
   State<JuxApp> createState() => _JuxAppState();
@@ -70,7 +78,7 @@ class _JuxAppState extends State<JuxApp> {
     // An authenticated ID of zero is valid. A missing ID has no disk scope.
     final id = app.client.userId;
     return _preferences.putIfAbsent(key, () {
-      if (!widget.useScopedLayoutPreferences) {
+      if (!widget._scoped) {
         return WorkspaceLayoutPreferences.legacy();
       }
       return WorkspaceLayoutPreferences(
@@ -92,8 +100,7 @@ class _JuxAppState extends State<JuxApp> {
   @override
   void didUpdateWidget(JuxApp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.useScopedLayoutPreferences !=
-        widget.useScopedLayoutPreferences) {
+    if (oldWidget._scoped != widget._scoped) {
       _clearPreferences();
     }
     if (oldWidget.gateway != widget.gateway ||
@@ -152,45 +159,64 @@ class _JuxAppState extends State<JuxApp> {
     final window = app.window();
     if (window != null) {
       final workspace = window.workspace;
-      final host = WorkspaceHost(
-        session: SessionContext(
-          userId: app.client.userId ?? 0,
-          channelId: window.channelId,
-        ),
-        authorizedDestinationIds: workspace.workspace.destinations
-            .map((d) => d.id)
-            .toSet(),
-        enabledGlobalActions: widget.actions,
-        loadLayoutDefaults: widget.loadLayoutDefaults,
-        preferenceController: _preferencesFor(app, workspace.workspace.key),
-        layoutPreferences: widget.useScopedLayoutPreferences
-            ? null
-            : widget.layoutPreferences?.call(
-                app.client.userId ?? 0,
-                workspace.workspace.key,
-              ),
-        onChangeDomain: window.domain == null
-            ? null
-            : () => app.setWindow(
-                'main',
-                null,
-                confirmDiscard: () => confirmDiscard(context),
-              ),
-        onRequestSignOut: (_) => app.signOut(
-          confirmDiscard: () => confirmDiscard(context, signingOut: true),
-        ),
-        onRequestChangePassword: () => _changePassword(window),
-      );
-      return widget.registry.render(
-        RendererRole.workspace,
-        workspace.workspace.uix.i,
-        Workspace(
-          key: ObjectKey(window),
-          controller: workspace,
-          client: window,
-          host: host,
-          registry: widget.registry,
-        ),
+      final preferences = _preferencesFor(app, workspace.workspace.key);
+      Widget render(
+        WorkspaceLayoutDefaultsLoader? load,
+        Future<void> Function()? settings,
+      ) {
+        final host = WorkspaceHost(
+          session: SessionContext(
+            userId: app.client.userId ?? 0,
+            channelId: window.channelId,
+          ),
+          authorizedDestinationIds: workspace.workspace.destinations
+              .map((d) => d.id)
+              .toSet(),
+          enabledGlobalActions: widget.actions,
+          loadLayoutDefaults: load,
+          onWorkspaceSettings: settings,
+          preferenceController: preferences,
+          layoutPreferences: widget._scoped
+              ? null
+              : widget.layoutPreferences?.call(
+                  app.client.userId ?? 0,
+                  workspace.workspace.key,
+                ),
+          onChangeDomain: window.domain == null
+              ? null
+              : () => app.setWindow(
+                  'main',
+                  null,
+                  confirmDiscard: () => confirmDiscard(context),
+                ),
+          onRequestSignOut: (_) => app.signOut(
+            confirmDiscard: () => confirmDiscard(context, signingOut: true),
+          ),
+          onRequestChangePassword: () => _changePassword(window),
+        );
+        return widget.registry.render(
+          RendererRole.workspace,
+          workspace.workspace.uix.i,
+          Workspace(
+            key: ObjectKey(window),
+            controller: workspace,
+            client: window,
+            host: host,
+            registry: widget.registry,
+          ),
+        );
+      }
+
+      if (!widget.configureWorkspaceOnEntry) {
+        return render(widget.loadLayoutDefaults, null);
+      }
+      return _WorkspaceEntry(
+        key: ValueKey((window, preferences)),
+        app: app,
+        window: window,
+        preferences: preferences,
+        loadDefaults: widget.loadLayoutDefaults,
+        workspaceBuilder: render,
       );
     }
     return _SignInPage(
@@ -206,6 +232,127 @@ class _JuxAppState extends State<JuxApp> {
       onReturnToSignIn: app.signOut,
     );
   }
+}
+
+/// One authorized window owns both the initial choice and later settings
+/// routes. Display changes can rerun resolution without starting a new load.
+class _WorkspaceEntry extends StatefulWidget {
+  const _WorkspaceEntry({
+    super.key,
+    required this.app,
+    required this.window,
+    required this.preferences,
+    required this.loadDefaults,
+    required this.workspaceBuilder,
+  });
+
+  final JuxAppController app;
+  final JuxWindow window;
+  final WorkspaceLayoutPreferences preferences;
+  final WorkspaceLayoutDefaultsLoader? loadDefaults;
+  final Widget Function(
+    WorkspaceLayoutDefaultsLoader?,
+    Future<void> Function()?,
+  )
+  workspaceBuilder;
+
+  @override
+  State<_WorkspaceEntry> createState() => _WorkspaceEntryState();
+}
+
+class _WorkspaceEntryState extends State<_WorkspaceEntry> {
+  late final Future<String> _ready = _prepare();
+  late final Future<WorkspaceLayoutDefaults> _defaults = _loadDefaults();
+  MaterialPageRoute<void>? _settings;
+  bool _entered = false;
+
+  Future<WorkspaceLayoutDefaults> _loadDefaults() async {
+    try {
+      return await widget.loadDefaults?.call() ??
+          const WorkspaceLayoutDefaults();
+    } catch (_) {
+      return const WorkspaceLayoutDefaults();
+    }
+  }
+
+  Future<String> _prepare() async {
+    // The channel selector has already populated this session's catalog.
+    final id = widget.window.channelId;
+    final session = widget.app.data!;
+    await widget.preferences.ready;
+    if (mounted) {
+      try {
+        final domains = await session.getDomains();
+        for (final domain in domains) {
+          if (domain.id == id) return domain.name;
+        }
+      } catch (_) {
+        // A missing label cannot invalidate an already authorized channel.
+      }
+    }
+    return 'Channel $id';
+  }
+
+  Future<WorkspaceLayoutDefaults> _sharedDefaults() => _defaults;
+
+  Widget _form(String channel, {VoidCallback? close}) {
+    final definition = widget.window.workspace.workspace;
+    return FutureBuilder<WorkspaceLayoutDefaults>(
+      future: _defaults,
+      builder: (context, snapshot) => WorkspaceConfigurationPage(
+        title: definition.title,
+        channel: channel,
+        bar: definition.bar,
+        defaults: snapshot.data ?? const WorkspaceLayoutDefaults(),
+        preferences: widget.preferences,
+        onConfirm: close ?? () => setState(() => _entered = true),
+        onCancel: close ?? () => widget.app.setWindow('main', null),
+        onSignOut: close == null ? widget.app.signOut : null,
+      ),
+    );
+  }
+
+  Future<void> _openSettings(String channel) async {
+    if (!mounted || _settings != null) return;
+    final navigator = Navigator.of(context);
+    final route = MaterialPageRoute<void>(
+      builder: (context) => mounted
+          ? _form(channel, close: () => navigator.pop())
+          : const SizedBox.shrink(),
+    );
+    _settings = route;
+    await navigator.push(route);
+    await route.completed;
+    _settings = null;
+  }
+
+  @override
+  void dispose() {
+    // A host can replace its gateway/session while a route is still open.
+    final route = _settings;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: _ready,
+    builder: (context, snapshot) {
+      final channel = snapshot.data;
+      if (channel == null) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (!_entered) return _form(channel);
+      return widget.workspaceBuilder(
+        _sharedDefaults,
+        () => _openSettings(channel),
+      );
+    },
+  );
 }
 
 class _ScopePage extends StatefulWidget {

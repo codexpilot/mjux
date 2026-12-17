@@ -39,6 +39,7 @@ class WorkspaceHost {
     this.loadLayoutDefaults,
     this.layoutPreferences,
     this.preferenceController,
+    this.onWorkspaceSettings,
   });
 
   /// Session context (user ID, channel ID, token).
@@ -78,4 +79,7 @@ class WorkspaceHost {
 
   /// The host owns the preferences for this session and definition.
   final WorkspaceLayoutPreferences? preferenceController;
+
+  /// Opens the host's full workspace configuration page when enabled.
+  final Future<void> Function()? onWorkspaceSettings;
 }

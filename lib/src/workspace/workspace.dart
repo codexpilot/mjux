@@ -170,6 +170,59 @@ class _WorkspaceState extends State<Workspace> {
     ),
   );
 
+  (EditableTextState, TextSelection)? _editorBeforeMenu;
+
+  // Desktop taps outside a text field can release focus before onPressed.
+  // Capture only the editor in this workspace, before the drawer takes focus.
+  Widget _rememberEditor(Widget body) {
+    if (_host.onWorkspaceSettings == null) return body;
+    return Listener(
+      onPointerDown: (_) {
+        final source = FocusManager.instance.primaryFocus?.context;
+        final editor = source?.findAncestorStateOfType<EditableTextState>();
+        _editorBeforeMenu =
+            editor != null &&
+                source?.findAncestorStateOfType<_WorkspaceState>() == this
+            ? (editor, editor.widget.controller.selection)
+            : null;
+      },
+      child: body,
+    );
+  }
+
+  Future<void> _showSettings() async {
+    _scaffold.currentState?.closeDrawer();
+    final open = _host.onWorkspaceSettings;
+    if (open == null) {
+      _settings?.call();
+      return;
+    }
+    final previous = _editorBeforeMenu;
+    _editorBeforeMenu = null;
+    final surface = _owner.active;
+    final visit = surface?.currentVisit;
+    await open();
+    if (previous == null) return;
+    final (editor, selection) = previous;
+    bool sameEditor() =>
+        mounted &&
+        editor.mounted &&
+        _owner.active == surface &&
+        surface?.currentVisit == visit;
+    if (!sameEditor()) return;
+    if (!editor.widget.focusNode.hasFocus) editor.requestKeyboard();
+    // Desktop focus restoration can select the entire line. Restore just
+    // the selection after focus settles, without replacing the draft.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!sameEditor() || !editor.widget.focusNode.hasFocus) return;
+    final controller = editor.widget.controller;
+    if (selection.isValid &&
+        selection.end <= controller.text.length &&
+        controller.selection != selection) {
+      controller.selection = selection;
+    }
+  }
+
   Widget _drawer() => Drawer(
     child: SafeArea(
       child: ListView(
@@ -186,12 +239,13 @@ class _WorkspaceState extends State<Workspace> {
             ),
           const Divider(),
           ListTile(
-            title: const Text('Dock settings'),
+            title: Text(
+              _host.onWorkspaceSettings == null
+                  ? 'Dock settings'
+                  : 'Workspace settings',
+            ),
             leading: const Icon(Icons.settings),
-            onTap: () {
-              _scaffold.currentState?.closeDrawer();
-              _settings?.call();
-            },
+            onTap: _showSettings,
           ),
         ],
       ),
@@ -209,63 +263,66 @@ class _WorkspaceState extends State<Workspace> {
         resizeToAvoidBottomInset: false,
         drawer: _drawer(),
         endDrawer: _accountDrawer(),
-        body: PageStorage(
-          bucket: _storage,
-          child: AdaptiveWorkspaceRenderer(
-            bar: owner.workspace.bar,
-            loadLayoutDefaults: _host.loadLayoutDefaults,
-            layoutPreferences: _host.layoutPreferences,
-            preferenceController: _host.preferenceController,
-            accountButton: _account(),
-            onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
-            onGlobalActionsPressed: _actions,
-            layout: (geometry, _, settings, _, _) {
-              _settings = settings;
-              final surface = geometry.surfaceBounds;
-              return Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: surface,
-                    child: active == null
-                        ? const Center(child: Text('Select a destination'))
-                        : RecordPanel(
-                            key: ObjectKey(active),
-                            controller: owner,
-                            surface: active,
-                            client: widget.client,
-                            host: _host,
-                            registry: widget.registry,
-                            geometry: geometry,
-                            confirmDiscard: _confirm,
-                          ),
-                  ),
-                  if (geometry.resolvedPlacement != DockPlacement.hiddenDrawer)
+        body: _rememberEditor(
+          PageStorage(
+            bucket: _storage,
+            child: AdaptiveWorkspaceRenderer(
+              bar: owner.workspace.bar,
+              loadLayoutDefaults: _host.loadLayoutDefaults,
+              layoutPreferences: _host.layoutPreferences,
+              preferenceController: _host.preferenceController,
+              accountButton: _account(),
+              onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
+              onGlobalActionsPressed: _actions,
+              layout: (geometry, _, settings, _, _) {
+                _settings = settings;
+                final surface = geometry.surfaceBounds;
+                return Stack(
+                  children: [
                     Positioned.fromRect(
-                      rect: geometry.dockBounds,
-                      child: ColoredBox(
-                        color: Theme.of(context).colorScheme.surface,
-                        child: Builder(
-                          builder: (context) {
-                            final requested = WorkspaceBars.maybeOf(context)!
-                                .requested;
-                            final dock = _dock(context, geometry, requested);
-                            if (requested.primaryMenu.visible) return dock;
-                            // Keep drawer-only destinations and settings reachable.
-                            void openMenu() =>
-                                _scaffold.currentState?.openDrawer();
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onLongPress: openMenu,
-                              onSecondaryTap: openMenu,
-                              child: dock,
-                            );
-                          },
+                      rect: surface,
+                      child: active == null
+                          ? const Center(child: Text('Select a destination'))
+                          : RecordPanel(
+                              key: ObjectKey(active),
+                              controller: owner,
+                              surface: active,
+                              client: widget.client,
+                              host: _host,
+                              registry: widget.registry,
+                              geometry: geometry,
+                              confirmDiscard: _confirm,
+                            ),
+                    ),
+                    if (geometry.resolvedPlacement !=
+                        DockPlacement.hiddenDrawer)
+                      Positioned.fromRect(
+                        rect: geometry.dockBounds,
+                        child: ColoredBox(
+                          color: Theme.of(context).colorScheme.surface,
+                          child: Builder(
+                            builder: (context) {
+                              final requested = WorkspaceBars.maybeOf(context)!
+                                  .requested;
+                              final dock = _dock(context, geometry, requested);
+                              if (requested.primaryMenu.visible) return dock;
+                              // Keep drawer-only destinations and settings reachable.
+                              void openMenu() =>
+                                  _scaffold.currentState?.openDrawer();
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onLongPress: openMenu,
+                                onSecondaryTap: openMenu,
+                                child: dock,
+                              );
+                            },
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       );

@@ -19,15 +19,11 @@ double? _number(Object? value, double min, double max) =>
     : null;
 bool? _flag(Object? value) => value is bool ? value : null;
 
-// The resolver and local store accept exactly the same units and ranges.
-double? _dimension(String key, Object? value) => switch (key) {
-  'sizeDp' => _number(value, 28, 160),
-  'thicknessDp' => _number(value, 32, 72),
-  'itemOffsetDp' => _number(value, -10000, 10000),
-  'titleBarHeightDp' || 'toolbarHeightDp' => _number(value, 36, 80),
-  'titleFontSizeSp' => _number(value, 12, 36),
-  _ => null,
-};
+double? _dimension(String key, Object? value) {
+  final (min, max) = WorkspaceLayoutDefaults.ranges[key]!;
+  return _number(value, min, max);
+}
+
 T? _choice<T extends Enum>(List<T> values, Object? name) =>
     values.where((value) => value.name == name).firstOrNull;
 
@@ -48,8 +44,8 @@ class WorkspaceButtonPosition {
     final position = _object(value);
     if (position['relative'] case [final x, final y]
         when position.length == 1) {
-      final dx = _number(x, 0, 1);
-      final dy = _number(y, 0, 1);
+      final dx = _dimension('relative', x);
+      final dy = _dimension('relative', y);
       if (dx != null && dy != null) {
         return WorkspaceButtonPosition.relative(Offset(dx, dy));
       }
@@ -62,8 +58,8 @@ class WorkspaceButtonPosition {
       'bottomRight' => Alignment.bottomRight,
       _ => null,
     };
-    final x = _number(position['xDp'], 0, 10000);
-    final y = _number(position['yDp'], 0, 10000);
+    final x = _dimension('xDp', position['xDp']);
+    final y = _dimension('yDp', position['yDp']);
     if (anchor == null || x == null || y == null) return null;
     return WorkspaceButtonPosition.corner(anchor, Offset(x, y));
   }
@@ -108,6 +104,19 @@ class WorkspaceButtonSettings {
 /// display change. The returned settings describe requests before live fitting.
 @immutable
 class WorkspaceLayoutDefaults {
+  /// Inclusive numeric limits shared by the editor, resolver and local store.
+  static const ranges = <String, (double, double)>{
+    'sizeDp': (28, 160),
+    'thicknessDp': (32, 72),
+    'itemOffsetDp': (-10000, 10000),
+    'titleBarHeightDp': (36, 80),
+    'toolbarHeightDp': (36, 80),
+    'titleFontSizeSp': (12, 36),
+    'relative': (0, 1),
+    'xDp': (0, 10000),
+    'yDp': (0, 10000),
+  };
+
   const WorkspaceLayoutDefaults({
     this.breakpointCompactToMedium = kNativeWorkspaceBreakpoint,
     this.minWidthForSideDock,

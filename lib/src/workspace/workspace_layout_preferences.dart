@@ -83,9 +83,8 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
   WorkspaceLayoutPreferences({
     WorkspacePreferenceScope? scope,
     Map<String, Object?>? initial,
-    Future<SharedPreferences> Function() open = SharedPreferences.getInstance,
-  }) : _open = open,
-       isLegacy = false,
+    this._open = SharedPreferences.getInstance,
+  }) : isLegacy = false,
        scope =
            scope == null ||
                scope.metadata.values.any((key) => key.trim().isEmpty)
@@ -135,14 +134,16 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
   }
 
   WorkspaceOverrides? _decode(Object? document, {required bool requireScope}) {
-    if (document is! Map<String, Object?> || document['schemaVersion'] != 1)
+    if (document is! Map<String, Object?> || document['schemaVersion'] != 1) {
       return null;
+    }
     if (requireScope || document.containsKey('scope')) {
       final owner = document['scope'];
       if (scope == null ||
           owner is! Map<String, Object?> ||
-          !mapEquals<String, Object?>(owner, scope!.metadata))
+          !mapEquals<String, Object?>(owner, scope!.metadata)) {
         return null;
+      }
     }
     final fields = document['overrides'];
     if (fields is! Map<String, Object?>) return null;
