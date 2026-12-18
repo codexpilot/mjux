@@ -622,6 +622,7 @@ class _RecordPanelState extends State<RecordPanel> {
         registry: registry,
         panel: panel,
         record: state.draftRecord!,
+        isSaving: state.isSaving,
         client: widget.client,
         bindField: (code, build) => StateRenderer<jux.SurfaceController>(
           router: _owner.router,

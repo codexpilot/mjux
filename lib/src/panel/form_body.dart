@@ -23,6 +23,7 @@ class FormBody extends StatelessWidget {
     required this.client,
     required this.channelId,
     required this.onChanged,
+    this.isSaving = false,
     this.registry = const RendererRegistry.defaults(),
     this.bindField,
   });
@@ -37,6 +38,7 @@ class FormBody extends StatelessWidget {
   final Map<String, dynamic> record;
   final IWorkspaceData client;
   final int? channelId;
+  final bool isSaving;
   final void Function(String field, Object? value) onChanged;
 
   /// An incomplete table type cannot be submitted as an explicit null.
@@ -44,7 +46,7 @@ class FormBody extends StatelessWidget {
       !panel.fields.any(
         (field) =>
             field.control == 'dimensional_typex_selector' &&
-            !field.readOnly &&
+            field.canEdit(recordId: record['i']) &&
             record[field.key] == null,
       );
 
@@ -87,6 +89,19 @@ class FormBody extends StatelessWidget {
   Widget _control(jux.FieldBinding field, Map<String, dynamic> record) {
     final value = record[field.key];
     void update(Object? next) => onChanged(field.key, next);
+    if (field.createOnly &&
+        !field.canEdit(recordId: record['i'], saving: isSaving)) {
+      // The persisted ID remains visible even if the owner is no longer
+      // available in the active choices. No lookup can block unrelated edits.
+      return InputDecorator(
+        decoration: InputDecoration(
+          labelText: field.label,
+          border: const OutlineInputBorder(),
+          suffixIcon: const Icon(Icons.lock_outline),
+        ),
+        child: SelectableText(value?.toString() ?? ''),
+      );
+    }
     if (field.key == 'dxi' && field.control != 'display') {
       if (client case JuxWindow(domain: final domain?)) {
         return TextFormField(

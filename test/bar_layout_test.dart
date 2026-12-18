@@ -773,6 +773,7 @@ void main() {
             label: 'Model ID',
             control: 'parent_model',
             readOnly: false,
+            createOnly: true,
           ),
           jux.FieldBinding(
             key: 'dt',
@@ -830,6 +831,47 @@ void main() {
       expect(record['dt'], 10042);
     },
   );
+  testWidgets('saved owners display exact IDs without requiring lookup access', (
+    tester,
+  ) async {
+    const panel = jux.PanelDef(
+      key: 'column_form',
+      schemaVersion: 1,
+      uix: jux.UIX.formPanel,
+      title: 'Column',
+      dataSchemaRef: 'columnx',
+      commands: [],
+      fields: [
+        jux.FieldBinding(
+          key: 'txi',
+          label: 'Table ID',
+          control: 'parent_table',
+          readOnly: false,
+          createOnly: true,
+        ),
+      ],
+    );
+    final key = GlobalKey<FormState>();
+    final owner = BigInt.parse('9007199254740993');
+    await tester.pumpWidget(
+      host(
+        500,
+        Form(
+          key: key,
+          child: FormBody(
+            panel: panel,
+            record: {'i': BigInt.one, 'txi': owner},
+            client: _TextOnly(),
+            channelId: 1,
+            onChanged: (_, _) => fail('Unexpected owner change'),
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('choose.parent_table.Table ID')), findsNothing);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, '$owner');
+    expect(key.currentState!.validate(), isTrue);
+  });
   testWidgets('ModelX parents can be selected and removed without losing exact IDs', (tester) async {
     const panel = jux.PanelDef(
       key: 'model_parents', schemaVersion: 1, uix: jux.UIX.formPanel,
