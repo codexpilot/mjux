@@ -14,6 +14,7 @@ import 'dock_geometry.dart';
 import 'dock_placement.dart';
 import 'workspace_host.dart';
 import 'workspace_layout_defaults.dart';
+import 'workspace_size_class.dart';
 
 Future<bool> confirmDiscard(
   BuildContext context, {
@@ -274,7 +275,7 @@ class _WorkspaceState extends State<Workspace> {
               accountButton: _account(),
               onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
               onGlobalActionsPressed: _actions,
-              layout: (geometry, _, settings, _, _) {
+              layout: (geometry, size, settings, _, _) {
                 _settings = settings;
                 final surface = geometry.surfaceBounds;
                 return Stack(
@@ -291,6 +292,9 @@ class _WorkspaceState extends State<Workspace> {
                               host: _host,
                               registry: widget.registry,
                               geometry: geometry,
+                              sizeClass: WorkspaceSizeClass.fromWidth(
+                                size.width,
+                              ),
                               confirmDiscard: _confirm,
                             ),
                     ),

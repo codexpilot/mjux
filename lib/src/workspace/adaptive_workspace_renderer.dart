@@ -369,6 +369,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
           capacity: capacity,
           requested: requested,
           preferences: _preferences,
+          panelPreferences: _preferences.panels,
           geometry: geometry,
           child: widget.layout(
             geometry,

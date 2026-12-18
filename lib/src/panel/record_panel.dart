@@ -9,6 +9,7 @@ import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import '../workspace/dock_geometry.dart';
 import '../workspace/workspace_host.dart';
+import '../workspace/workspace_size_class.dart';
 import 'form_body.dart';
 import 'panel_toolbar.dart';
 import 'panel_top_bar.dart';
@@ -23,6 +24,7 @@ class RecordPanel extends StatefulWidget {
     required this.host,
     required this.registry,
     required this.geometry,
+    required this.sizeClass,
     required this.confirmDiscard,
   });
 
@@ -32,6 +34,7 @@ class RecordPanel extends StatefulWidget {
   final WorkspaceHost host;
   final RendererRegistry registry;
   final DockGeometry geometry;
+  final int sizeClass;
   final Future<bool> Function() confirmDiscard;
 
   @override
@@ -48,7 +51,12 @@ class _RecordPanelState extends State<RecordPanel> {
       ) ??
       true;
 
-  void _command(jux.SurfaceController surface, String command, {Object? id}) {
+  void _command(
+    jux.SurfaceController surface,
+    String command, {
+    Object? id,
+    bool fromCollection = false,
+  }) {
     if (!mounted || surface != _owner.active || !_permitted(command)) return;
     if (surface.isSaving && (command == 'back' || command == 'cancel')) return;
     if (command == 'save') {
@@ -61,12 +69,21 @@ class _RecordPanelState extends State<RecordPanel> {
         return;
       }
     }
-    _owner.dispatch(
-      surface,
-      command,
-      recordId: id,
-      confirmDiscard: widget.confirmDiscard,
-    );
+    if (fromCollection) {
+      _owner.dispatchFromCollection(
+        surface,
+        command,
+        recordId: id,
+        confirmDiscard: widget.confirmDiscard,
+      );
+    } else {
+      _owner.dispatch(
+        surface,
+        command,
+        recordId: id,
+        confirmDiscard: widget.confirmDiscard,
+      );
+    }
   }
 
   @override
@@ -77,11 +94,7 @@ class _RecordPanelState extends State<RecordPanel> {
     );
     final definition = _owner.surfaces[destination.viewKey]!;
     final geometry = widget.geometry;
-    List<Rect> local(List<Rect> sections) => [
-      for (final section in sections)
-        section.shift(-geometry.surfaceBounds.topLeft),
-    ];
-    final content = widget.registry.render(
+    return widget.registry.render(
       RendererRole.surface,
       definition.uix.i,
       StateRenderer<jux.SurfaceController>(
@@ -96,137 +109,436 @@ class _RecordPanelState extends State<RecordPanel> {
           'loadError',
           'isSaving',
           'saveError',
+          'relatedRecords',
+          'relatedMaps',
+          'relatedLoading',
+          'relatedError',
+          'relatedTableError',
+          'relatedMapError',
+          'selectedRelatedId',
+          'selectedRelatedTableId',
+          'selectedRelatedMapId',
+          'relatedGroup',
+          'activePlacement',
         },
         builder: (context, state) {
           final panel = _owner.panels[state.activePanel]!;
           final visit = state.currentVisit;
-          final collection = panel.uix == jux.UIX.collectionPanel;
-          final commands = panel.commands
-              .where(
-                (c) =>
-                    _permitted(c.command) &&
-                    (c.command != 'back' || _owner.canGoBack),
-              )
-              .toList();
-          void run(String command) {
-            if (state.currentVisit == visit && state.activePanel == panel.key) {
-              _command(state, command);
+          final collectionKey = definition.panels?.mobile.startingPanel;
+          final collection = _owner.panels[collectionKey];
+          final related = _owner.panels[definition.panels?.desktop.right];
+          final itemKey = definition.panels?.mobile.transitions['select_row'];
+          final slots = definition.panels?.desktop;
+          final hasRelatedBinding =
+              slots?.relatedQueryId != null ||
+              slots?.relatedTableQueryId != null ||
+              slots?.relatedMapQueryId != null;
+          final collectionFirst = slots?.left == collectionKey;
+          final hasListDetailSlots = collectionFirst
+              ? slots?.center == itemKey
+              : slots?.left == itemKey && slots?.center == collectionKey;
+          final supported =
+              Theme.of(context).platform == TargetPlatform.macOS &&
+              collection != null &&
+              hasListDetailSlots &&
+              collection.uix == jux.UIX.collectionPanel &&
+              panel.dataSchemaRef == collection.dataSchemaRef &&
+              (panel.uix == jux.UIX.inspectionPanel ||
+                  panel.uix == jux.UIX.formPanel) &&
+              panel.key != collection.key;
+          final workspace = WorkspaceBars.maybeOf(context);
+          final contentWidth =
+              geometry.surfaceBounds.width - geometry.panelInsets.horizontal;
+          final collectionBar = collection == null
+              ? null
+              : (workspace?.panelBar(collection.bar) ?? collection.bar);
+          final activeBar = workspace?.panelBar(panel.bar) ?? panel.bar;
+          final itemAndCollectionFit =
+              supported &&
+              widget.sizeClass >= WorkspaceSizeClass.medium &&
+              contentWidth >=
+                  jux.BarDimensions(collectionBar!).minimumExtentDp
+                          .toNum()
+                          .toDouble() +
+                      jux.BarDimensions(activeBar).minimumExtentDp
+                          .toNum()
+                          .toDouble();
+          final relatedBar = related == null
+              ? null
+              : (workspace?.panelBar(related.bar) ?? related.bar);
+          final canShowThree =
+              itemAndCollectionFit &&
+              related != null &&
+              hasRelatedBinding &&
+              related.uix == jux.UIX.collectionPanel &&
+              state.canOpenRelated &&
+              widget.sizeClass == WorkspaceSizeClass.ultra &&
+              contentWidth >=
+                  jux.BarDimensions(collectionBar).minimumExtentDp
+                          .toNum()
+                          .toDouble() +
+                      jux.BarDimensions(activeBar).minimumExtentDp
+                          .toNum()
+                          .toDouble() +
+                      jux.BarDimensions(relatedBar!).minimumExtentDp
+                          .toNum()
+                          .toDouble();
+          final relatedIsActive =
+              supported &&
+              related != null &&
+              hasRelatedBinding &&
+              state.canReturnFromRelated;
+          final showRelated = canShowThree || relatedIsActive;
+          final showItem = !relatedIsActive || canShowThree;
+          final showCollection = showItem
+              ? itemAndCollectionFit
+              : supported &&
+                    widget.sizeClass >= WorkspaceSizeClass.medium &&
+                    contentWidth >=
+                        jux.BarDimensions(collectionBar!).minimumExtentDp
+                                .toNum()
+                                .toDouble() +
+                            jux.BarDimensions(relatedBar!).minimumExtentDp
+                                .toNum()
+                                .toDouble();
+          final split =
+              (showCollection ? 1 : 0) +
+                  (showItem ? 1 : 0) +
+                  (showRelated ? 1 : 0) >
+              1;
+
+          Widget pane(
+            jux.PanelDef shown, {
+            required bool fromCollection,
+            required bool split,
+            bool fromRelated = false,
+          }) {
+            final commands = shown.commands
+                .where(
+                  (c) =>
+                      _permitted(c.command) &&
+                      (c.command != 'related' ||
+                          (supported &&
+                              !showRelated &&
+                              related != null &&
+                              state.canOpenRelated)) &&
+                      (c.command != 'back' || _owner.canGoBack),
+                )
+                .toList();
+            void run(String command) {
+              if (state == _owner.active &&
+                  state.currentVisit == visit &&
+                  (fromCollection || state.activePanel == shown.key)) {
+                _command(state, command, fromCollection: fromCollection);
+              }
             }
+
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final left = split
+                    ? (PanelPlacement.maybeOf(context)?.left ?? 0.0)
+                    : 0.0;
+                List<Rect> local(List<Rect> sections) {
+                  final paneRect = Rect.fromLTWH(
+                    left,
+                    0,
+                    constraints.maxWidth,
+                    geometry.panelContentHeight,
+                  );
+                  return [
+                    for (final section in sections)
+                      if (section
+                          .shift(-geometry.surfaceBounds.topLeft)
+                          .overlaps(paneRect))
+                        section
+                            .shift(-geometry.surfaceBounds.topLeft)
+                            .intersect(paneRect)
+                            .shift(Offset(-left, 0)),
+                  ];
+                }
+
+                Widget body = BarLayout.active(
+                  bar: workspace?.panelBar(shown.bar) ?? shown.bar,
+                  child: _body(
+                    state,
+                    shown,
+                    fromCollection: fromCollection,
+                    fromRelated: fromRelated,
+                    collectionAsTable:
+                        Theme.of(context).platform == TargetPlatform.macOS &&
+                        !fromRelated &&
+                        slots?.collectionRole == 'major',
+                  ),
+                );
+                if (definition.bar case final bar?) {
+                  body = BarLayout.active(bar: bar, child: body);
+                }
+                return widget.registry.render(
+                  RendererRole.panel,
+                  shown.uix.i,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PanelTopBar(
+                        title: shown.title,
+                        height: geometry.titleBarHeight,
+                        fontSize: geometry.titleFontSize,
+                        sections: local(geometry.titleUsableSections),
+                        trailingAction: PanelTopBarAction.close,
+                        closeTooltip: 'Close surface',
+                        onTrailingAction: () {
+                          if (state == _owner.active &&
+                              state.currentVisit == visit) {
+                            _owner.close(widget.confirmDiscard);
+                          }
+                        },
+                      ),
+                      StateRenderer<jux.SurfaceController>(
+                        router: _owner.router,
+                        handle: state.handle,
+                        visit: fromCollection ? null : visit,
+                        interests: const {'hasChanges', 'isSaving'},
+                        builder: (context, current) => PanelToolbar(
+                          height: geometry.toolbarHeight,
+                          sections: local(geometry.toolbarUsableSections),
+                          commands: commands,
+                          onCommand: run,
+                          showBack:
+                              !fromCollection &&
+                              (!fromRelated || state.canReturnFromRelated) &&
+                              _owner.canGoBack &&
+                              _permitted('back') &&
+                              !commands.any((c) => c.command == 'back'),
+                          onBack: () => fromRelated
+                              ? _command(state, 'back')
+                              : run('back'),
+                          isEnabled: (command) => switch (command) {
+                            'save' =>
+                              !current.isSaving &&
+                                  current.hasChanges &&
+                                  current.draftRecord != null &&
+                                  FormBody.canSave(shown, current.draftRecord!),
+                            'back' || 'cancel' || 'create' => !current.isSaving,
+                            _ => true,
+                          },
+                        ),
+                      ),
+                      if (fromRelated &&
+                          (slots?.relatedMapModelId != null ||
+                              slots?.relatedQueryId != null ||
+                              slots?.relatedTableQueryId != null ||
+                              slots?.relatedItemsQueryId != null))
+                        Wrap(
+                          children: [
+                            for (final group in [
+                              if (slots?.relatedMapQueryId != null) 'mapx',
+                              if (slots?.relatedQueryId != null) 'fields',
+                              if (slots?.relatedTableQueryId != null) 'tables',
+                              if (slots?.relatedItemsKind == 'column_fields')
+                                'fields',
+                              if (slots?.relatedItemsKind == 'table_columns' ||
+                                  slots?.relatedItemsKind == 'field_columns')
+                                'columns',
+                            ])
+                              Semantics(
+                                selected: state.relatedGroup == group,
+                                child: TextButton(
+                                  style: TextButton.styleFrom(
+                                    backgroundColor: state.relatedGroup == group
+                                        ? Theme.of(context)
+                                              .colorScheme
+                                              .secondaryContainer
+                                        : null,
+                                  ),
+                                  onPressed: () {
+                                    if (state == _owner.active &&
+                                        state.currentVisit == visit) {
+                                      state.openRelated(group: group);
+                                    }
+                                  },
+                                  child: Text(switch (group) {
+                                    'mapx' => 'MapX',
+                                    'tables' => 'Tables',
+                                    'columns' => 'Columns',
+                                    _ => 'Fields',
+                                  }),
+                                ),
+                              ),
+                          ],
+                        ),
+                      if ((!fromRelated &&
+                              (state.isLoading || state.isSaving)) ||
+                          (fromRelated && state.relatedLoading))
+                        const LinearProgressIndicator(),
+                      if (!fromCollection &&
+                          !fromRelated &&
+                          (state.saveError ?? state.refreshWarning) != null)
+                        Text((state.saveError ?? state.refreshWarning)!),
+                      if (fromRelated && state.activeRelatedError != null)
+                        ListTile(
+                          title: Text(state.activeRelatedError!),
+                          trailing: TextButton(
+                            onPressed: state.loadRelated,
+                            child: const Text('Retry'),
+                          ),
+                        ),
+                      if (!fromRelated &&
+                          shown.uix == jux.UIX.collectionPanel &&
+                          state.loadError != null)
+                        ListTile(
+                          title: Text(state.loadError!),
+                          trailing: TextButton(
+                            onPressed: () => run('refresh'),
+                            child: const Text('Retry'),
+                          ),
+                        ),
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: PageStorageKey((
+                            state.handle,
+                            shown.key,
+                            fromCollection || fromRelated ? null : visit,
+                          )),
+                          child: body,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
           }
 
-          // Content may need horizontal scrolling to honor a declared minimum.
-          // Keep the interactive rows fixed in the protected viewport.
-          Widget body = BarLayout.active(
-            bar:
-                WorkspaceBars.maybeOf(context)?.panelBar(panel.bar) ??
-                panel.bar,
-            child: _body(state, panel),
-          );
-          if (definition.bar case final bar?) {
-            body = BarLayout.active(bar: bar, child: body);
-          }
-          final active = PopScope(
+          final activePane = pane(panel, fromCollection: false, split: split);
+          final content = supported
+              ? BarLayout(
+                  resizable: true,
+                  surfaceKey: definition.key,
+                  children: [
+                    if (collectionFirst)
+                      BarItem(
+                        layoutKey: 'collection',
+                        bar: collection.bar,
+                        visible: showCollection,
+                        child: pane(
+                          collection,
+                          fromCollection: true,
+                          split: split,
+                        ),
+                      ),
+                    BarItem(
+                      layoutKey: 'item',
+                      bar: panel.bar,
+                      visible: showItem,
+                      child: activePane,
+                    ),
+                    if (!collectionFirst)
+                      BarItem(
+                        layoutKey: 'collection',
+                        bar: collection.bar,
+                        visible: showCollection,
+                        child: pane(
+                          collection,
+                          fromCollection: true,
+                          split: split,
+                        ),
+                      ),
+                    if (related != null && hasRelatedBinding)
+                      BarItem(
+                        layoutKey: 'related',
+                        bar: related.bar,
+                        visible: showRelated,
+                        child: pane(
+                          related,
+                          fromCollection: false,
+                          fromRelated: true,
+                          split: split,
+                        ),
+                      ),
+                  ],
+                )
+              : activePane;
+          return PopScope(
             canPop: !_owner.canGoBack,
             onPopInvokedWithResult: (popped, _) {
               if (!popped &&
                   Scaffold.maybeOf(context)?.isDrawerOpen != true &&
                   Scaffold.maybeOf(context)?.isEndDrawerOpen != true) {
-                run('back');
+                _command(state, 'back');
               }
             },
-            child: widget.registry.render(
-              RendererRole.panel,
-              panel.uix.i,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PanelTopBar(
-                    title: panel.title,
-                    height: geometry.titleBarHeight,
-                    fontSize: geometry.titleFontSize,
-                    sections: local(geometry.titleUsableSections),
-                    trailingAction: PanelTopBarAction.close,
-                    closeTooltip: 'Close surface',
-                    onTrailingAction: () {
-                      if (state == _owner.active &&
-                          state.currentVisit == visit) {
-                        _owner.close(widget.confirmDiscard);
-                      }
-                    },
-                  ),
-                  StateRenderer<jux.SurfaceController>(
-                    router: _owner.router,
-                    handle: state.handle,
-                    visit: visit,
-                    interests: const {'hasChanges', 'isSaving'},
-                    builder: (context, current) => PanelToolbar(
-                      height: geometry.toolbarHeight,
-                      sections: local(geometry.toolbarUsableSections),
-                      commands: commands,
-                      onCommand: run,
-                      showBack:
-                          _owner.canGoBack &&
-                          _permitted('back') &&
-                          !commands.any((c) => c.command == 'back'),
-                      onBack: () => run('back'),
-                      isEnabled: (command) => switch (command) {
-                        'save' =>
-                          !current.isSaving &&
-                              current.hasChanges &&
-                              FormBody.canSave(panel, current.draftRecord!),
-                        'back' || 'cancel' => !current.isSaving,
-                        _ => true,
-                      },
-                    ),
-                  ),
-                  if (state.isLoading || state.isSaving)
-                    const LinearProgressIndicator(),
-                  if (state.saveError ?? state.refreshWarning case final error?)
-                    Text(error),
-                  if (collection && state.loadError != null)
-                    ListTile(
-                      title: Text(state.loadError!),
-                      trailing: TextButton(
-                        onPressed: () => run('refresh'),
-                        child: const Text('Retry'),
-                      ),
-                    ),
-                  Expanded(
-                    child: KeyedSubtree(
-                      key: PageStorageKey((state.handle, panel.key, visit)),
-                      child: body,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-          // Keep the editor mounted when the keyboard opens. The panel only
-          // scrolls as a whole when its rows and one body target cannot fit.
-          return Padding(
-            padding: geometry.panelInsets,
-            child: SingleChildScrollView(
-              primary: false,
-              child: SizedBox(
-                height: geometry.panelContentHeight,
-                child: active,
+            child: Padding(
+              padding: geometry.panelInsets,
+              child: SingleChildScrollView(
+                primary: false,
+                child: SizedBox(
+                  height: geometry.panelContentHeight,
+                  child: content,
+                ),
               ),
             ),
           );
         },
       ),
     );
-    return content;
   }
 
-  Widget _body(jux.SurfaceController state, jux.PanelDef panel) {
+  Widget _body(
+    jux.SurfaceController state,
+    jux.PanelDef panel, {
+    bool fromCollection = false,
+    bool fromRelated = false,
+    bool collectionAsTable = false,
+  }) {
     final registry = widget.registry;
     if (panel.uix == jux.UIX.collectionPanel) {
-      final rows = state.records;
-      if (rows.isEmpty && !state.isLoading && state.loadError == null) {
+      final rows = fromRelated
+          ? switch (state.relatedGroup) {
+              'mapx' => state.relatedMaps,
+              'tables' => state.relatedTables,
+              _ => state.relatedRecords,
+            }
+          : state.records;
+      if (rows.isEmpty &&
+          !(fromRelated ? state.relatedLoading : state.isLoading) &&
+          (fromRelated ? state.activeRelatedError : state.loadError) == null) {
         return const Center(child: Text('No records'));
       }
+      if (collectionAsTable && panel.fields.isNotEmpty) {
+        return SingleChildScrollView(
+          key: const ValueKey('collection-table-scroll'),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              columns: [
+                for (final field in panel.fields)
+                  DataColumn(label: Text(field.label)),
+              ],
+              rows: [
+                for (final row in rows)
+                  DataRow(
+                    key: ValueKey(row['i']),
+                    selected: state.selectedRecord?['i'] == row['i'],
+                    onSelectChanged: (_) => _command(
+                      state,
+                      'select_row',
+                      id: row['i'],
+                      fromCollection: fromCollection,
+                    ),
+                    cells: [
+                      for (final field in panel.fields)
+                        DataCell(Text(row[field.key]?.toString() ?? '')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
       return ListView.builder(
+        key: fromRelated
+            ? PageStorageKey((state.selectedRecord?['i'], state.relatedGroup))
+            : null,
         padding: const EdgeInsets.only(bottom: 88),
         itemCount: rows.length,
         itemBuilder: (context, index) {
@@ -239,7 +551,24 @@ class _RecordPanelState extends State<RecordPanel> {
               Text('${row['n'] ?? row['name'] ?? row['i']}'),
             ),
             subtitle: Text('${row['i']}'),
-            onTap: () => _command(state, 'select_row', id: row['i']),
+            selected: fromRelated
+                ? switch (state.relatedGroup) {
+                    'mapx' => state.selectedRelatedMapId == row['i'],
+                    'tables' => state.selectedRelatedTableId == row['i'],
+                    _ => state.selectedRelatedId == row['i'],
+                  }
+                : state.selectedRecord?['i'] == row['i'],
+            onTap: fromRelated
+                ? () => state.selectRelatedRecord(
+                    row['i'],
+                    group: state.relatedGroup,
+                  )
+                : () => _command(
+                    state,
+                    'select_row',
+                    id: row['i'],
+                    fromCollection: fromCollection,
+                  ),
           );
         },
       );

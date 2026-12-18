@@ -41,8 +41,16 @@ final class RendererRegistry {
             'number' ||
             'int64' ||
             'numeric' ||
+            'json_array' ||
+            'json_object' ||
             'domain_selector' ||
             'toggle' ||
+            'target_kind' ||
+            'datatypex' ||
+            'parent_model' ||
+            'parent_models' ||
+            'parent_table' ||
+            'parent_query' ||
             'typex_selector' ||
             'dimensional_typex_selector',
       ):

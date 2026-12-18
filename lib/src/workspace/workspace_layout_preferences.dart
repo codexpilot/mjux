@@ -107,6 +107,9 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
   final WorkspacePreferenceScope? scope;
   final Future<SharedPreferences> Function() _open;
   late final Future<void> ready;
+  PanelLayoutPreferences? _panels;
+  PanelLayoutPreferences get panels =>
+      _panels ??= PanelLayoutPreferences(scope: scope, open: _open);
   late WorkspaceOverrides _overrides;
   WorkspaceOverrides get overrides => _overrides;
   String? _error;
@@ -293,16 +296,173 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
     if (!_loaded) _pending.add((loaded) => snapshot = edit(loaded));
     _overrides = snapshot;
     notifyListeners();
-    if (scope == null && !isLegacy) return;
+    if (scope != null || isLegacy) {
+      try {
+        await _ordered(() async {
+          if (_readFailed) {
+            throw StateError('Workspace preferences unavailable');
+          }
+          final prefs = await _open();
+          await _write(prefs, snapshot);
+        });
+        _error = null;
+      } catch (_) {
+        _error = _saveError;
+      }
+    }
+    if (sections.contains(WorkspacePreferenceReset.all) && _panels != null) {
+      await _panels!.resetAll();
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _panels?.dispose();
+    super.dispose();
+  }
+}
+
+/// User-authored Panel split weights, stored independently from bar settings.
+class PanelLayoutPreferences extends ChangeNotifier {
+  PanelLayoutPreferences({required this.scope, required this.open}) {
+    ready = _load();
+  }
+
+  final WorkspacePreferenceScope? scope;
+  final Future<SharedPreferences> Function() open;
+  late final Future<void> ready;
+  final Map<String, Map<String, double>> _weights = {};
+  bool _disposed = false;
+  bool _loaded = false;
+  bool get isReady => _loaded;
+  String? _error;
+  String? get error => _error;
+  static final _writes = <String, Future<void>>{};
+
+  String? get _storageKey =>
+      scope?.storageKey.replaceFirst('mjux.workspace.v1.', 'mjux.panels.v1.');
+
+  Map<String, double>? weightsFor(String surfaceKey) {
+    final weights = _weights[surfaceKey];
+    return weights == null ? null : Map.unmodifiable(weights);
+  }
+
+  Future<void> _load() async {
+    final key = _storageKey;
+    if (key == null) {
+      _loaded = true;
+      return;
+    }
     try {
-      await _ordered(() async {
-        if (_readFailed) throw StateError('Workspace preferences unavailable');
-        final prefs = await _open();
-        await _write(prefs, snapshot);
+      final prefs = await open();
+      final stored = prefs.get(key);
+      if (stored != null) {
+        if (stored is! String) {
+          throw const FormatException('Invalid Panel sizes');
+        }
+        final decoded = jsonDecode(stored);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['schemaVersion'] != 1 ||
+            decoded['scope'] is! Map<String, dynamic> ||
+            !mapEquals<String, Object?>(
+              decoded['scope'] as Map<String, Object?>,
+              scope!.metadata,
+            ) ||
+            decoded['surfaces'] is! Map<String, dynamic>) {
+          throw const FormatException('Invalid Panel sizes');
+        }
+        for (final entry
+            in (decoded['surfaces'] as Map<String, dynamic>).entries) {
+          if (entry.key.isEmpty || entry.value is! Map<String, dynamic>) {
+            continue;
+          }
+          final values = <String, double>{};
+          for (final weight in (entry.value as Map<String, dynamic>).entries) {
+            final value = weight.value;
+            if (weight.key.isEmpty ||
+                value is! num ||
+                !value.isFinite ||
+                value < 0) {
+              continue;
+            }
+            values[weight.key] = value.toDouble();
+          }
+          if (values.isNotEmpty) _weights[entry.key] = values;
+        }
+      }
+    } catch (_) {
+      _error =
+          'Panel sizes could not be loaded. Changes will stay in this session.';
+    } finally {
+      _loaded = true;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> setWeights(
+    String surfaceKey,
+    Map<String, double> weights,
+  ) async {
+    if (_disposed || surfaceKey.trim().isEmpty) return;
+    await ready;
+    final valid = <String, double>{
+      for (final entry in weights.entries)
+        if (entry.key.trim().isNotEmpty &&
+            entry.value.isFinite &&
+            entry.value >= 0)
+          entry.key: entry.value,
+    };
+    if (valid.isEmpty) return;
+    _weights[surfaceKey] = valid;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> resetSurface(String surfaceKey) async {
+    if (_disposed) return;
+    await ready;
+    if (_weights.remove(surfaceKey) != null) notifyListeners();
+    await _save();
+  }
+
+  Future<void> resetAll() async {
+    if (_disposed) return;
+    await ready;
+    if (_weights.isNotEmpty) {
+      _weights.clear();
+      notifyListeners();
+    }
+    await _save();
+  }
+
+  Future<void> _save() async {
+    final key = _storageKey;
+    if (key == null) return;
+    final document = jsonEncode({
+      'schemaVersion': 1,
+      'scope': scope!.metadata,
+      'surfaces': _weights,
+    });
+    try {
+      final previous = _writes[key];
+      final run = (previous ?? Future<void>.value()).then((_) async {
+        final prefs = await open();
+        if (!await prefs.setString(key, document)) {
+          throw StateError('Panel sizes were not saved');
+        }
       });
+      final tail = run.catchError((Object _) {});
+      _writes[key] = tail;
+      try {
+        await run;
+      } finally {
+        if (identical(_writes[key], tail)) _writes.remove(key);
+      }
       _error = null;
     } catch (_) {
-      _error = _saveError;
+      _error = 'Panel sizes could not be saved. Changes are available in this session.';
     }
     if (!_disposed) notifyListeners();
   }
