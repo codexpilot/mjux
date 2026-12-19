@@ -96,13 +96,24 @@ class _RecordPanelState extends State<RecordPanel> {
     );
     final definition = _owner.surfaces[destination.viewKey]!;
     final geometry = widget.geometry;
+
+    // Collect pin source fields from all panels with dimensional selectors
+    final pinSourceFields = <String>{};
+    for (final panel in _owner.panels.values) {
+      for (final field in panel.fields) {
+        if (field.dimensionPins != null) {
+          pinSourceFields.addAll(field.dimensionPins!.values);
+        }
+      }
+    }
+
     return widget.registry.render(
       RendererRole.surface,
       definition.uix.i,
       StateRenderer<jux.SurfaceController>(
         router: _owner.router,
         handle: surface.handle,
-        interests: const {
+        interests: {
           'snapshot',
           'activePanel',
           'selectedRecordId',
@@ -122,6 +133,7 @@ class _RecordPanelState extends State<RecordPanel> {
           'selectedRelatedMapId',
           'relatedGroup',
           'activePlacement',
+          ...pinSourceFields, // Add pin source fields (e.g., 'target_kind')
         },
         builder: (context, state) {
           final panel = _owner.panels[state.activePanel]!;

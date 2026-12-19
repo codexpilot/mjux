@@ -1,5 +1,6 @@
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'type_catalog_builder.dart';
@@ -360,6 +361,7 @@ class _DimensionSetSelector extends StatefulWidget {
 class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
   final _resolver = jux.DimensionResolver();
   final _preferences = <String, String>{};
+  final _focusNode = FocusNode();
   bool _awaitingEmittedValue = false;
   int? _emittedValue;
 
@@ -367,6 +369,12 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
   void initState() {
     super.initState();
     _initializeFromValue();
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -425,18 +433,31 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     final resolution = _resolve();
     final dimSet = widget.field.dimensionSet!;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.field.label != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              widget.field.label!,
-              style: Theme.of(context).textTheme.titleSmall,
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          // Escape key: discard pending choices and reinitialize
+          setState(() {
+            _initializeFromValue();
+          });
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.field.label != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                widget.field.label!,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             ),
-          ),
         if (widget.field.value != null && resolution.catalogMismatch)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -457,6 +478,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
           _buildInvalidCombinationWarning(),
         ],
       ],
+      ),
     );
   }
 
