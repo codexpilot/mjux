@@ -204,6 +204,7 @@ class FormBody extends StatelessWidget {
         final group = dimSet?.typexGroup ?? (field.key == 'ttx' ? 4 : 0);
 
         return DimensionalTypeXSelector(
+          key: ValueKey((field.key, 'typex_selector')),
           client: client,
           group: group,
           value: _selectorInt(value),

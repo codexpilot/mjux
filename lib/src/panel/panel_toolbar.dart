@@ -30,6 +30,10 @@ class PanelToolbar extends StatelessWidget {
     this.onBack,
     this.onCommand,
     this.isEnabled,
+    this.collectionView,
+    this.resolution,
+    this.currentPreference,
+    this.onViewPreferenceChanged,
   });
 
   /// Command definitions from PanelDef.
@@ -58,8 +62,82 @@ class PanelToolbar extends StatelessWidget {
   /// Receives the command code (e.g., 'refresh', 'create', 'save').
   final void Function(String commandCode)? onCommand;
 
+  /// Collection view definition for adaptive view selector.
+  final jux.CollectionView? collectionView;
+
+  /// Current layout resolution for view selector display.
+  final jux.CollectionLayoutResolution? resolution;
+
+  /// Current view preference ('auto' or mode code).
+  final Object? currentPreference;
+
+  /// Called when user changes view preference.
+  final void Function(Object preference)? onViewPreferenceChanged;
+
   /// Maximum commands before showing overflow menu.
   static const int maxVisibleCommands = 4;
+
+  bool get _shouldShowViewSelector =>
+      collectionView != null &&
+      resolution != null &&
+      collectionView!.modes.length > 1 &&
+      onViewPreferenceChanged != null;
+
+  Widget _buildViewSelector(BuildContext context, double availableWidth) {
+    final cv = collectionView!;
+    final res = resolution!;
+    final preference = currentPreference ?? cv.defaultMode;
+    final useIconsOnly = availableWidth < 400;
+
+    String getModeLabel(int mode) {
+      return switch (mode) {
+        1 => 'List',
+        2 => 'Grid',
+        3 => 'Table',
+        _ => 'List',
+      };
+    }
+
+    IconData getModeIcon(int mode) {
+      return switch (mode) {
+        1 => Icons.view_list,
+        2 => Icons.grid_view,
+        3 => Icons.table_chart,
+        _ => Icons.view_list,
+      };
+    }
+
+    final segments = <ButtonSegment<Object>>[];
+
+    // Auto segment showing current resolved mode
+    final resolvedModeLabel = getModeLabel(res.mode);
+    segments.add(ButtonSegment<Object>(
+      value: 'auto',
+      icon: Icon(getModeIcon(res.mode), size: 18),
+      label: useIconsOnly ? null : Text('Auto ($resolvedModeLabel)'),
+      tooltip: 'Auto ($resolvedModeLabel)',
+    ));
+
+    // Individual mode segments
+    for (final mode in cv.modes) {
+      segments.add(ButtonSegment<Object>(
+        value: mode,
+        icon: Icon(getModeIcon(mode), size: 18),
+        label: useIconsOnly ? null : Text(getModeLabel(mode)),
+        tooltip: getModeLabel(mode),
+      ));
+    }
+
+    return SegmentedButton<Object>(
+      segments: segments,
+      selected: {preference},
+      onSelectionChanged: (selected) {
+        if (selected.isNotEmpty) {
+          onViewPreferenceChanged?.call(selected.first);
+        }
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +243,11 @@ class PanelToolbar extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: onBack,
+                ),
+              if (i == 0 && _shouldShowViewSelector)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: _buildViewSelector(context, lanes[i].width),
                 ),
               const Spacer(),
               for (final index in placed[i]) ...[

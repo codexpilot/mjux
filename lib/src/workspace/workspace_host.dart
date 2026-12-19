@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:jcore/jux.dart' show SessionContext, ActionContext;
+import 'package:jcore/jux.dart' show SessionContext, ActionContext, DimensionSet;
 
 import 'workspace_layout_defaults.dart';
 import 'workspace_layout_preferences.dart';
@@ -40,6 +40,7 @@ class WorkspaceHost {
     this.layoutPreferences,
     this.preferenceController,
     this.onWorkspaceSettings,
+    this.dimensionSets = const {},
   });
 
   /// Session context (user ID, channel ID, token).
@@ -82,4 +83,7 @@ class WorkspaceHost {
 
   /// Opens the host's full workspace configuration page when enabled.
   final Future<void> Function()? onWorkspaceSettings;
+
+  /// Dimension sets for dimensional TypeX selectors (fieldType, columnType, etc.).
+  final Map<String, DimensionSet> dimensionSets;
 }

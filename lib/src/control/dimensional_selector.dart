@@ -380,11 +380,28 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
   @override
   void didUpdateWidget(_DimensionSetSelector oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.field.value != widget.field.value) {
+    final valueChanged = oldWidget.field.value != widget.field.value;
+    final pinsChanged = !_mapEquals(oldWidget.field.pinValues, widget.field.pinValues);
+    
+    if (valueChanged) {
       final echo = _awaitingEmittedValue && widget.field.value == _emittedValue;
       _awaitingEmittedValue = false;
       if (!echo) _initializeFromValue();
+    } else if (pinsChanged) {
+      // Pin values changed (e.g., QueryX target_kind changed)
+      // Reinitialize to clear incompatible preferences
+      _initializeFromValue();
     }
+  }
+
+  bool _mapEquals(Map<String, String>? a, Map<String, String>? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return a == b;
+    if (a.length != b.length) return false;
+    for (final key in a.keys) {
+      if (a[key] != b[key]) return false;
+    }
+    return true;
   }
 
   void _initializeFromValue() {
@@ -407,21 +424,13 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     setState(() {
       _preferences[axisKey] = optionKey;
     });
-    _checkAndEmit();
-  }
-
-  void _checkAndEmit() {
-    final resolution = _resolve();
-    if (resolution.isUnique) {
-      _emittedValue = resolution.resolvedId;
-      _awaitingEmittedValue = true;
-      widget.field.onChanged(_emittedValue);
-    }
+    // Don't emit automatically - only "Use type" button should emit
   }
 
   void _onUseType() {
     final resolution = _resolve();
-    if (resolution.isUnique) {
+    // Only emit if resolution is unique AND different from current value
+    if (resolution.isUnique && resolution.resolvedId != widget.field.value) {
       _emittedValue = resolution.resolvedId;
       _awaitingEmittedValue = true;
       widget.field.onChanged(_emittedValue);

@@ -1,4 +1,4 @@
-import 'package:jcore/jux.dart' show SessionContext;
+import 'package:jcore/jux.dart' show SessionContext, DimensionSet;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -163,6 +163,7 @@ class _JuxAppState extends State<JuxApp> {
       Widget render(
         WorkspaceLayoutDefaultsLoader? load,
         Future<void> Function()? settings,
+        Map<String, DimensionSet> dimensionSets,
       ) {
         final host = WorkspaceHost(
           session: SessionContext(
@@ -193,6 +194,7 @@ class _JuxAppState extends State<JuxApp> {
             confirmDiscard: () => confirmDiscard(context, signingOut: true),
           ),
           onRequestChangePassword: () => _changePassword(window),
+          dimensionSets: dimensionSets,
         );
         return widget.registry.render(
           RendererRole.workspace,
@@ -208,7 +210,7 @@ class _JuxAppState extends State<JuxApp> {
       }
 
       if (!widget.configureWorkspaceOnEntry) {
-        return render(widget.loadLayoutDefaults, null);
+        return render(widget.loadLayoutDefaults, null, workspace.dimensionSets);
       }
       return _WorkspaceEntry(
         key: ValueKey((window, preferences)),
@@ -216,6 +218,7 @@ class _JuxAppState extends State<JuxApp> {
         window: window,
         preferences: preferences,
         loadDefaults: widget.loadLayoutDefaults,
+        dimensionSets: workspace.dimensionSets,
         workspaceBuilder: render,
       );
     }
@@ -243,6 +246,7 @@ class _WorkspaceEntry extends StatefulWidget {
     required this.window,
     required this.preferences,
     required this.loadDefaults,
+    required this.dimensionSets,
     required this.workspaceBuilder,
   });
 
@@ -250,9 +254,11 @@ class _WorkspaceEntry extends StatefulWidget {
   final JuxWindow window;
   final WorkspaceLayoutPreferences preferences;
   final WorkspaceLayoutDefaultsLoader? loadDefaults;
+  final Map<String, DimensionSet> dimensionSets;
   final Widget Function(
     WorkspaceLayoutDefaultsLoader?,
     Future<void> Function()?,
+    Map<String, DimensionSet>,
   )
   workspaceBuilder;
 
@@ -350,6 +356,7 @@ class _WorkspaceEntryState extends State<_WorkspaceEntry> {
       return widget.workspaceBuilder(
         _sharedDefaults,
         () => _openSettings(channel),
+        widget.dimensionSets,
       );
     },
   );
@@ -374,50 +381,109 @@ class _ScopePage extends StatefulWidget {
 }
 
 class _ScopePageState extends State<_ScopePage> {
-  int? _selection;
+  int? _frameworkDomainId;
+  int? _workingDomainId;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.domain ? 'Select a domain' : 'Select a channel',
-                style: Theme.of(context).textTheme.headlineSmall,
+  Widget build(BuildContext context) {
+    // For domain scope, show combined framework + working domain selection
+    if (widget.domain) {
+      return Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Select domains',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 24),
+                  DomainSelector(
+                    client: widget.client,
+                    value: _frameworkDomainId,
+                    label: 'Framework Domain',
+                    mode: DomainSelectorMode.framework,
+                    onChanged: (value) => setState(() {
+                      _frameworkDomainId = value;
+                      // Reset working domain when framework changes
+                      _workingDomainId = null;
+                    }),
+                  ),
+                  const SizedBox(height: 20),
+                  DomainSelector(
+                    key: ValueKey(_frameworkDomainId),
+                    client: widget.client,
+                    value: _workingDomainId,
+                    label: 'Working Domain',
+                    mode: DomainSelectorMode.templateAndSolution,
+                    channelId: _frameworkDomainId,
+                    onChanged: (value) => setState(() => _workingDomainId = value),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _frameworkDomainId == null || _workingDomainId == null
+                        ? null
+                        : () => widget.onSelect(_workingDomainId!),
+                    child: const Text('Continue'),
+                  ),
+                  TextButton(
+                    onPressed: widget.onSignOut,
+                    child: const Text('Sign out'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-              DomainSelector(
-                client: widget.client,
-                value: _selection,
-                label: widget.domain ? 'Domain' : 'Channel',
-                mode: widget.domain
-                    ? DomainSelectorMode.templateAndSolution
-                    : DomainSelectorMode.framework,
-                onChanged: (value) => setState(() => _selection = value),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _selection == null
-                    ? null
-                    : () => widget.onSelect(_selection!),
-                child: const Text('Continue'),
-              ),
-              TextButton(
-                onPressed: widget.onSignOut,
-                child: const Text('Sign out'),
-              ),
-            ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // For channel scope, show single channel selector (unchanged)
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Select a channel',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 24),
+                DomainSelector(
+                  client: widget.client,
+                  value: _workingDomainId,
+                  label: 'Channel',
+                  mode: DomainSelectorMode.framework,
+                  onChanged: (value) => setState(() => _workingDomainId = value),
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _workingDomainId == null
+                      ? null
+                      : () => widget.onSelect(_workingDomainId!),
+                  child: const Text('Continue'),
+                ),
+                TextButton(
+                  onPressed: widget.onSignOut,
+                  child: const Text('Sign out'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _SignInPage extends StatefulWidget {

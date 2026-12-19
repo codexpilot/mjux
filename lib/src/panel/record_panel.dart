@@ -44,7 +44,6 @@ class RecordPanel extends StatefulWidget {
 
 class _RecordPanelState extends State<RecordPanel> {
   final _form = GlobalKey<FormState>();
-  final _viewPreferences = <String, Object>{}; // panel key -> preference
   jux.WorkspaceController get _owner => widget.controller;
 
   bool _permitted(String command) =>
@@ -271,6 +270,32 @@ class _RecordPanelState extends State<RecordPanel> {
                   ];
                 }
 
+                // Calculate collection layout resolution if needed
+                jux.CollectionLayoutResolution? layoutResolution;
+                if (shown.uix == jux.UIX.collectionPanel &&
+                    shown.collectionView != null &&
+                    !fromRelated) {
+                  final visibleWidth = constraints.maxWidth - left;
+                  final effectiveBar = workspace?.panelBar(shown.bar) ?? shown.bar;
+                  final barSpan = effectiveBar.span.toNum().toDouble();
+                  
+                  // Get inherited capacity from workspace if available
+                  final inheritedCapacity = workspace?.capacity;
+                  
+                  // Get preference from WorkspaceController, fallback to defaultMode
+                  final preference = _owner.getCollectionViewPreference(shown.key) ??
+                      shown.collectionView!.defaultMode;
+                  
+                  final resolver = const jux.CollectionLayoutResolver();
+                  layoutResolution = resolver.resolve(
+                    visibleWidth: visibleWidth,
+                    barSpan: barSpan,
+                    allowedModes: shown.collectionView!.modes,
+                    preference: preference,
+                    inheritedCapacity: inheritedCapacity,
+                  );
+                }
+
                 Widget body = BarLayout.active(
                   bar: workspace?.panelBar(shown.bar) ?? shown.bar,
                   child: _body(
@@ -282,6 +307,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         Theme.of(context).platform == TargetPlatform.macOS &&
                         !fromRelated &&
                         slots?.collectionRole == 'major',
+                    layoutResolution: layoutResolution,
                   ),
                 );
                 if (definition.bar case final bar?) {
@@ -335,6 +361,17 @@ class _RecordPanelState extends State<RecordPanel> {
                             'back' || 'cancel' || 'create' => !current.isSaving,
                             _ => true,
                           },
+                          // View selector for adaptive collection views
+                          collectionView: !fromRelated ? shown.collectionView : null,
+                          resolution: !fromRelated ? layoutResolution : null,
+                          currentPreference: !fromRelated && shown.collectionView != null
+                              ? _owner.getCollectionViewPreference(shown.key)
+                              : null,
+                          onViewPreferenceChanged: !fromRelated && shown.collectionView != null
+                              ? (preference) {
+                                  _owner.setCollectionViewPreference(shown.key, preference);
+                                }
+                              : null,
                         ),
                       ),
                       if (fromRelated &&
@@ -503,6 +540,7 @@ class _RecordPanelState extends State<RecordPanel> {
     bool fromCollection = false,
     bool fromRelated = false,
     bool collectionAsTable = false,
+    jux.CollectionLayoutResolution? layoutResolution,
   }) {
     final registry = widget.registry;
     if (panel.uix == jux.UIX.collectionPanel) {
@@ -520,35 +558,21 @@ class _RecordPanelState extends State<RecordPanel> {
       }
 
       // Use new adaptive CollectionViewBody if collectionView is defined
-      if (panel.collectionView != null) {
+      // Related panels use legacy rendering (always List mode)
+      if (panel.collectionView != null && !fromRelated && layoutResolution != null) {
         return CollectionViewBody(
           panel: panel,
           rows: rows,
-          selectedId: fromRelated
-              ? switch (state.relatedGroup) {
-                  'mapx' => state.selectedRelatedMapId,
-                  'tables' => state.selectedRelatedTableId,
-                  _ => state.selectedRelatedId,
-                }
-              : state.selectedRecord?['i'],
+          selectedId: state.selectedRecord?['i'],
           onSelectRow: (id) {
-            if (fromRelated) {
-              state.selectRelatedRecord(id, group: state.relatedGroup);
-            } else {
-              _command(state, 'select_row', id: id, fromCollection: fromCollection);
-            }
+            _command(state, 'select_row', id: id, fromCollection: fromCollection);
           },
           registry: registry,
-          viewPreference: _viewPreferences[panel.key],
-          onViewPreferenceChanged: (preference) {
-            setState(() {
-              _viewPreferences[panel.key] = preference;
-            });
-          },
+          resolution: layoutResolution,
         );
       }
 
-      // Legacy rendering: Table or List mode
+      // Legacy rendering: Table or List mode (also used for Related panels)
       if (collectionAsTable && panel.fields.isNotEmpty) {
         return SingleChildScrollView(
           key: const ValueKey('collection-table-scroll'),
@@ -681,6 +705,7 @@ class _RecordPanelState extends State<RecordPanel> {
         channelId: widget.host.session.channelId,
         onChanged: (code, value) =>
             _owner.updateField(state, visit, code, value),
+        dimensionSets: widget.host.dimensionSets,
       ),
     );
   }
