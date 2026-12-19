@@ -122,7 +122,6 @@ class _RecordPanelState extends State<RecordPanel> {
           'selectedRelatedMapId',
           'relatedGroup',
           'activePlacement',
-          'collectionView',
         },
         builder: (context, state) {
           final panel = _owner.panels[state.activePanel]!;
@@ -258,6 +257,152 @@ class _RecordPanelState extends State<RecordPanel> {
                             .intersect(paneRect)
                             .shift(Offset(-left, 0)),
                   ];
+                }
+
+                // For Collection panels with adaptive views, wrap toolbar+body in
+                // StateRenderer to rebuild only when collectionView preference changes.
+                // This prevents unnecessary rebuilds of Detail and Related panel headers.
+                if (shown.uix == jux.UIX.collectionPanel &&
+                    shown.collectionView != null &&
+                    !fromRelated) {
+                  return widget.registry.render(
+                    RendererRole.panel,
+                    shown.uix.i,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PanelTopBar(
+                          title: shown.title,
+                          height: geometry.titleBarHeight,
+                          fontSize: geometry.titleFontSize,
+                          sections: local(geometry.titleUsableSections),
+                          trailingAction: PanelTopBarAction.close,
+                          closeTooltip: 'Close surface',
+                          onTrailingAction: () {
+                            if (state == _owner.active &&
+                                state.currentVisit == visit) {
+                              _owner.close(widget.confirmDiscard);
+                            }
+                          },
+                        ),
+                        Expanded(
+                          child: StateRenderer<jux.SurfaceController>(
+                            router: _owner.router,
+                            handle: state.handle,
+                            interests: const {'collectionView'},
+                            builder: (context, _) {
+                              // Recalculate layout resolution when preference changes
+                              final visibleWidth = constraints.maxWidth;
+                              final effectiveBar =
+                                  workspace?.panelBar(shown.bar) ?? shown.bar;
+                              final barSpan =
+                                  effectiveBar.span.toNum().toDouble();
+                              final inheritedCapacity = workspace?.capacity;
+                              final preference =
+                                  _owner.getCollectionViewPreference(shown.key) ??
+                                      shown.collectionView!.defaultMode;
+                              final resolver =
+                                  const jux.CollectionLayoutResolver();
+                              final layoutResolution = resolver.resolve(
+                                visibleWidth: visibleWidth,
+                                barSpan: barSpan,
+                                allowedModes: shown.collectionView!.modes,
+                                preference: preference,
+                                inheritedCapacity: inheritedCapacity,
+                              );
+
+                              // Recreate body with new layout resolution
+                              final body = _body(
+                                state,
+                                shown,
+                                fromCollection: fromCollection,
+                                fromRelated: false,
+                                collectionAsTable:
+                                    Theme.of(context).platform ==
+                                            TargetPlatform.macOS &&
+                                        slots?.collectionRole == 'major',
+                                layoutResolution: layoutResolution,
+                              );
+
+                              return Column(
+                                children: [
+                                  StateRenderer<jux.SurfaceController>(
+                                    router: _owner.router,
+                                    handle: state.handle,
+                                    visit: fromCollection ? null : visit,
+                                    interests: const {'hasChanges', 'isSaving'},
+                                    builder: (context, current) => PanelToolbar(
+                                      height: geometry.toolbarHeight,
+                                      sections:
+                                          local(geometry.toolbarUsableSections),
+                                      commands: commands,
+                                      onCommand: run,
+                                      showBack: !fromCollection &&
+                                          _owner.canGoBack &&
+                                          _permitted('back') &&
+                                          !commands.any(
+                                              (c) => c.command == 'back'),
+                                      onBack: () => run('back'),
+                                      isEnabled: (command) => switch (command) {
+                                        'save' =>
+                                          !current.isSaving &&
+                                              current.hasChanges &&
+                                              current.draftRecord != null &&
+                                              FormBody.canSave(
+                                                  shown, current.draftRecord!),
+                                        'back' ||
+                                        'cancel' ||
+                                        'create' =>
+                                          !current.isSaving,
+                                        _ => true,
+                                      },
+                                      collectionView: shown.collectionView,
+                                      resolution: layoutResolution,
+                                      currentPreference: preference,
+                                      onViewPreferenceChanged: (pref) {
+                                        _owner.setCollectionViewPreference(
+                                          state,
+                                          shown.key,
+                                          pref,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  if (state.isLoading || state.isSaving)
+                                    const LinearProgressIndicator(),
+                                  if (!fromCollection &&
+                                      (state.saveError ??
+                                              state.refreshWarning) !=
+                                          null)
+                                    Text((state.saveError ??
+                                        state.refreshWarning)!),
+                                  if (shown.uix == jux.UIX.collectionPanel &&
+                                      state.loadError != null)
+                                    ListTile(
+                                      title: Text(state.loadError!),
+                                      trailing: TextButton(
+                                        onPressed: () => run('refresh'),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: KeyedSubtree(
+                                      key: PageStorageKey((
+                                        state.handle,
+                                        shown.key,
+                                        fromCollection ? null : visit,
+                                      )),
+                                      child: body,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
                 }
 
                 // Calculate collection layout resolution if needed
