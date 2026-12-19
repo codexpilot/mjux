@@ -10,6 +10,7 @@ import '../renderer/renderer_registry.dart';
 import '../workspace/dock_geometry.dart';
 import '../workspace/workspace_host.dart';
 import '../workspace/workspace_size_class.dart';
+import 'collection_view_body.dart';
 import 'form_body.dart';
 import 'panel_toolbar.dart';
 import 'panel_top_bar.dart';
@@ -43,6 +44,7 @@ class RecordPanel extends StatefulWidget {
 
 class _RecordPanelState extends State<RecordPanel> {
   final _form = GlobalKey<FormState>();
+  final _viewPreferences = <String, Object>{}; // panel key -> preference
   jux.WorkspaceController get _owner => widget.controller;
 
   bool _permitted(String command) =>
@@ -504,6 +506,37 @@ class _RecordPanelState extends State<RecordPanel> {
           (fromRelated ? state.activeRelatedError : state.loadError) == null) {
         return const Center(child: Text('No records'));
       }
+
+      // Use new adaptive CollectionViewBody if collectionView is defined
+      if (panel.collectionView != null) {
+        return CollectionViewBody(
+          panel: panel,
+          rows: rows,
+          selectedId: fromRelated
+              ? switch (state.relatedGroup) {
+                  'mapx' => state.selectedRelatedMapId,
+                  'tables' => state.selectedRelatedTableId,
+                  _ => state.selectedRelatedId,
+                }
+              : state.selectedRecord?['i'],
+          onSelectRow: (id) {
+            if (fromRelated) {
+              state.selectRelatedRecord(id, group: state.relatedGroup);
+            } else {
+              _command(state, 'select_row', id: id, fromCollection: fromCollection);
+            }
+          },
+          registry: registry,
+          viewPreference: _viewPreferences[panel.key],
+          onViewPreferenceChanged: (preference) {
+            setState(() {
+              _viewPreferences[panel.key] = preference;
+            });
+          },
+        );
+      }
+
+      // Legacy rendering: Table or List mode
       if (collectionAsTable && panel.fields.isNotEmpty) {
         return SingleChildScrollView(
           key: const ValueKey('collection-table-scroll'),
