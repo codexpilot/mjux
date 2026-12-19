@@ -87,7 +87,8 @@ class PanelToolbar extends StatelessWidget {
     final cv = collectionView!;
     final res = resolution!;
     final preference = currentPreference ?? cv.defaultMode;
-    final useIconsOnly = availableWidth < 400;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final useIconsOnly = availableWidth < 480 * scale;
 
     String getModeLabel(int mode) {
       return switch (mode) {
@@ -107,25 +108,54 @@ class PanelToolbar extends StatelessWidget {
       };
     }
 
+    if (availableWidth < (cv.modes.length + 1) * 64.0) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: PopupMenuButton<Object>(
+          key: const ValueKey('collection.mode'),
+          tooltip: 'Collection view',
+          icon: Icon(
+            preference == 'auto' ? Icons.auto_mode : getModeIcon(res.mode),
+          ),
+          onSelected: onViewPreferenceChanged,
+          itemBuilder: (_) => [
+            for (final mode in <Object>['auto', ...cv.modes])
+              CheckedPopupMenuItem<Object>(
+                value: mode,
+                checked: preference == mode,
+                child: Text(
+                  mode == 'auto'
+                      ? 'Auto (${getModeLabel(res.mode)})'
+                      : getModeLabel(mode as int),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final segments = <ButtonSegment<Object>>[];
 
     // Auto segment showing current resolved mode
     final resolvedModeLabel = getModeLabel(res.mode);
-    segments.add(ButtonSegment<Object>(
-      value: 'auto',
-      icon: Icon(getModeIcon(res.mode), size: 18),
-      label: useIconsOnly ? null : Text('Auto ($resolvedModeLabel)'),
-      tooltip: 'Auto ($resolvedModeLabel)',
-    ));
+    segments.add(
+      ButtonSegment<Object>(
+        value: 'auto',
+        icon: const Icon(Icons.auto_mode, size: 18),
+        label: useIconsOnly ? null : Text('Auto ($resolvedModeLabel)'),
+        tooltip: 'Auto ($resolvedModeLabel)',
+      ),
+    );
 
     // Individual mode segments
     for (final mode in cv.modes) {
-      segments.add(ButtonSegment<Object>(
-        value: mode,
-        icon: Icon(getModeIcon(mode), size: 18),
-        label: useIconsOnly ? null : Text(getModeLabel(mode)),
-        tooltip: getModeLabel(mode),
-      ));
+      segments.add(
+        ButtonSegment<Object>(
+          value: mode,
+          icon: Icon(getModeIcon(mode), size: 18),
+          label: useIconsOnly ? null : Text(getModeLabel(mode)),
+          tooltip: getModeLabel(mode),
+        ),
+      );
     }
 
     return SegmentedButton<Object>(
@@ -174,13 +204,15 @@ class PanelToolbar extends StatelessWidget {
         final visible = <int>[];
         final hidden = <int>[];
         var menuBack = false;
+        var menuView = false;
 
         // Pack in reading order from the trailing edge. Reserve the overflow
         // target before allocating command buttons, never across a blocked gap.
         bool allocate() {
           final free = [for (final lane in lanes) lane.width];
           if (back && !menuBack) free.first -= target;
-          if (hidden.isNotEmpty || menuBack) free.last -= target;
+          if (_shouldShowViewSelector && !menuView) free.first -= target;
+          if (hidden.isNotEmpty || menuBack || menuView) free.last -= target;
           if (free.any((width) => width < 0)) return false;
           for (final lane in placed) {
             lane.clear();
@@ -224,6 +256,7 @@ class PanelToolbar extends StatelessWidget {
           if (allocate()) break;
           if (count == 0) {
             menuBack = back;
+            menuView = _shouldShowViewSelector;
             allocate();
           }
         }
@@ -244,12 +277,15 @@ class PanelToolbar extends StatelessWidget {
                   ),
                   onPressed: onBack,
                 ),
-              if (i == 0 && _shouldShowViewSelector)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: _buildViewSelector(context, lanes[i].width),
-                ),
-              const Spacer(),
+              if (i == 0 && _shouldShowViewSelector && !menuView)
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) =>
+                        _buildViewSelector(context, box.maxWidth),
+                  ),
+                )
+              else
+                const Spacer(),
               for (final index in placed[i]) ...[
                 FilledButton(
                   style: FilledButton.styleFrom(
@@ -270,14 +306,20 @@ class PanelToolbar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              if (i == lanes.length - 1 && (hidden.isNotEmpty || menuBack))
+              if (i == lanes.length - 1 &&
+                  (hidden.isNotEmpty || menuBack || menuView))
                 SizedBox.square(
                   dimension: target,
                   child: PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert),
                     tooltip: 'More commands',
                     onSelected: (code) {
-                      if (menuBack && code == 'back') {
+                      if (menuView && code.startsWith('view.')) {
+                        final mode = code.substring(5);
+                        onViewPreferenceChanged?.call(
+                          int.tryParse(mode) ?? mode,
+                        );
+                      } else if (menuBack && code == 'back') {
                         onBack?.call();
                       } else {
                         onCommand?.call(code);
@@ -286,6 +328,23 @@ class PanelToolbar extends StatelessWidget {
                     itemBuilder: (_) => [
                       if (menuBack)
                         const PopupMenuItem(value: 'back', child: Text('Back')),
+                      if (menuView)
+                        for (final mode in <Object>[
+                          'auto',
+                          ...collectionView!.modes,
+                        ])
+                          CheckedPopupMenuItem<String>(
+                            value: 'view.$mode',
+                            checked:
+                                mode ==
+                                (currentPreference ??
+                                    collectionView!.defaultMode),
+                            child: Text(
+                              mode == 'auto'
+                                  ? 'Auto (${jux.CollectionViewMode.name(resolution!.mode)})'
+                                  : jux.CollectionViewMode.name(mode as int),
+                            ),
+                          ),
                       for (final index in hidden)
                         PopupMenuItem<String>(
                           value: commands[index].command,

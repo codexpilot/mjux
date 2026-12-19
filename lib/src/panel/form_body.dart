@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:jcore/jux.dart' as jux;
-import 'package:jcore/data.dart' show DataTypeRegistry;
+import 'package:jcore/data.dart' show DataTypeRegistry, Numeric;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +27,8 @@ class FormBody extends StatelessWidget {
     this.registry = const RendererRegistry.defaults(),
     this.bindField,
     this.dimensionSets = const {},
+    this.pendingChoices,
+    this.canApply,
   });
 
   final RendererRegistry registry;
@@ -45,43 +47,18 @@ class FormBody extends StatelessWidget {
   /// Optional dimension sets for dimensional_typex_selector controls.
   final Map<String, jux.DimensionSet> dimensionSets;
 
-  /// An incomplete table type cannot be submitted as an explicit null.
-  /// For QueryX, both target_kind and qtx must be set before saving.
-  static bool canSave(jux.PanelDef panel, Map<String, dynamic> record) {
-    // Check all dimensional_typex_selector fields are non-null
-    final hasPendingTypeX = panel.fields.any(
-      (field) =>
-          field.control == 'dimensional_typex_selector' &&
-          field.canEdit(recordId: record['i']) &&
-          record[field.key] == null,
-    );
-    if (hasPendingTypeX) return false;
+  final Map<String, String> Function(String)? pendingChoices;
+  final bool Function(jux.FieldBinding, Object?, Map<String, Object?>)?
+  canApply;
 
-    // For QueryX, enforce that qtx is compatible with target_kind
-    // by requiring both to be set
-    if (panel.dataSchemaRef == 'queryx') {
-      final targetKindField = panel.fields
-          .where((f) => f.key == 'target_kind')
-          .firstOrNull;
-      final qtxField = panel.fields
-          .where((f) => f.key == 'qtx')
-          .firstOrNull;
-
-      if (targetKindField != null &&
-          qtxField != null &&
-          targetKindField.canEdit(recordId: record['i']) &&
-          qtxField.canEdit(recordId: record['i'])) {
-        // Both fields exist and are editable
-        // Block saving if either is null, ensuring qtx is reselected
-        // after target_kind changes
-        if (record['target_kind'] == null || record['qtx'] == null) {
-          return false;
-        }
-      }
-    }
-
-    return true;
-  }
+  static bool canSave(jux.PanelDef panel, Map<String, dynamic> record) =>
+      panel.matchesDimensionPins(record) &&
+      panel.fields.every(
+        (field) =>
+            field.control != 'dimensional_typex_selector' ||
+            !field.canEdit(recordId: record['i']) ||
+            record[field.key] != null,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +75,21 @@ class FormBody extends StatelessWidget {
           for (final field in panel.fields)
             if (field.key != 'c' || field.readOnly || allowCode)
               BarItem(
-                bar: field.bar,
+                // An axis choice can expand a selector independently of the
+                // other controls in its row. Keep its height content-driven.
+                bar:
+                    field.bar ??
+                    (field.dimensionSet == null
+                        ? null
+                        : jux.Bar(
+                            span: WorkspaceBars.maybeOf(context)?.bar.span,
+                            weight: Numeric.from(1),
+                            behaviour: jux.BarBehaviour.wrap,
+                            alignment: (
+                              horizontal: jux.BarAlign.stretch,
+                              vertical: jux.BarAlign.start,
+                            ),
+                          )),
                 child: Padding(
                   key: ValueKey((field.key, field.control)),
                   padding: const EdgeInsets.only(bottom: 16),
@@ -182,26 +173,20 @@ class FormBody extends StatelessWidget {
           onChanged: update,
         );
       case 'dimensional_typex_selector':
-        // Version 3: Check if field has dimension set binding
-        final dimSetName = field.dimensionSet;
-        final dimSet = dimSetName != null ? dimensionSets[dimSetName] : null;
-
-        // Collect pin values from record
-        Map<String, String>? pinValues;
-        if (field.dimensionPins != null && field.dimensionPins!.isNotEmpty) {
-          pinValues = {};
-          for (final entry in field.dimensionPins!.entries) {
-            final axisKey = entry.key;
-            final fieldKey = entry.value;
-            final value = record[fieldKey];
-            if (value != null && value is String) {
-              pinValues[axisKey] = value;
-            }
-          }
+        final dimSet =
+            field.resolvedDimensionSet ?? dimensionSets[field.dimensionSet];
+        if (field.dimensionSet != null && dimSet == null) {
+          return Text('Missing dimension set: ${field.dimensionSet}');
         }
-
-        // Determine group: from dimension set or legacy field-specific
-        final group = dimSet?.typexGroup ?? (field.key == 'ttx' ? 4 : 0);
+        final pins = field.dimensionPins ?? const <String, String>{};
+        final sources = <String, Object?>{
+          for (final source in pins.values) source: record[source],
+        };
+        final pinValues = <String, String>{
+          for (final pin in pins.entries)
+            if (sources[pin.value] case final String v) pin.key: v,
+        };
+        final group = dimSet?.typexGroup ?? 4;
 
         return DimensionalTypeXSelector(
           key: ValueKey((field.key, 'typex_selector')),
@@ -213,7 +198,11 @@ class FormBody extends StatelessWidget {
           onChanged: update,
           validator: field.readOnly
               ? null
-              : (id) => id == null ? 'Choose a valid type.' : null,
+              : (id) => id == null || !field.matchesPins(record)
+                    ? 'Choose a valid type.'
+                    : null,
+          pendingChoices: pendingChoices?.call(field.key),
+          canApply: () => canApply?.call(field, value, sources) ?? true,
           dimensionSet: dimSet,
           dimensionStyle: field.dimensionStyle,
           dimensionPins: field.dimensionPins,

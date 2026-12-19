@@ -32,11 +32,17 @@ class CollectionViewBody extends StatefulWidget {
 }
 
 class _CollectionViewBodyState extends State<CollectionViewBody> {
-  final _horizontalScrollController = ScrollController();
+  final _offsets = <int, ScrollController>{};
+  ScrollController get _horizontal => _offsets.putIfAbsent(
+    widget.resolution.mode,
+    () => ScrollController(keepScrollOffset: false),
+  );
 
   @override
   void dispose() {
-    _horizontalScrollController.dispose();
+    for (final controller in _offsets.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -48,7 +54,14 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
 
     // Render based on resolved mode
     return switch (widget.resolution.mode) {
-      jux.CollectionViewMode.list => _buildListView(),
+      jux.CollectionViewMode.list => SingleChildScrollView(
+        controller: _horizontal,
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: widget.resolution.minimumBodyWidth,
+          child: _buildListView(),
+        ),
+      ),
       jux.CollectionViewMode.grid => _buildGridView(widget.resolution),
       jux.CollectionViewMode.table => _buildTableView(widget.resolution),
       _ => _buildListView(), // fallback
@@ -81,6 +94,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
             Text(title),
           ),
           subtitle: subtitle.isNotEmpty ? Text(subtitle) : null,
+          trailing: widget.selectedId == id ? const Icon(Icons.check) : null,
           selected: widget.selectedId == id,
           onTap: () => widget.onSelectRow(id),
         );
@@ -95,7 +109,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
     final columns = resolution.gridColumns ?? 2;
 
     return SingleChildScrollView(
-      controller: _horizontalScrollController,
+      controller: _horizontal,
       scrollDirection: Axis.horizontal,
       child: SizedBox(
         width: resolution.minimumBodyWidth,
@@ -103,7 +117,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
           padding: const EdgeInsets.all(16),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            childAspectRatio: 2.0,
+            mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(48),
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
           ),
@@ -120,6 +134,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                 .toList();
 
             return Card(
+              key: ValueKey(id),
               color: widget.selectedId == id
                   ? Theme.of(context).colorScheme.secondaryContainer
                   : null,
@@ -131,11 +146,19 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (widget.selectedId == id)
+                            const Icon(Icons.check, size: 16),
+                        ],
                       ),
                       if (supporting.isNotEmpty) ...[
                         const SizedBox(height: 4),
@@ -158,33 +181,93 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
   }
 
   Widget _buildTableView(jux.CollectionLayoutResolution resolution) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 88),
-      child: SingleChildScrollView(
-        controller: _horizontalScrollController,
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: resolution.minimumBodyWidth,
-          child: DataTable(
-            columns: [
-              for (final field in widget.panel.fields)
-                DataColumn(label: Text(field.label)),
-            ],
-            rows: [
-              for (final row in widget.rows)
-                DataRow(
-                  key: ValueKey(row['i']),
-                  selected: widget.selectedId == row['i'],
-                  onSelectChanged: (_) => widget.onSelectRow(row['i'] as Object),
-                  cells: [
-                    for (final field in widget.panel.fields)
-                      DataCell(Text(row[field.key]?.toString() ?? '')),
-                  ],
+    // Both sections have the same vertical owner and fixed row heights.
+    // Only the non-ID section moves horizontally.
+    final fields = widget.panel.fields;
+    final pinned = fields.length > 1 && fields.first.key == 'i';
+    final columns = fields.skip(pinned ? 1 : 0);
+    final height = 32 + MediaQuery.textScalerOf(context).scale(24);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final idWidth = pinned
+            ? (constraints.maxWidth * .32).clamp(0.0, 150.0)
+            : 0.0;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 88),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (pinned)
+                SizedBox(
+                  width: idWidth,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: height,
+                        child: Center(child: Text(fields.first.label)),
+                      ),
+                      for (final row in widget.rows)
+                        SizedBox(
+                          height: height,
+                          child: InkWell(
+                            onTap: () => widget.onSelectRow(row['i'] as Object),
+                            child: Row(
+                              children: [
+                                if (row['i'] == widget.selectedId)
+                                  const Icon(Icons.check, size: 16),
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('${row['i']}'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _horizontal,
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: resolution.minimumBodyWidth - idWidth,
+                    ),
+                    child: DataTable(
+                      showCheckboxColumn: false,
+                      headingRowHeight: height,
+                      dataRowMinHeight: height,
+                      dataRowMaxHeight: height,
+                      columns: [
+                        for (final field in columns)
+                          DataColumn(label: Text(field.label)),
+                      ],
+                      rows: [
+                        for (final row in widget.rows)
+                          DataRow(
+                            key: ValueKey(row['i']),
+                            selected: widget.selectedId == row['i'],
+                            onSelectChanged: (_) =>
+                                widget.onSelectRow(row['i'] as Object),
+                            cells: [
+                              for (final field in columns)
+                                DataCell(
+                                  Text(row[field.key]?.toString() ?? ''),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

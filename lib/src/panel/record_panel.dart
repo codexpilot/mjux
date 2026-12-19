@@ -96,16 +96,6 @@ class _RecordPanelState extends State<RecordPanel> {
     final definition = _owner.surfaces[destination.viewKey]!;
     final geometry = widget.geometry;
 
-    // Collect pin source fields from all panels with dimensional selectors
-    final pinSourceFields = <String>{};
-    for (final panel in _owner.panels.values) {
-      for (final field in panel.fields) {
-        if (field.dimensionPins != null) {
-          pinSourceFields.addAll(field.dimensionPins!.values);
-        }
-      }
-    }
-
     return widget.registry.render(
       RendererRole.surface,
       definition.uix.i,
@@ -132,7 +122,7 @@ class _RecordPanelState extends State<RecordPanel> {
           'selectedRelatedMapId',
           'relatedGroup',
           'activePlacement',
-          ...pinSourceFields, // Add pin source fields (e.g., 'target_kind')
+          'collectionView',
         },
         builder: (context, state) {
           final panel = _owner.panels[state.activePanel]!;
@@ -275,17 +265,19 @@ class _RecordPanelState extends State<RecordPanel> {
                 if (shown.uix == jux.UIX.collectionPanel &&
                     shown.collectionView != null &&
                     !fromRelated) {
-                  final visibleWidth = constraints.maxWidth - left;
-                  final effectiveBar = workspace?.panelBar(shown.bar) ?? shown.bar;
+                  final visibleWidth = constraints.maxWidth;
+                  final effectiveBar =
+                      workspace?.panelBar(shown.bar) ?? shown.bar;
                   final barSpan = effectiveBar.span.toNum().toDouble();
-                  
+
                   // Get inherited capacity from workspace if available
                   final inheritedCapacity = workspace?.capacity;
-                  
+
                   // Get preference from WorkspaceController, fallback to defaultMode
-                  final preference = _owner.getCollectionViewPreference(shown.key) ??
+                  final preference =
+                      _owner.getCollectionViewPreference(shown.key) ??
                       shown.collectionView!.defaultMode;
-                  
+
                   final resolver = const jux.CollectionLayoutResolver();
                   layoutResolution = resolver.resolve(
                     visibleWidth: visibleWidth,
@@ -296,22 +288,25 @@ class _RecordPanelState extends State<RecordPanel> {
                   );
                 }
 
-                Widget body = BarLayout.active(
-                  bar: workspace?.panelBar(shown.bar) ?? shown.bar,
-                  child: _body(
-                    state,
-                    shown,
-                    fromCollection: fromCollection,
-                    fromRelated: fromRelated,
-                    collectionAsTable:
-                        Theme.of(context).platform == TargetPlatform.macOS &&
-                        !fromRelated &&
-                        slots?.collectionRole == 'major',
-                    layoutResolution: layoutResolution,
-                  ),
+                Widget body = _body(
+                  state,
+                  shown,
+                  fromCollection: fromCollection,
+                  fromRelated: fromRelated,
+                  collectionAsTable:
+                      Theme.of(context).platform == TargetPlatform.macOS &&
+                      !fromRelated &&
+                      slots?.collectionRole == 'major',
+                  layoutResolution: layoutResolution,
                 );
-                if (definition.bar case final bar?) {
-                  body = BarLayout.active(bar: bar, child: body);
+                if (layoutResolution == null) {
+                  body = BarLayout.active(
+                    bar: workspace?.panelBar(shown.bar) ?? shown.bar,
+                    child: body,
+                  );
+                  if (definition.bar case final bar?) {
+                    body = BarLayout.active(bar: bar, child: body);
+                  }
                 }
                 return widget.registry.render(
                   RendererRole.panel,
@@ -362,14 +357,22 @@ class _RecordPanelState extends State<RecordPanel> {
                             _ => true,
                           },
                           // View selector for adaptive collection views
-                          collectionView: !fromRelated ? shown.collectionView : null,
+                          collectionView: !fromRelated
+                              ? shown.collectionView
+                              : null,
                           resolution: !fromRelated ? layoutResolution : null,
-                          currentPreference: !fromRelated && shown.collectionView != null
+                          currentPreference:
+                              !fromRelated && shown.collectionView != null
                               ? _owner.getCollectionViewPreference(shown.key)
                               : null,
-                          onViewPreferenceChanged: !fromRelated && shown.collectionView != null
+                          onViewPreferenceChanged:
+                              !fromRelated && shown.collectionView != null
                               ? (preference) {
-                                  _owner.setCollectionViewPreference(shown.key, preference);
+                                  _owner.setCollectionViewPreference(
+                                    state,
+                                    shown.key,
+                                    preference,
+                                  );
                                 }
                               : null,
                         ),
@@ -559,13 +562,20 @@ class _RecordPanelState extends State<RecordPanel> {
 
       // Use new adaptive CollectionViewBody if collectionView is defined
       // Related panels use legacy rendering (always List mode)
-      if (panel.collectionView != null && !fromRelated && layoutResolution != null) {
+      if (panel.collectionView != null &&
+          !fromRelated &&
+          layoutResolution != null) {
         return CollectionViewBody(
           panel: panel,
           rows: rows,
           selectedId: state.selectedRecord?['i'],
           onSelectRow: (id) {
-            _command(state, 'select_row', id: id, fromCollection: fromCollection);
+            _command(
+              state,
+              'select_row',
+              id: id,
+              fromCollection: fromCollection,
+            );
           },
           registry: registry,
           resolution: layoutResolution,
@@ -697,7 +707,14 @@ class _RecordPanelState extends State<RecordPanel> {
           router: _owner.router,
           handle: state.handle,
           visit: visit,
-          interests: {'field.$code'},
+          interests: {
+            'field.$code',
+            for (final field in panel.fields)
+              if (field.key == code)
+                for (final source
+                    in field.dimensionPins?.values ?? const <String>[])
+                  'field.$source',
+          },
           builder: (context, current) => current.currentVisit == visit
               ? build(current.draftRecord!)
               : const SizedBox.shrink(),
@@ -706,6 +723,18 @@ class _RecordPanelState extends State<RecordPanel> {
         onChanged: (code, value) =>
             _owner.updateField(state, visit, code, value),
         dimensionSets: widget.host.dimensionSets,
+        pendingChoices: (field) => state.typeChoices(visit, field),
+        canApply: (field, original, pins) {
+          final record = state.draftRecord;
+          return mounted &&
+              state == _owner.active &&
+              state.currentVisit == visit &&
+              !state.isSaving &&
+              _permitted('save') &&
+              record != null &&
+              record[field.key] == original &&
+              pins.entries.every((pin) => record[pin.key] == pin.value);
+        },
       ),
     );
   }
