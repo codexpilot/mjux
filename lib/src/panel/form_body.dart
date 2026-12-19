@@ -26,6 +26,7 @@ class FormBody extends StatelessWidget {
     this.isSaving = false,
     this.registry = const RendererRegistry.defaults(),
     this.bindField,
+    this.dimensionSets = const {},
   });
 
   final RendererRegistry registry;
@@ -41,14 +42,46 @@ class FormBody extends StatelessWidget {
   final bool isSaving;
   final void Function(String field, Object? value) onChanged;
 
+  /// Optional dimension sets for dimensional_typex_selector controls.
+  final Map<String, jux.DimensionSet> dimensionSets;
+
   /// An incomplete table type cannot be submitted as an explicit null.
-  static bool canSave(jux.PanelDef panel, Map<String, dynamic> record) =>
-      !panel.fields.any(
-        (field) =>
-            field.control == 'dimensional_typex_selector' &&
-            field.canEdit(recordId: record['i']) &&
-            record[field.key] == null,
-      );
+  /// For QueryX, both target_kind and qtx must be set before saving.
+  static bool canSave(jux.PanelDef panel, Map<String, dynamic> record) {
+    // Check all dimensional_typex_selector fields are non-null
+    final hasPendingTypeX = panel.fields.any(
+      (field) =>
+          field.control == 'dimensional_typex_selector' &&
+          field.canEdit(recordId: record['i']) &&
+          record[field.key] == null,
+    );
+    if (hasPendingTypeX) return false;
+
+    // For QueryX, enforce that qtx is compatible with target_kind
+    // by requiring both to be set
+    if (panel.dataSchemaRef == 'queryx') {
+      final targetKindField = panel.fields
+          .where((f) => f.key == 'target_kind')
+          .firstOrNull;
+      final qtxField = panel.fields
+          .where((f) => f.key == 'qtx')
+          .firstOrNull;
+
+      if (targetKindField != null &&
+          qtxField != null &&
+          targetKindField.canEdit(recordId: record['i']) &&
+          qtxField.canEdit(recordId: record['i'])) {
+        // Both fields exist and are editable
+        // Block saving if either is null, ensuring qtx is reselected
+        // after target_kind changes
+        if (record['target_kind'] == null || record['qtx'] == null) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -148,17 +181,42 @@ class FormBody extends StatelessWidget {
           enabled: !field.readOnly,
           onChanged: update,
         );
-      case 'dimensional_typex_selector' when field.key == 'ttx':
+      case 'dimensional_typex_selector':
+        // Version 3: Check if field has dimension set binding
+        final dimSetName = field.dimensionSet;
+        final dimSet = dimSetName != null ? dimensionSets[dimSetName] : null;
+
+        // Collect pin values from record
+        Map<String, String>? pinValues;
+        if (field.dimensionPins != null && field.dimensionPins!.isNotEmpty) {
+          pinValues = {};
+          for (final entry in field.dimensionPins!.entries) {
+            final axisKey = entry.key;
+            final fieldKey = entry.value;
+            final value = record[fieldKey];
+            if (value != null && value is String) {
+              pinValues[axisKey] = value;
+            }
+          }
+        }
+
+        // Determine group: from dimension set or legacy field-specific
+        final group = dimSet?.typexGroup ?? (field.key == 'ttx' ? 4 : 0);
+
         return DimensionalTypeXSelector(
           client: client,
-          group: 4,
+          group: group,
           value: _selectorInt(value),
           label: field.label,
           enabled: !field.readOnly,
           onChanged: update,
           validator: field.readOnly
               ? null
-              : (id) => id == null ? 'Choose a valid table type.' : null,
+              : (id) => id == null ? 'Choose a valid type.' : null,
+          dimensionSet: dimSet,
+          dimensionStyle: field.dimensionStyle,
+          dimensionPins: field.dimensionPins,
+          pinValues: pinValues,
         );
       case 'typex_selector':
         final group = switch (field.key) {
