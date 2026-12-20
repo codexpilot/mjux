@@ -128,33 +128,57 @@ class FormBody extends StatelessWidget {
         !field.canEdit(recordId: record['i'], saving: isSaving)) {
       // The persisted ID remains visible even if the owner is no longer
       // available in the active choices. No lookup can block unrelated edits.
-      return InputDecorator(
-        decoration: InputDecoration(
-          labelText: field.label,
-          border: const OutlineInputBorder(),
-          suffixIcon: const Icon(Icons.lock_outline),
-        ),
-        child: SelectableText(value?.toString() ?? ''),
+      return Builder(
+        builder: (context) {
+          final binding = UxBindingScope.maybeOf(context);
+          final labelText = binding != null
+              ? resolveName(context, binding.textRef)
+              : field.label;
+          return InputDecorator(
+            decoration: InputDecoration(
+              labelText: labelText,
+              border: const OutlineInputBorder(),
+              suffixIcon: const Icon(Icons.lock_outline),
+            ),
+            child: SelectableText(value?.toString() ?? ''),
+          );
+        },
       );
     }
     if (field.key == 'dxi' && field.control != 'display') {
       if (client case JuxWindow(domain: final domain?)) {
-        return TextFormField(
-          initialValue: domain.name,
-          readOnly: true,
-          decoration: const InputDecoration(
-            labelText: 'Domain',
-            border: OutlineInputBorder(),
-          ),
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : 'Domain';
+            return TextFormField(
+              initialValue: domain.name,
+              readOnly: true,
+              decoration: InputDecoration(
+                labelText: labelText,
+                border: const OutlineInputBorder(),
+              ),
+            );
+          },
         );
       }
-      return DomainSelector(
-        client: client,
-        value: _selectorInt(value),
-        label: field.label,
-        channelId: channelId,
-        readOnly: field.readOnly,
-        onChanged: update,
+      return Builder(
+        builder: (context) {
+          final binding = UxBindingScope.maybeOf(context);
+          final labelText = binding != null
+              ? resolveName(context, binding.textRef)
+              : field.label;
+          return DomainSelector(
+            client: client,
+            value: _selectorInt(value),
+            label: labelText,
+            channelId: channelId,
+            readOnly: field.readOnly,
+            onChanged: update,
+          );
+        },
       );
     }
     switch (field.control) {
@@ -165,23 +189,42 @@ class FormBody extends StatelessWidget {
           'parent_query':
         final lookups = client;
         if (lookups is! IAuthoringLookups) {
-          return Text('Lookup unavailable for ${field.label}.');
+          return Builder(
+            builder: (context) {
+              final binding = UxBindingScope.maybeOf(context);
+              final labelText = binding != null
+                  ? resolveName(context, binding.textRef)
+                  : field.label;
+              return Text('Lookup unavailable for $labelText.');
+            },
+          );
         }
-        return _MetadataPicker(
-          key: ValueKey((field.key, field.control)),
-          source: lookups as IAuthoringLookups,
-          kind: field.control,
-          label: field.label,
-          value: value,
-          requiredValue:
-              field.key == 'mxi' || field.key == 'txi' || field.key == 'dt',
-          excludeId:
-              field.control == 'parent_query' ||
-                  field.control == 'parent_models'
-              ? record['i']
-              : null,
-          enabled: !field.readOnly,
-          onChanged: update,
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : field.label;
+            // Use semantic path for picker key (stable across translations)
+            // Format: ('choose', panel.key, field.key)
+            final pickerKey = ('choose', panel.key, field.key);
+            return _MetadataPicker(
+              key: ValueKey(pickerKey),
+              source: lookups as IAuthoringLookups,
+              kind: field.control,
+              label: labelText,
+              value: value,
+              requiredValue:
+                  field.key == 'mxi' || field.key == 'txi' || field.key == 'dt',
+              excludeId:
+                  field.control == 'parent_query' ||
+                      field.control == 'parent_models'
+                  ? record['i']
+                  : null,
+              enabled: !field.readOnly,
+              onChanged: update,
+            );
+          },
         );
       case 'dimensional_typex_selector':
         final dimSet =
@@ -199,25 +242,38 @@ class FormBody extends StatelessWidget {
         };
         final group = dimSet?.typexGroup ?? 4;
 
-        return DimensionalTypeXSelector(
-          key: ValueKey((field.key, 'typex_selector')),
-          client: client,
-          group: group,
-          value: _selectorInt(value),
-          label: field.label,
-          enabled: !field.readOnly,
-          onChanged: update,
-          validator: field.readOnly
-              ? null
-              : (id) => id == null || !field.matchesPins(record)
-                    ? 'Choose a valid type.'
-                    : null,
-          pendingChoices: pendingChoices?.call(field.key),
-          canApply: () => canApply?.call(field, value, sources) ?? true,
-          dimensionSet: dimSet,
-          dimensionStyle: field.dimensionStyle,
-          dimensionPins: field.dimensionPins,
-          pinValues: pinValues,
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : field.label;
+            final validatorMsg = resolveSharedMessage(
+              context,
+              'validation.chooseValidType',
+              fallback: 'Choose a valid type.',
+            );
+            return DimensionalTypeXSelector(
+              key: ValueKey((field.key, 'typex_selector')),
+              client: client,
+              group: group,
+              value: _selectorInt(value),
+              label: labelText,
+              enabled: !field.readOnly,
+              onChanged: update,
+              validator: field.readOnly
+                  ? null
+                  : (id) => id == null || !field.matchesPins(record)
+                        ? validatorMsg
+                        : null,
+              pendingChoices: pendingChoices?.call(field.key),
+              canApply: () => canApply?.call(field, value, sources) ?? true,
+              dimensionSet: dimSet,
+              dimensionStyle: field.dimensionStyle,
+              dimensionPins: field.dimensionPins,
+              pinValues: pinValues,
+            );
+          },
         );
       case 'typex_selector':
         final group = switch (field.key) {
@@ -228,53 +284,102 @@ class FormBody extends StatelessWidget {
           'qtx' => 8,
           _ => throw FormatException('No TypeX group for ${field.key}.'),
         };
-        return TypeXSelector(
-          client: client,
-          group: group,
-          value: _selectorInt(value),
-          label: field.label,
-          enabled: !field.readOnly,
-          showId: false,
-          onChanged: update,
-          validator: (id) => id == null ? 'Choose a type.' : null,
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : field.label;
+            final validatorMsg = resolveSharedMessage(
+              context,
+              'validation.chooseType',
+              fallback: 'Choose a type.',
+            );
+            return TypeXSelector(
+              client: client,
+              group: group,
+              value: _selectorInt(value),
+              label: labelText,
+              enabled: !field.readOnly,
+              showId: false,
+              onChanged: update,
+              validator: (id) => id == null ? validatorMsg : null,
+            );
+          },
         );
       case 'target_kind':
-        return DropdownButtonFormField<String>(
-          initialValue: value as String?,
-          decoration: InputDecoration(
-            labelText: field.label,
-            border: const OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(value: 'system', child: Text('System')),
-            DropdownMenuItem(value: 'table', child: Text('Table')),
-            DropdownMenuItem(value: 'model', child: Text('Model')),
-          ],
-          validator: (value) => value == null ? 'Choose a target.' : null,
-          onChanged: field.readOnly
-              ? null
-              : (value) {
-                  update(value);
-                  if (value != 'table') {
-                    onChanged('table_id', null);
-                  }
-                  if (value != 'model') {
-                    onChanged('model_id', null);
-                  }
-                },
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : field.label;
+            final systemLabel = resolveSharedMessage(
+              context,
+              'option.targetKind.system',
+              fallback: 'System',
+            );
+            final tableLabel = resolveSharedMessage(
+              context,
+              'option.targetKind.table',
+              fallback: 'Table',
+            );
+            final modelLabel = resolveSharedMessage(
+              context,
+              'option.targetKind.model',
+              fallback: 'Model',
+            );
+            final validatorMsg = resolveSharedMessage(
+              context,
+              'validation.chooseTarget',
+              fallback: 'Choose a target.',
+            );
+            return DropdownButtonFormField<String>(
+              initialValue: value as String?,
+              decoration: InputDecoration(
+                labelText: labelText,
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(value: 'system', child: Text(systemLabel)),
+                DropdownMenuItem(value: 'table', child: Text(tableLabel)),
+                DropdownMenuItem(value: 'model', child: Text(modelLabel)),
+              ],
+              validator: (value) => value == null ? validatorMsg : null,
+              onChanged: field.readOnly
+                  ? null
+                  : (value) {
+                      update(value);
+                      if (value != 'table') {
+                        onChanged('table_id', null);
+                      }
+                      if (value != 'model') {
+                        onChanged('model_id', null);
+                      }
+                    },
+            );
+          },
         );
       case 'toggle':
-        return SwitchListTile(
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(field.label),
-          value:
-              value == 1 ||
-              value == BigInt.one ||
-              value == true ||
-              (field.key == 'a' && value == null && record['i'] == 0),
-          onChanged: field.readOnly
-              ? null
-              : (enabled) => update(enabled ? 1 : 0),
+        return Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final labelText = binding != null
+                ? resolveName(context, binding.textRef)
+                : field.label;
+            return SwitchListTile(
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(labelText),
+              value:
+                  value == 1 ||
+                  value == BigInt.one ||
+                  value == true ||
+                  (field.key == 'a' && value == null && record['i'] == 0),
+              onChanged: field.readOnly
+                  ? null
+                  : (enabled) => update(enabled ? 1 : 0),
+            );
+          },
         );
       case 'display' ||
           'text' ||

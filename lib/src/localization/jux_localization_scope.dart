@@ -103,6 +103,29 @@ final _defaultBundledPacks = [
       'validation.chooseType': 'Choose a type.',
       'validation.chooseTarget': 'Choose a target.',
       'validation.chooseValidType': 'Choose a valid type.',
+      
+      // Target kind options
+      'option.targetKind.system': 'System',
+      'option.targetKind.table': 'Table',
+      'option.targetKind.model': 'Model',
+      
+      // Auxiliary source messages
+      'source.loadFailed': 'Could not load related records.',
+      'source.retry': 'Retry',
+      'source.noRecords': 'No related records',
+      'source.mayBeTruncated': 'Results may be incomplete.',
+      
+      // Change password dialog
+      'password.title': 'Change password',
+      'password.currentLabel': 'Current password',
+      'password.newLabel': 'New password',
+      'password.confirmLabel': 'Confirm new password',
+      'password.errorEnterCurrent': 'Enter your current password.',
+      'password.errorLength': 'Use at least 8 characters and at most 72 UTF-8 bytes.',
+      'password.errorMismatch': 'Passwords do not match.',
+      'password.errorFailed': 'Could not change password. {error}',
+      'password.saving': 'Saving…',
+      'password.change': 'Change password',
     },
   }),
 ];

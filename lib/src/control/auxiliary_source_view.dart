@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../localization/message_resolver.dart';
+
 /// Presentation state supplied by a host that resolves a configured source.
 enum AuxiliarySourceStatus { loading, loaded, failed }
 
@@ -25,6 +27,27 @@ class AuxiliarySourceView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loadFailedMsg = resolveSharedMessage(
+      context,
+      'source.loadFailed',
+      fallback: 'Could not load related records.',
+    );
+    final retryMsg = resolveSharedMessage(
+      context,
+      'source.retry',
+      fallback: 'Retry',
+    );
+    final noRecordsMsg = resolveSharedMessage(
+      context,
+      'source.noRecords',
+      fallback: 'No related records',
+    );
+    final truncatedMsg = resolveSharedMessage(
+      context,
+      'source.mayBeTruncated',
+      fallback: 'Results may be incomplete.',
+    );
+    
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -39,8 +62,8 @@ class AuxiliarySourceView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Could not load related records.'),
-                TextButton(onPressed: onRetry, child: const Text('Retry')),
+                Text(loadFailedMsg),
+                TextButton(onPressed: onRetry, child: Text(retryMsg)),
               ],
             ),
             AuxiliarySourceStatus.loaded => Column(
@@ -48,10 +71,10 @@ class AuxiliarySourceView extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (labels.isEmpty)
-                  const Text('No related records')
+                  Text(noRecordsMsg)
                 else
                   for (final label in labels) Text(label),
-                if (mayBeTruncated) const Text('Results may be incomplete.'),
+                if (mayBeTruncated) Text(truncatedMsg),
               ],
             ),
           },

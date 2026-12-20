@@ -2,6 +2,8 @@ import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
 import 'auxiliary_source_view.dart';
 
 /// Resolves one configured inspection source for the current selection.
@@ -12,6 +14,7 @@ class RelatedSourceSection extends StatefulWidget {
     required this.source,
     required this.record,
     required this.channelId,
+    this.panelKey,
   });
 
   final Future<RelatedLabels> Function({
@@ -23,6 +26,10 @@ class RelatedSourceSection extends StatefulWidget {
   final jux.RelatedSourceDef source;
   final Map<String, dynamic> record;
   final int channelId;
+  
+  /// Optional panel key for text reference resolution.
+  /// When provided, the source title is resolved from localization.
+  final String? panelKey;
 
   @override
   State<RelatedSourceSection> createState() => _RelatedSourceSectionState();
@@ -78,11 +85,45 @@ class _RelatedSourceSectionState extends State<RelatedSourceSection> {
   }
 
   @override
-  Widget build(BuildContext context) => AuxiliarySourceView(
-    title: widget.source.displayLabel,
-    status: _status,
-    labels: _labels,
-    mayBeTruncated: _mayBeTruncated,
-    onRetry: _load,
-  );
+  Widget build(BuildContext context) {
+    // Resolve title from binding when panelKey is available
+    if (widget.panelKey != null) {
+      final textRef = widget.source.textReference(widget.panelKey!);
+      final target = jux.UxTargetPath.build([
+        'panel',
+        widget.panelKey!,
+        'source',
+        widget.source.key,
+      ]);
+      final binding = UxBinding(target: target, textRef: textRef);
+      
+      return UxBindingScope(
+        binding: binding,
+        child: Builder(
+          builder: (context) {
+            final binding = UxBindingScope.maybeOf(context);
+            final title = binding != null
+                ? resolveName(context, binding.textRef)
+                : widget.source.displayLabel;
+            return AuxiliarySourceView(
+              title: title,
+              status: _status,
+              labels: _labels,
+              mayBeTruncated: _mayBeTruncated,
+              onRetry: _load,
+            );
+          },
+        ),
+      );
+    }
+    
+    // Fallback to displayLabel when panelKey not provided
+    return AuxiliarySourceView(
+      title: widget.source.displayLabel,
+      status: _status,
+      labels: _labels,
+      mayBeTruncated: _mayBeTruncated,
+      onRetry: _load,
+    );
+  }
 }
