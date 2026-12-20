@@ -1,0 +1,106 @@
+# MJUX
+
+MJUX provides shared Flutter UI components, workspace management, and controls for AIX applications.
+
+## Overview
+
+MJUX is a Flutter package providing:
+- **Application Shell:** Sign-in flow, domain selection, and authenticated workspace
+- **Workspace Management:** Navigation, dock preferences, and window geometry
+- **Panel System:** Collection view, inspection view, and form panels with toolbars
+- **UI Controls:** Selectors, labels, dialogs, and data renderers
+- **State Routing:** Typed StateRouter observers and renderer framework
+
+## Quick Start
+
+Place the MJUX checkout next to JCore in your workspace:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+```
+
+## Usage
+
+Import MJUX in your Flutter application:
+
+```dart
+import 'package:mjux/mjux.dart';
+```
+
+MJUX works with **JCore** for application state, record drafts, and data access.
+
+## Example
+
+Run the Hello World example:
+
+```bash
+cd example/
+flutter test
+flutter run -d macos
+```
+
+The example renders a single MJUX panel without requiring a server or database.
+
+## Architecture
+
+| Component | Purpose |
+|-----------|---------|
+| [app/](lib/src/app/) | Sign-in, domain selection, authenticated window |
+| [workspace/](lib/src/workspace/) | Navigation, host actions, dock preferences |
+| [panel/](lib/src/panel/) | Collection, Inspection, Form panels with toolbars |
+| [control/](lib/src/control/) | Selectors, labels, password dialog, data display |
+| [renderer/](lib/src/renderer/) | StateRouter observers and renderer selection |
+
+## Documentation
+
+- **[API Documentation](doc/api/README.md)**
+- **[Architecture Guide](doc/architecture/README.md)**
+- **[StateRouter Usage Guide](doc/staterouter-usage-guide.md)**
+- **[Feature Record](doc/feature/README.md)**
+- **[Development Plan](doc/plan/README.md)**
+
+See [doc/README.md](doc/README.md) for detailed documentation.
+
+## Recent Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed changes.
+
+### Latest Updates
+- ✅ **Performance Optimization:** Extracted `PanelTopBar` outside `StateRenderer`
+  - Collection view toggle no longer triggers full panel rebuild
+  - Panel body preserves state during toolbar interactions
+  - Improved UI responsiveness in record workspace
+
+## Testing
+
+Run all tests:
+```bash
+flutter test
+```
+
+Verify code quality:
+```bash
+flutter analyze
+```
+
+## Integration
+
+MJUX is used by:
+- **ContextStudio:** MetaX metadata editor
+- **Dataset:** Runtime client application (planned)
+
+## Dependencies
+
+MJUX integrates with:
+- **JCore:** State management and data access
+- **Flutter Material:** UI framework
+
+## Development Guidelines
+
+See [doc/mjux-development-guideline.md](doc/mjux-development-guideline.md) for coding standards and contribution guidelines.
+
+## License
+
+See repository root for license information.
