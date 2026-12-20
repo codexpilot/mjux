@@ -162,23 +162,12 @@ class JuxFormatter {
 
   String matches(int count, String tag) {
     final n = argument(count, tag);
+    // Burmese, Chinese and Thai have a single plural category, so `other`
+    // always applies. Omitting `one` would make intl throw for these locales.
     return switch (tag.split('-').first) {
-      'fr' => Intl.plural(
-        count,
-        locale: 'fr',
-        one: '$n résultat',
-        other: '$n résultats',
-      ),
-      'ar' => Intl.plural(
-        count,
-        locale: 'ar',
-        zero: 'لا نتائج',
-        one: 'نتيجة واحدة',
-        two: 'نتيجتان',
-        few: '$n نتائج',
-        many: '$n نتيجة',
-        other: '$n نتيجة',
-      ),
+      'my' => '$n ကိုက်ညီမှု',
+      'zh' => '$n 个匹配',
+      'th' => '$n รายการที่ตรงกัน',
       _ => Intl.plural(
         count,
         locale: 'en',
