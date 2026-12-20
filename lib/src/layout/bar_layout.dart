@@ -113,6 +113,8 @@ class BarLayout extends StatefulWidget {
     required this.children,
     this.resizable = false,
     this.surfaceKey,
+    this.initialWeights,
+    this.onWeightsChanged,
   }) : _fillSingle = false,
        assert(
          !resizable ||
@@ -125,6 +127,8 @@ class BarLayout extends StatefulWidget {
     : children = [BarItem(bar: bar, child: child)],
       resizable = false,
       surfaceKey = null,
+      initialWeights = null,
+      onWeightsChanged = null,
       _fillSingle = true;
 
   final bool _fillSingle;
@@ -136,6 +140,14 @@ class BarLayout extends StatefulWidget {
 
   /// Stable owning Surface key used to scope this row's saved weights.
   final String? surfaceKey;
+
+  /// In-memory weights supplied by an owning Surface when no preference store
+  /// is available. The owner can keep them while this row is temporarily
+  /// removed from the visible layout.
+  final Map<String, double>? initialWeights;
+
+  /// Reports committed in-memory weights or `null` when reset.
+  final ValueChanged<Map<String, double>?>? onWeightsChanged;
 
   /// Reveal a collapsed field when the surrounding Form reports an error.
   static void reveal(BuildContext context) {
@@ -170,6 +182,8 @@ class _BarLayoutState extends State<BarLayout> {
       return _ResizableBarLayout(
         surfaceKey: widget.surfaceKey!,
         children: widget.children,
+        initialWeights: widget.initialWeights,
+        onWeightsChanged: widget.onWeightsChanged,
       );
     }
     final workspace = WorkspaceBars.maybeOf(context);
@@ -230,10 +244,17 @@ class _BarLayoutState extends State<BarLayout> {
 }
 
 class _ResizableBarLayout extends StatefulWidget {
-  const _ResizableBarLayout({required this.surfaceKey, required this.children});
+  const _ResizableBarLayout({
+    required this.surfaceKey,
+    required this.children,
+    this.initialWeights,
+    this.onWeightsChanged,
+  });
 
   final String surfaceKey;
   final List<BarItem> children;
+  final Map<String, double>? initialWeights;
+  final ValueChanged<Map<String, double>?>? onWeightsChanged;
 
   @override
   State<_ResizableBarLayout> createState() => _ResizableBarLayoutState();
@@ -349,7 +370,10 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
 
   List<double> _weights(List<BarItem> children) {
     final stored =
-        _previewWeights ?? _preferences?.weightsFor(widget.surfaceKey);
+        _previewWeights ??
+        (_preferences == null
+            ? widget.initialWeights
+            : _preferences!.weightsFor(widget.surfaceKey));
     // An all-zero definition shares the surplus equally. Use those same
     // effective weights for drawing and resizing, including a restored pane.
     final equal = widget.children.every(
@@ -426,7 +450,9 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
       final weights = _weights(visibleItems);
       final savedWeights =
           _previewWeights ??
-          workspace?.panelPreferences?.weightsFor(widget.surfaceKey) ??
+          (workspace?.panelPreferences == null
+              ? widget.initialWeights
+              : workspace!.panelPreferences!.weightsFor(widget.surfaceKey)) ??
           const <String, double>{};
       final weightTotal = weights.fold<double>(
         0,
@@ -492,6 +518,8 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
           final controller = workspace?.panelPreferences;
           if (controller != null) {
             unawaited(controller.setWeights(widget.surfaceKey, next));
+          } else {
+            widget.onWeightsChanged?.call(next);
           }
         }
       }
@@ -503,7 +531,14 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
         _dragWidths = null;
         _dragMinimums = null;
         _dragWeights = null;
-        if (preview == null || controller == null) return;
+        if (preview == null) return;
+        if (controller == null) {
+          widget.onWeightsChanged?.call(preview);
+          if (widget.onWeightsChanged != null && mounted) {
+            setState(() => _previewWeights = null);
+          }
+          return;
+        }
         await controller.setWeights(widget.surfaceKey, preview);
         if (mounted) setState(() => _previewWeights = null);
       }
@@ -514,6 +549,7 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
         _dragWidths = null;
         _dragMinimums = null;
         _dragWeights = null;
+        widget.onWeightsChanged?.call(null);
         await workspace?.panelPreferences?.resetSurface(widget.surfaceKey);
       }
 

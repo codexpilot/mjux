@@ -8,9 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 - Completed the shared JUX message packs for English (`en`), Burmese (`my`), Chinese (`zh`), and Thai (`th`), including the remaining validation, selector, workspace, password, and related-record strings.
+- Added `JuxSurfaceLayout`, which renders all six JCore Surface arrangements and persists independent horizontal and center-stack split weights.
+- Added minimum-fit fallback that shows the active Panel alone while retaining other Panel widget state offstage through width and height changes.
+- Added required, unique host-owned logical identities for Panel and column splitters, preserved local column weights across fallback, retained parked viewport dimensions, and excluded parked Panel controls from focus.
 
 ### Fixed
 - Deferred dimensional selector text-controller synchronization until after build, avoiding a form state update during build when its selected value changes.
+- Kept the minor Panel at its minimum width in Dual major/minor so the major Panel receives all remaining width.
+- Kept center splitter IDs based on host-provided logical Panel identities rather than physical slot positions.
+- Applied external center-split preference changes and based keyboard and drag adjustments on the currently visible divider position.
+- Accumulated center-divider drag deltas within each frame and ignored preference notifications for other Surfaces.
 
 ### Changed
 - **Performance Optimization:** Extracted `PanelTopBar` widget outside `StateRenderer` in `RecordPanel`

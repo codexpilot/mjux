@@ -3,6 +3,7 @@ library;
 
 export 'src/app/jux_app.dart';
 export 'src/layout/bar_layout.dart';
+export 'src/layout/surface_panel_layout.dart';
 export 'src/workspace/adaptive_workspace_renderer.dart';
 export 'src/workspace/dock_geometry.dart';
 export 'src/workspace/dock_placement.dart';

@@ -61,6 +61,21 @@ Related labels use `loadLabels: window.resolveRelatedLabels`. The password
 dialog accepts only `onSubmit: window.changePassword`. A read-only example
 can supply catalog data without implementing an account operation.
 
+## Surface layouts
+
+[`JuxSurfaceLayout`](../../lib/src/layout/surface_panel_layout.dart) renders
+the six JCore `SurfaceLayoutKind` arrangements. Supply a stable `surfaceKey`,
+map each slot to a widget in `panels`, and provide unique logical IDs in
+`panelIdentities` and `columnIdentities`. In the four-Panel layout, the
+`centerColumn` column contains the `center` and `subpanel` slots. Its height
+divider works independently of the column dividers.
+
+Let users choose an `activeSlot` when the full layout cannot fit. If width
+runs short, that Panel fills the Surface. If only the center stack is too
+short, the side Panels stay visible. Hidden Panels stay mounted and release
+keyboard focus. In the major/minor layout, `majorOnLeading` controls the
+order and the minor Panel keeps its minimum width.
+
 ## Panels and controls
 
 [`BarLayout`](../../lib/src/layout/bar_layout.dart) places each `BarItem`

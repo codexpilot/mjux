@@ -1,0 +1,665 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:jcore/data.dart' show Numeric;
+import 'package:jcore/jux.dart'
+    show
+        Bar,
+        IBar,
+        SurfaceLayoutColumn,
+        SurfaceLayoutDefinition,
+        SurfaceLayoutKind,
+        UxTargetPath,
+        UxTextReference;
+
+import '../localization/jux_localization_scope.dart';
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+import '../workspace/workspace_layout_preferences.dart';
+import 'bar_layout.dart';
+
+/// Composes app-owned Panel widgets using a shared JCore Surface layout.
+///
+/// A layout definition owns slot geometry. The host owns the widgets, labels,
+/// route state and commands assigned to those slots. [activeSlot] selects the
+/// Panel shown alone when the requested arrangement does not fit. Panels that
+/// leave the visible arrangement stay mounted offstage so local scroll and
+/// editor state survive layout changes. Parked controls leave the focus tree
+/// and become focusable again when their Panel returns.
+class JuxSurfaceLayout extends StatefulWidget {
+  const JuxSurfaceLayout({
+    super.key,
+    required this.layout,
+    required this.surfaceKey,
+    required this.panels,
+    required this.columnIdentities,
+    required this.panelIdentities,
+    this.activeSlot,
+    this.panelLabels = const {},
+    this.panelTextReferences = const {},
+    this.minimumColumns = const {},
+    this.majorOnLeading = true,
+    this.initialCenterShare = .5,
+    this.minimumStackPaneExtent = 160,
+    this.centerDividerKey,
+  }) : assert(surfaceKey != ''),
+       assert(initialCenterShare > 0 && initialCenterShare < 1),
+       assert(minimumStackPaneExtent > 0);
+
+  final SurfaceLayoutKind layout;
+  final String surfaceKey;
+  final Map<String, Widget> panels;
+
+  /// The currently selected Panel, used when the full arrangement cannot fit.
+  /// The layout's first slot is selected when this is omitted or unavailable.
+  final String? activeSlot;
+
+  final Map<String, String> panelLabels;
+
+  /// Optional localized names used by dividers and accessibility semantics.
+  final Map<String, UxTextReference> panelTextReferences;
+
+  /// Optional larger minimum widths, keyed by Panel slot.
+  final Map<String, int> minimumColumns;
+
+  /// Stable semantic identities for horizontal splitters, keyed by geometry
+  /// column. Hosts can keep accessibility IDs independent of slot placement.
+  final Map<String, String> columnIdentities;
+
+  /// Stable Panel identities, keyed by geometry slot.
+  ///
+  /// MJUX uses these identities to retain Panel subtrees when a host moves the
+  /// same logical Panel to another slot, and for stacked splitter targets.
+  final Map<String, String> panelIdentities;
+
+  /// Places the major Panel at the leading edge for the major/minor layout.
+  final bool majorOnLeading;
+  final double initialCenterShare;
+
+  /// Smallest usable height for each Panel in a vertical stack.
+  final double minimumStackPaneExtent;
+  final Key? centerDividerKey;
+
+  @override
+  State<JuxSurfaceLayout> createState() => _JuxSurfaceLayoutState();
+}
+
+class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
+  final Map<String, GlobalKey> _panelKeys = {};
+  final Map<String, Size> _lastPanelSizes = {};
+  final Map<String, Map<String, double>> _localColumnWeights = {};
+
+  GlobalKey _keyFor(String slot) {
+    final identity = _panelIdentity(slot);
+    return _panelKeys.putIfAbsent(
+      identity,
+      () => GlobalKey(debugLabel: 'jux-surface-${widget.surfaceKey}-$identity'),
+    );
+  }
+
+  Widget _panel(String slot, {bool parked = false}) => _RetainedSurfacePanel(
+    key: _keyFor(slot),
+    parked: parked,
+    child: widget.panels[slot]!,
+  );
+
+  @override
+  void didUpdateWidget(covariant JuxSurfaceLayout oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.surfaceKey != widget.surfaceKey) {
+      _panelKeys.clear();
+      _lastPanelSizes.clear();
+      _localColumnWeights.clear();
+    }
+  }
+
+  void _rememberPanelSizes() {
+    for (final entry in _panelKeys.entries) {
+      final renderObject = entry.value.currentContext?.findRenderObject();
+      if (renderObject is RenderBox && renderObject.hasSize) {
+        final size = renderObject.size;
+        if (size.width.isFinite && size.height.isFinite) {
+          _lastPanelSizes[entry.key] = size;
+        }
+      }
+    }
+  }
+
+  Size? _lastSizeFor(String slot) => _lastPanelSizes[_panelIdentity(slot)];
+
+  String _panelIdentity(String slot) {
+    final identity = widget.panelIdentities[slot];
+    if (identity == null || identity.trim().isEmpty) {
+      throw ArgumentError.value(
+        slot,
+        'panelIdentities',
+        'Missing logical Panel identity',
+      );
+    }
+    return identity;
+  }
+
+  String _columnIdentity(SurfaceLayoutColumn column) {
+    final identity = widget.columnIdentities[column.key];
+    if (identity == null || identity.trim().isEmpty) {
+      throw ArgumentError.value(
+        column.key,
+        'columnIdentities',
+        'Missing logical column identity',
+      );
+    }
+    return identity;
+  }
+
+  void _validateIdentities(SurfaceLayoutDefinition definition) {
+    if (!definition.slotKeys.every(widget.panels.containsKey)) {
+      throw ArgumentError.value(
+        widget.panels.keys,
+        'panels',
+        'Provide a Panel widget for every slot in the selected layout.',
+      );
+    }
+
+    final panelIdentities = <String>{};
+    for (final slot in widget.panels.keys) {
+      final identity = _panelIdentity(slot);
+      if (!panelIdentities.add(identity)) {
+        throw ArgumentError.value(
+          identity,
+          'panelIdentities',
+          'Logical Panel identities must be unique.',
+        );
+      }
+    }
+
+    final columnIdentities = <String>{};
+    for (final column in definition.columns) {
+      final identity = _columnIdentity(column);
+      if (!columnIdentities.add(identity)) {
+        throw ArgumentError.value(
+          identity,
+          'columnIdentities',
+          'Logical column identities must be unique.',
+        );
+      }
+    }
+  }
+
+  Widget _parkedPanel(String slot) {
+    final retainedSize = _lastSizeFor(slot);
+    final child = _panel(slot, parked: true);
+    if (retainedSize == null) return child;
+    return Positioned(
+      left: 0,
+      top: 0,
+      width: retainedSize.width,
+      height: retainedSize.height,
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _rememberPanelSizes();
+    final definition = SurfaceLayoutDefinition.forKind(widget.layout);
+    _validateIdentities(definition);
+    assert(
+      widget.panels.keys.every(
+        (slot) => widget.panelIdentities[slot]?.trim().isNotEmpty == true,
+      ),
+      'Provide a logical identity for every Panel widget.',
+    );
+    assert(
+      definition.columns.every(
+        (column) =>
+            widget.columnIdentities[column.key]?.trim().isNotEmpty == true,
+      ),
+      'Provide a logical identity for every resizable column.',
+    );
+    assert(
+      definition.slotKeys.every(widget.panels.containsKey),
+      'Provide one Panel widget for every slot in the Surface layout.',
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            widget.layout == SurfaceLayoutKind.dualMajorMinor &&
+                !widget.majorOnLeading
+            ? definition.columns.reversed.toList(growable: false)
+            : definition.columns;
+        final workspace = WorkspaceBars.maybeOf(context);
+        final compactWidth =
+            widget.layout != SurfaceLayoutKind.single &&
+            constraints.hasBoundedWidth &&
+            constraints.maxWidth < _minimumWidth(columns, workspace);
+        final activeSlot = _resolvedActiveSlot(definition);
+        final visibleSlots = compactWidth
+            ? <String>{activeSlot}
+            : definition.slotKeys.toSet();
+
+        Widget arrangement;
+        if (compactWidth) {
+          arrangement = SizedBox.expand(child: _panel(activeSlot));
+        } else if (widget.layout == SurfaceLayoutKind.single) {
+          arrangement = SizedBox.expand(child: _panel('primary'));
+        } else {
+          arrangement = BarLayout(
+            key: ValueKey('${widget.surfaceKey}-${widget.layout.name}-columns'),
+            surfaceKey: '${widget.surfaceKey}-${widget.layout.name}-columns',
+            // Minor stays at its configured minimum while major takes the
+            // remaining width. A draggable divider would violate that rule.
+            resizable: widget.layout != SurfaceLayoutKind.dualMajorMinor,
+            initialWeights:
+                _localColumnWeights['${widget.surfaceKey}-${widget.layout.name}-columns'],
+            onWeightsChanged: (weights) {
+              final key = '${widget.surfaceKey}-${widget.layout.name}-columns';
+              setState(() {
+                if (weights == null) {
+                  _localColumnWeights.remove(key);
+                } else {
+                  _localColumnWeights[key] = Map.of(weights);
+                }
+              });
+            },
+            children: [
+              for (final column in columns)
+                BarItem(
+                  layoutKey: _columnIdentity(column),
+                  textRef: _textReference(column.slots.first.key),
+                  bar: _columnBar(column, workspace),
+                  child: _columnContent(context, column, activeSlot),
+                ),
+            ],
+          );
+        }
+
+        final parkedSlots = widget.panels.keys
+            .where((slot) => !visibleSlots.contains(slot))
+            .toList(growable: false);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(child: arrangement),
+            for (final slot in parkedSlots) _parkedPanel(slot),
+          ],
+        );
+      },
+    );
+  }
+
+  String _resolvedActiveSlot(SurfaceLayoutDefinition definition) {
+    final requested = widget.activeSlot;
+    if (requested != null && definition.slotKeys.contains(requested)) {
+      return requested;
+    }
+    if (widget.layout == SurfaceLayoutKind.dualMajorMinor) {
+      return 'major';
+    }
+    return definition.slotKeys.first;
+  }
+
+  double _minimumWidth(
+    List<SurfaceLayoutColumn> columns,
+    WorkspaceBars? workspace,
+  ) => columns.fold<double>(0, (total, column) {
+    final bar = _columnBar(column, workspace);
+    return total + (bar.minCol * bar.span.toNum()).toDouble();
+  });
+
+  IBar _columnBar(SurfaceLayoutColumn column, WorkspaceBars? workspace) {
+    final requestedMinimum = column.slots.fold<int>(column.minCol, (
+      minimum,
+      slot,
+    ) {
+      final configured = widget.minimumColumns[slot.key];
+      return configured == null || configured < minimum ? minimum : configured;
+    });
+    return workspace?.panelBar(
+          Bar(minCol: requestedMinimum, weight: Numeric.from(column.weight)),
+        ) ??
+        Bar(minCol: requestedMinimum, weight: Numeric.from(column.weight));
+  }
+
+  Widget _columnContent(
+    BuildContext context,
+    SurfaceLayoutColumn column,
+    String activeSlot,
+  ) {
+    if (column.slots.length == 1) return _panel(column.slots.single.key);
+    assert(
+      column.slots.length == 2,
+      'Surface columns support two stacked Panels.',
+    );
+    final target =
+        UxBindingScope.maybeOf(context)?.target ??
+        UxTargetPath.build([
+          JuxLocalizationScope.of(context).appKey,
+          'surface',
+          widget.surfaceKey,
+        ]);
+    final topKey = column.slots[0].key;
+    final bottomKey = column.slots[1].key;
+    String labelFor(String key) => resolveName(context, _textReference(key));
+    final stackActiveSlot = activeSlot == topKey || activeSlot == bottomKey
+        ? activeSlot
+        : topKey;
+    return _VerticalSurfaceStack(
+      key: ValueKey('${widget.surfaceKey}-${widget.layout.name}-stack'),
+      dividerKey: widget.centerDividerKey,
+      preferenceKey: '${widget.surfaceKey}-${widget.layout.name}-stack',
+      target: target,
+      topKey: topKey,
+      bottomKey: bottomKey,
+      topIdentity: _panelIdentity(topKey),
+      bottomIdentity: _panelIdentity(bottomKey),
+      activeSlot: stackActiveSlot,
+      topLabel: labelFor(topKey),
+      bottomLabel: labelFor(bottomKey),
+      topFlex: column.slots[0].flex,
+      bottomFlex: column.slots[1].flex,
+      initialTopShare: widget.initialCenterShare,
+      minimumPaneExtent: widget.minimumStackPaneExtent,
+      top: _panel(topKey),
+      bottom: _panel(bottomKey),
+      parkedTop: _panel(topKey, parked: true),
+      parkedBottom: _panel(bottomKey, parked: true),
+      topSize: _lastSizeFor(topKey),
+      bottomSize: _lastSizeFor(bottomKey),
+    );
+  }
+
+  UxTextReference _textReference(String key) =>
+      widget.panelTextReferences[key] ??
+      UxTextReference.single('surfaceLayout.slot.$key', _label(key));
+
+  String _label(String key) => widget.panelLabels[key] ?? key;
+}
+
+class _RetainedSurfacePanel extends StatefulWidget {
+  const _RetainedSurfacePanel({
+    super.key,
+    required this.parked,
+    required this.child,
+  });
+
+  final bool parked;
+  final Widget child;
+
+  @override
+  State<_RetainedSurfacePanel> createState() => _RetainedSurfacePanelState();
+}
+
+class _RetainedSurfacePanelState extends State<_RetainedSurfacePanel> {
+  final FocusScopeNode _focusScope = FocusScopeNode();
+
+  @override
+  void didUpdateWidget(covariant _RetainedSurfacePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.parked && widget.parked) _focusScope.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusScope(
+    node: _focusScope,
+    child: ExcludeFocus(
+      excluding: widget.parked,
+      child: Offstage(offstage: widget.parked, child: widget.child),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _focusScope.dispose();
+    super.dispose();
+  }
+}
+
+class _VerticalSurfaceStack extends StatefulWidget {
+  const _VerticalSurfaceStack({
+    super.key,
+    this.dividerKey,
+    required this.preferenceKey,
+    required this.target,
+    required this.topKey,
+    required this.bottomKey,
+    required this.topIdentity,
+    required this.bottomIdentity,
+    required this.activeSlot,
+    required this.topLabel,
+    required this.bottomLabel,
+    required this.topFlex,
+    required this.bottomFlex,
+    required this.initialTopShare,
+    required this.minimumPaneExtent,
+    required this.top,
+    required this.bottom,
+    required this.parkedTop,
+    required this.parkedBottom,
+    required this.topSize,
+    required this.bottomSize,
+  });
+
+  final String preferenceKey;
+  final Key? dividerKey;
+  final UxTargetPath target;
+  final String topKey, bottomKey, topIdentity, bottomIdentity, activeSlot;
+  final String topLabel, bottomLabel;
+  final int topFlex, bottomFlex;
+  final double initialTopShare, minimumPaneExtent;
+  final Widget top, bottom, parkedTop, parkedBottom;
+  final Size? topSize, bottomSize;
+
+  @override
+  State<_VerticalSurfaceStack> createState() => _VerticalSurfaceStackState();
+}
+
+class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
+  PanelLayoutPreferences? _preferences;
+  Map<String, double>? _previewWeights;
+  Map<String, double>? _localWeights;
+  bool _dragging = false;
+  bool _preferencesChangedDuringDrag = false;
+  double _dragOffset = 0;
+  Map<String, double>? _observedWeights;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = WorkspaceBars.maybeOf(context)?.panelPreferences;
+    if (identical(next, _preferences)) return;
+    _preferences?.removeListener(_preferencesChanged);
+    _preferences = next;
+    _observedWeights = next?.weightsFor(widget.preferenceKey);
+    _previewWeights = null;
+    _localWeights = null;
+    _dragging = false;
+    _preferencesChangedDuringDrag = false;
+    _preferences?.addListener(_preferencesChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _VerticalSurfaceStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.preferenceKey != widget.preferenceKey) {
+      _previewWeights = null;
+      _localWeights = null;
+      _observedWeights = _preferences?.weightsFor(widget.preferenceKey);
+    }
+  }
+
+  void _preferencesChanged() {
+    if (!mounted) return;
+    final current = _preferences?.weightsFor(widget.preferenceKey);
+    if (mapEquals(current, _observedWeights)) return;
+    _observedWeights = current;
+    if (_dragging) {
+      _preferencesChangedDuringDrag = true;
+      return;
+    }
+    setState(() => _previewWeights = null);
+  }
+
+  Map<String, double> _weights() {
+    final saved = _preferences?.weightsFor(widget.preferenceKey);
+    final weights = _previewWeights ?? saved ?? _localWeights;
+    return {
+      widget.topKey:
+          weights?[widget.topKey] ??
+          widget.topFlex.toDouble() * widget.initialTopShare,
+      widget.bottomKey:
+          weights?[widget.bottomKey] ??
+          widget.bottomFlex.toDouble() * (1 - widget.initialTopShare),
+    };
+  }
+
+  Map<String, double> _weightsAtPosition(double position, double available) {
+    final minimum = math.min(widget.minimumPaneExtent, available / 2);
+    final shownPosition = position.clamp(minimum, available - minimum);
+    final share = available <= 0 ? .5 : shownPosition / available;
+    return {widget.topKey: share, widget.bottomKey: 1 - share};
+  }
+
+  void _dragBy(double delta, double available, double position) {
+    if (available <= 0) return;
+    _dragOffset += delta;
+    setState(() {
+      _previewWeights = _weightsAtPosition(position + _dragOffset, available);
+    });
+  }
+
+  void _adjust(double delta, double available, double position) {
+    if (available <= 0) return;
+    _store(_weightsAtPosition(position + delta, available));
+  }
+
+  void _store(Map<String, double> values) {
+    final preferences = _preferences;
+    if (preferences == null) {
+      setState(() {
+        _previewWeights = null;
+        _localWeights = values;
+      });
+      return;
+    }
+    setState(() => _previewWeights = null);
+    unawaited(preferences.setWeights(widget.preferenceKey, values));
+  }
+
+  void _beginDrag() {
+    _dragging = true;
+    _preferencesChangedDuringDrag = false;
+    _dragOffset = 0;
+  }
+
+  void _commit() {
+    final values = _previewWeights;
+    _dragging = false;
+    _dragOffset = 0;
+    if (_preferencesChangedDuringDrag) {
+      _preferencesChangedDuringDrag = false;
+      setState(() => _previewWeights = null);
+      return;
+    }
+    if (values != null) _store(values);
+  }
+
+  void _reset() {
+    _dragOffset = 0;
+    setState(() {
+      _previewWeights = null;
+      _localWeights = null;
+    });
+    unawaited(_preferences?.resetSurface(widget.preferenceKey));
+  }
+
+  @override
+  void dispose() {
+    _preferences?.removeListener(_preferencesChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      assert(
+        constraints.hasBoundedHeight,
+        'A stacked Surface needs bounded height.',
+      );
+      final height = constraints.maxHeight;
+      const dividerExtent = 28.0;
+      final dividerHeight = math.min(dividerExtent, height);
+      final available = math.max(0.0, height - dividerHeight);
+      if (available < widget.minimumPaneExtent * 2) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (widget.activeSlot == widget.topKey)
+              Positioned.fill(child: widget.top)
+            else
+              _parked(widget.parkedTop, widget.topSize),
+            if (widget.activeSlot == widget.bottomKey)
+              Positioned.fill(child: widget.bottom)
+            else
+              _parked(widget.parkedBottom, widget.bottomSize),
+          ],
+        );
+      }
+
+      final weights = _weights();
+      final total = weights[widget.topKey]! + weights[widget.bottomKey]!;
+      final share = total <= 0 ? .5 : weights[widget.topKey]! / total;
+      final minimum = math.min(widget.minimumPaneExtent, available / 2);
+      final position = (available * share)
+          .clamp(minimum, available - minimum)
+          .toDouble();
+      if (_dragging) _dragOffset = 0;
+      return Column(
+        children: [
+          SizedBox(height: position, child: widget.top),
+          UxResizeHandle(
+            key:
+                widget.dividerKey ??
+                ValueKey('surface-layout-divider-${widget.preferenceKey}'),
+            target: widget.target.append([
+              'split',
+              widget.topIdentity,
+              widget.bottomIdentity,
+            ]),
+            first: widget.topLabel,
+            second: widget.bottomLabel,
+            position: position,
+            minimum: minimum,
+            maximum: available - minimum,
+            extent: available,
+            axis: Axis.vertical,
+            enabled: true,
+            step: 16,
+            onStart: _beginDrag,
+            onDelta: (delta) => _dragBy(delta, available, position),
+            onCommit: _commit,
+            onAdjust: (delta) => _adjust(delta, available, position),
+            onReset: _reset,
+          ),
+          SizedBox(
+            height: math.max(0, available - position),
+            child: widget.bottom,
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _parked(Widget child, Size? size) {
+    if (size == null) return child;
+    return Positioned(
+      left: 0,
+      top: 0,
+      width: size.width,
+      height: size.height,
+      child: child,
+    );
+  }
+}
