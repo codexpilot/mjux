@@ -81,12 +81,11 @@ final class RendererRegistry {
     Object? type,
     Widget child, {
     UxBinding? binding,
-  }) =>
-      _RendererSlot(
-        builder: _builders[_key(role, type, 'binding')],
-        binding: binding,
-        child: child,
-      );
+  }) => _RendererSlot(
+    builder: _builders[_key(role, type, 'binding')],
+    binding: binding,
+    child: child,
+  );
 }
 
 class _RendererSlot extends StatefulWidget {
@@ -110,14 +109,12 @@ class _RendererSlotState extends State<_RendererSlot> {
   @override
   Widget build(BuildContext context) {
     final content = KeyedSubtree(key: _key, child: widget.child);
-    final rendered = widget.builder?.call(context, content) ?? content;
-    
-    // Wrap with binding scope if provided. The builder is invoked above,
-    // so overrides can access the binding from their context.
+    final rendered = Builder(
+      builder: (inner) => widget.builder?.call(inner, content) ?? content,
+    );
     final binding = widget.binding;
-    if (binding != null) {
-      return UxBindingScope(binding: binding, child: rendered);
-    }
-    return rendered;
+    return binding == null
+        ? rendered
+        : UxBindingScope(binding: binding, child: rendered);
   }
 }

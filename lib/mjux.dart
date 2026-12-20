@@ -16,6 +16,7 @@ export 'src/workspace/workspace_layout_defaults.dart';
 export 'src/workspace/workspace_layout_preferences.dart';
 export 'src/workspace/workspace_size_class.dart';
 export 'src/panel/form_body.dart';
+export 'src/panel/collection_view_body.dart';
 export 'src/panel/panel_scaffold.dart';
 export 'src/panel/panel_toolbar.dart';
 export 'src/panel/panel_top_bar.dart';

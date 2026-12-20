@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
 
 /// Presentation state supplied by a host that resolves a configured source.
 enum AuxiliarySourceStatus { loading, loaded, failed }
@@ -47,14 +48,18 @@ class AuxiliarySourceView extends StatelessWidget {
       'source.mayBeTruncated',
       fallback: 'Results may be incomplete.',
     );
-    
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Semantics(
+            header: true,
+            identifier: UxBindingScope.maybeOf(context)?.target.encoded,
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
           const SizedBox(height: 8),
           switch (status) {
             AuxiliarySourceStatus.loading => const CircularProgressIndicator(),
@@ -63,7 +68,11 @@ class AuxiliarySourceView extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(loadFailedMsg),
-                TextButton(onPressed: onRetry, child: Text(retryMsg)),
+                UxNativeControl(
+                  target: UxBindingScope.maybeOf(context)?.target
+                      .append(['retry']),
+                  child: TextButton(onPressed: onRetry, child: Text(retryMsg)),
+                ),
               ],
             ),
             AuxiliarySourceStatus.loaded => Column(

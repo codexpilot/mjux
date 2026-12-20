@@ -1,3 +1,6 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+
 import 'package:jcore/jux.dart' as jux;
 import 'package:material_ui/material_ui.dart';
 
@@ -16,8 +19,10 @@ class CollectionViewBody extends StatefulWidget {
     required this.onSelectRow,
     required this.registry,
     required this.resolution,
+    this.legacy = false,
   });
 
+  final bool legacy;
   final jux.PanelDef panel;
   final List<Map<String, dynamic>> rows;
   final Object? selectedId;
@@ -32,6 +37,77 @@ class CollectionViewBody extends StatefulWidget {
 }
 
 class _CollectionViewBodyState extends State<CollectionViewBody> {
+  final _tokens = <Object, String>{};
+  jux.UxTargetPath? get _panel => UxBindingScope.maybeOf(context)?.target;
+  jux.UxTargetPath? _path(Object id) => _panel?.append([
+    'row',
+    _tokens.putIfAbsent(id, () => 'r${_tokens.length + 1}'),
+  ]);
+  jux.UxTextReference _ref(jux.FieldBinding field) => field.textReference(
+    panelKey: widget.panel.key,
+    schemaRef: widget.panel.dataSchemaRef,
+  );
+  Widget _header(jux.FieldBinding field) => Semantics(
+    header: true,
+    identifier: _panel?.append(['header', field.key]).encoded,
+    child: Text(
+      resolveName(context, _ref(field)),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+  Widget _row(Map<String, dynamic> row, Widget child) {
+    final id = row['i'] as Object;
+    final label = [
+      for (final f in widget.panel.fields)
+        if (row[f.key] != null)
+          '${resolveName(context, _ref(f))} ${row[f.key]}',
+    ].join(', ');
+    return UxAction(
+      key: ValueKey(('row', id)),
+      target: _path(id),
+      text: ResolvedText(
+        name: label.isEmpty ? '${row['n'] ?? row['name'] ?? id}' : label,
+      ),
+      selected: widget.selectedId == id,
+      onTap: () {
+        if (mounted && widget.rows.any((r) => r['i'] == id)) {
+          widget.onSelectRow(id);
+        }
+      },
+      child: child,
+    );
+  }
+
+  Widget _cell(Map<String, dynamic> row, jux.FieldBinding f, bool primary) {
+    final id = row['i'] as Object;
+    final path = _path(id)?.append(['cell', f.key]);
+    final text = row[f.key]?.toString() ?? '';
+    final child = InkWell(
+      excludeFromSemantics: true,
+      canRequestFocus: primary,
+      onTap: () => widget.onSelectRow(id),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: widget.registry.render(
+          RendererRole.control,
+          'display',
+          Text(text),
+          binding: path == null
+              ? null
+              : UxBinding(target: path, textRef: _ref(f)),
+        ),
+      ),
+    );
+    return primary
+        ? _row(row, child)
+        : Semantics(
+            identifier: path?.encoded,
+            label: resolveName(context, _ref(f)),
+            child: child,
+          );
+  }
+
   final _offsets = <int, ScrollController>{};
   ScrollController get _horizontal => _offsets.putIfAbsent(
     widget.resolution.mode,
@@ -49,7 +125,15 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
   @override
   Widget build(BuildContext context) {
     if (widget.rows.isEmpty) {
-      return const Center(child: Text('No records'));
+      return Center(
+        child: Text(
+          resolveSharedMessage(
+            context,
+            'collection.empty',
+            fallback: 'No records',
+          ),
+        ),
+      );
     }
 
     // Render based on resolved mode
@@ -69,7 +153,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
   }
 
   Widget _buildListView() {
-    final collectionView = widget.panel.collectionView;
+    final collectionView = widget.legacy ? null : widget.panel.collectionView;
     final titleField = collectionView?.titleField ?? 'n';
     final supportingFields = collectionView?.supportingFields ?? ['i'];
 
@@ -79,24 +163,30 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
       itemBuilder: (context, index) {
         final row = widget.rows[index];
         final id = row['i'] as Object;
-        final title = row[titleField]?.toString() ?? id.toString();
+        final title =
+            row[titleField]?.toString() ??
+            row['name']?.toString() ??
+            id.toString();
         final subtitle = supportingFields
             .where((f) => f != titleField)
             .map((f) => row[f]?.toString() ?? '')
             .where((s) => s.isNotEmpty)
             .join(' • ');
 
-        return ListTile(
-          key: ValueKey(id),
-          title: widget.registry.render(
-            RendererRole.control,
-            'display',
-            Text(title),
+        return _row(
+          row,
+          ListTile(
+            key: ValueKey(id),
+            title: widget.registry.render(
+              RendererRole.control,
+              'display',
+              Text(title),
+            ),
+            subtitle: subtitle.isNotEmpty ? Text(subtitle) : null,
+            trailing: widget.selectedId == id ? const Icon(Icons.check) : null,
+            selected: widget.selectedId == id,
+            onTap: () => widget.onSelectRow(id),
           ),
-          subtitle: subtitle.isNotEmpty ? Text(subtitle) : null,
-          trailing: widget.selectedId == id ? const Icon(Icons.check) : null,
-          selected: widget.selectedId == id,
-          onTap: () => widget.onSelectRow(id),
         );
       },
     );
@@ -125,7 +215,10 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
           itemBuilder: (context, index) {
             final row = widget.rows[index];
             final id = row['i'] as Object;
-            final title = row[titleField]?.toString() ?? id.toString();
+            final title =
+                row[titleField]?.toString() ??
+                row['name']?.toString() ??
+                id.toString();
             final supporting = supportingFields
                 .where((f) => f != titleField)
                 .map((f) => row[f]?.toString() ?? '')
@@ -133,43 +226,46 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                 .take(2)
                 .toList();
 
-            return Card(
-              key: ValueKey(id),
-              color: widget.selectedId == id
-                  ? Theme.of(context).colorScheme.secondaryContainer
-                  : null,
-              child: InkWell(
-                onTap: () => widget.onSelectRow(id),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              style: Theme.of(context).textTheme.titleMedium,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+            return _row(
+              row,
+              Card(
+                key: ValueKey(id),
+                color: widget.selectedId == id
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+                child: InkWell(
+                  onTap: () => widget.onSelectRow(id),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                          if (widget.selectedId == id)
-                            const Icon(Icons.check, size: 16),
-                        ],
-                      ),
-                      if (supporting.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          supporting.join(' • '),
-                          style: Theme.of(context).textTheme.bodySmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                            if (widget.selectedId == id)
+                              const Icon(Icons.check, size: 16),
+                          ],
                         ),
+                        if (supporting.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            supporting.join(' • '),
+                            style: Theme.of(context).textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -193,6 +289,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
             ? (constraints.maxWidth * .32).clamp(0.0, 150.0)
             : 0.0;
         return SingleChildScrollView(
+          key: widget.legacy ? const ValueKey('collection-table-scroll') : null,
           padding: const EdgeInsets.only(bottom: 88),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,24 +301,28 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                     children: [
                       SizedBox(
                         height: height,
-                        child: Center(child: Text(fields.first.label)),
+                        child: Center(child: _header(fields.first)),
                       ),
                       for (final row in widget.rows)
                         SizedBox(
                           height: height,
-                          child: InkWell(
-                            onTap: () => widget.onSelectRow(row['i'] as Object),
-                            child: Row(
-                              children: [
-                                if (row['i'] == widget.selectedId)
-                                  const Icon(Icons.check, size: 16),
-                                Expanded(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text('${row['i']}'),
+                          child: _row(
+                            row,
+                            InkWell(
+                              onTap: () =>
+                                  widget.onSelectRow(row['i'] as Object),
+                              child: Row(
+                                children: [
+                                  if (row['i'] == widget.selectedId)
+                                    const Icon(Icons.check, size: 16),
+                                  Expanded(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text('${row['i']}'),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -243,19 +344,21 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                       dataRowMaxHeight: height,
                       columns: [
                         for (final field in columns)
-                          DataColumn(label: Text(field.label)),
+                          DataColumn(label: _header(field)),
                       ],
                       rows: [
                         for (final row in widget.rows)
                           DataRow(
                             key: ValueKey(row['i']),
                             selected: widget.selectedId == row['i'],
-                            onSelectChanged: (_) =>
-                                widget.onSelectRow(row['i'] as Object),
                             cells: [
                               for (final field in columns)
                                 DataCell(
-                                  Text(row[field.key]?.toString() ?? ''),
+                                  _cell(
+                                    row,
+                                    field,
+                                    !pinned && field == fields.first,
+                                  ),
                                 ),
                             ],
                           ),

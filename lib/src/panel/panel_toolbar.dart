@@ -9,6 +9,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:jcore/jux.dart' as jux;
 
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
 import '../workspace/dock_geometry.dart';
 
 /// Panel Toolbar - configurable height command row.
@@ -23,6 +25,7 @@ class PanelToolbar extends StatelessWidget {
   /// Creates a Panel Toolbar.
   const PanelToolbar({
     super.key,
+    this.panelKey,
     required this.commands,
     this.height = 50.0,
     this.sections,
@@ -38,6 +41,22 @@ class PanelToolbar extends StatelessWidget {
 
   /// Command definitions from PanelDef.
   final List<jux.CommandDef> commands;
+  final String? panelKey;
+  String _mode(BuildContext context, int mode) {
+    final base = jux.CollectionViewMode.name(mode);
+    return resolveSharedMessage(
+      context,
+      'collection.${base.toLowerCase()}',
+      fallback: base,
+    );
+  }
+
+  String _auto(BuildContext context, int mode) => resolveSharedMessage(
+    context,
+    'collection.auto',
+    fallback: 'Auto ({mode})',
+    args: {'mode': _mode(context, mode)},
+  );
 
   /// Height of the toolbar in dp.
   ///
@@ -90,14 +109,7 @@ class PanelToolbar extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final useIconsOnly = availableWidth < 480 * scale;
 
-    String getModeLabel(int mode) {
-      return switch (mode) {
-        1 => 'List',
-        2 => 'Grid',
-        3 => 'Table',
-        _ => 'List',
-      };
-    }
+    String getModeLabel(int mode) => _mode(context, mode);
 
     IconData getModeIcon(int mode) {
       return switch (mode) {
@@ -113,7 +125,11 @@ class PanelToolbar extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         child: PopupMenuButton<Object>(
           key: const ValueKey('collection.mode'),
-          tooltip: 'Collection view',
+          tooltip: resolveSharedMessage(
+            context,
+            'collection.view',
+            fallback: 'Collection view',
+          ),
           icon: Icon(
             preference == 'auto' ? Icons.auto_mode : getModeIcon(res.mode),
           ),
@@ -125,7 +141,7 @@ class PanelToolbar extends StatelessWidget {
                 checked: preference == mode,
                 child: Text(
                   mode == 'auto'
-                      ? 'Auto (${getModeLabel(res.mode)})'
+                      ? _auto(context, res.mode)
                       : getModeLabel(mode as int),
                 ),
               ),
@@ -136,13 +152,12 @@ class PanelToolbar extends StatelessWidget {
     final segments = <ButtonSegment<Object>>[];
 
     // Auto segment showing current resolved mode
-    final resolvedModeLabel = getModeLabel(res.mode);
     segments.add(
       ButtonSegment<Object>(
         value: 'auto',
         icon: const Icon(Icons.auto_mode, size: 18),
-        label: useIconsOnly ? null : Text('Auto ($resolvedModeLabel)'),
-        tooltip: 'Auto ($resolvedModeLabel)',
+        label: useIconsOnly ? null : Text(_auto(context, res.mode)),
+        tooltip: _auto(context, res.mode),
       ),
     );
 
@@ -176,13 +191,34 @@ class PanelToolbar extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final back = showBack && onBack != null;
     final target = math.min(height, minimumWorkspaceTarget(theme.platform));
+    final parent = UxBindingScope.maybeOf(context)?.target;
+    final refs = [
+      for (final c in commands)
+        panelKey != null
+            ? c.textReference(panelKey: panelKey!)
+            : jux.UxTextReference.derived(c.textKey, c.label, [
+                ['command', c.command],
+              ]),
+    ];
+    final labels = [for (final ref in refs) resolveText(context, ref)];
+    jux.UxTargetPath? path(int i) =>
+        parent?.append(['command', commands[i].command]);
+    bool allowed(String code) =>
+        onCommand != null && (isEnabled?.call(code) ?? true);
+    void dispatch(String code) {
+      if (context.mounted && allowed(code)) onCommand!(code);
+    }
+
+    VoidCallback? callback(int i) => allowed(commands[i].command)
+        ? () => dispatch(commands[i].command)
+        : null;
     final widths = [
-      for (final command in commands)
+      for (final label in labels)
         math.max(
           64.0,
           TextPainter.computeWidth(
                 text: TextSpan(
-                  text: command.label,
+                  text: label.name,
                   style: theme.textTheme.labelLarge,
                 ),
                 textScaler: scaler,
@@ -268,7 +304,7 @@ class PanelToolbar extends StatelessWidget {
               if (i == 0 && back && !menuBack)
                 IconButton(
                   icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Back',
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   style: IconButton.styleFrom(
                     minimumSize: Size.square(target),
                     fixedSize: Size.square(target),
@@ -287,21 +323,26 @@ class PanelToolbar extends StatelessWidget {
               else
                 const Spacer(),
               for (final index in placed[i]) ...[
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: Size(64, target),
-                    visualDensity: VisualDensity.standard,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                  ),
-                  onPressed:
-                      onCommand != null &&
-                          (isEnabled?.call(commands[index].command) ?? true)
-                      ? () => onCommand!(commands[index].command)
-                      : null,
-                  child: Text(
-                    commands[index].label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                UxAction(
+                  target: path(index),
+                  text: labels[index],
+                  onTap: callback(index),
+                  child: Tooltip(
+                    message: labels[index].tooltip ?? '',
+                    excludeFromSemantics: true,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size(64, target),
+                        visualDensity: VisualDensity.standard,
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                      ),
+                      onPressed: callback(index),
+                      child: Text(
+                        labels[index].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -312,7 +353,11 @@ class PanelToolbar extends StatelessWidget {
                   dimension: target,
                   child: PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert),
-                    tooltip: 'More commands',
+                    tooltip: resolveSharedMessage(
+                      context,
+                      'command.more',
+                      fallback: 'More commands',
+                    ),
                     onSelected: (code) {
                       if (menuView && code.startsWith('view.')) {
                         final mode = code.substring(5);
@@ -322,12 +367,17 @@ class PanelToolbar extends StatelessWidget {
                       } else if (menuBack && code == 'back') {
                         onBack?.call();
                       } else {
-                        onCommand?.call(code);
+                        dispatch(code);
                       }
                     },
                     itemBuilder: (_) => [
                       if (menuBack)
-                        const PopupMenuItem(value: 'back', child: Text('Back')),
+                        PopupMenuItem(
+                          value: 'back',
+                          child: Text(
+                            MaterialLocalizations.of(context).backButtonTooltip,
+                          ),
+                        ),
                       if (menuView)
                         for (final mode in <Object>[
                           'auto',
@@ -341,16 +391,16 @@ class PanelToolbar extends StatelessWidget {
                                     collectionView!.defaultMode),
                             child: Text(
                               mode == 'auto'
-                                  ? 'Auto (${jux.CollectionViewMode.name(resolution!.mode)})'
-                                  : jux.CollectionViewMode.name(mode as int),
+                                  ? _auto(context, resolution!.mode)
+                                  : _mode(context, mode as int),
                             ),
                           ),
                       for (final index in hidden)
-                        PopupMenuItem<String>(
+                        _CommandItem(
                           value: commands[index].command,
-                          enabled:
-                              isEnabled?.call(commands[index].command) ?? true,
-                          child: Text(commands[index].label),
+                          enabled: callback(index) != null,
+                          target: path(index),
+                          reference: refs[index],
                         ),
                     ],
                   ),
@@ -384,4 +434,30 @@ class PanelToolbar extends StatelessWidget {
       },
     );
   }
+}
+
+/// The route owns its context and can outlive a catalog revision.
+class _CommandItem extends PopupMenuItem<String> {
+  const _CommandItem({
+    required super.value,
+    required super.enabled,
+    required this.target,
+    required this.reference,
+  }) : super(child: null);
+  final jux.UxTargetPath? target;
+  final jux.UxTextReference reference;
+  @override
+  PopupMenuItemState<String, _CommandItem> createState() => _CommandItemState();
+}
+
+class _CommandItemState extends PopupMenuItemState<String, _CommandItem> {
+  @override
+  Widget buildChild() => Text(resolveName(context, widget.reference));
+  @override
+  Widget build(BuildContext context) => UxAction(
+    target: widget.target,
+    text: resolveText(context, widget.reference),
+    onTap: widget.enabled ? handleTap : null,
+    child: super.build(context),
+  );
 }

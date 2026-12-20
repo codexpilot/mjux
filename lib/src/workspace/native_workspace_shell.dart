@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dock_geometry.dart';
 import 'obstacle_geometry.dart';
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
 import 'universal_button.dart';
 import 'workspace_layout_defaults.dart';
 
@@ -142,7 +144,14 @@ class NativeWorkspaceShell extends StatelessWidget {
               UniversalFloatingButton(
                 visualSize: buttonSettings?.primaryMenu.sizeDp,
                 onPressed: onNavigationPressed,
-                semanticLabel: 'Navigation and dock settings',
+                identifier: UxBindingScope.maybeOf(context)?.target
+                    .append(['navigation'])
+                    .encoded,
+                semanticLabel: resolveSharedMessage(
+                  context,
+                  'workspace.navigation',
+                  fallback: 'Navigation and dock settings',
+                ),
                 child: const Icon(Icons.menu),
               ),
             ),
@@ -155,7 +164,14 @@ class NativeWorkspaceShell extends StatelessWidget {
                   UniversalFloatingButton(
                     visualSize: buttonSettings?.secondaryMenu.sizeDp,
                     onPressed: onAccountPressed!,
-                    semanticLabel: 'Account and notifications',
+                    identifier: UxBindingScope.maybeOf(context)?.target
+                        .append(['account'])
+                        .encoded,
+                    semanticLabel: resolveSharedMessage(
+                      context,
+                      'workspace.account',
+                      fallback: 'Account and notifications',
+                    ),
                     child: const Icon(Icons.account_circle),
                   ),
             ),
@@ -211,7 +227,16 @@ class _GlobalActionButton extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Global actions',
+      identifier: UxBindingScope.maybeOf(context)?.target
+          .append(['actions'])
+          .encoded,
+      excludeSemantics: true,
+      onTap: onPressed,
+      label: resolveSharedMessage(
+        context,
+        'workspace.actions',
+        fallback: 'Global actions',
+      ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(

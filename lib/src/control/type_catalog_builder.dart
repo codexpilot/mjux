@@ -1,3 +1,6 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,7 +85,13 @@ class _TypeCatalogBuilderState extends State<TypeCatalogBuilder> {
             decoration: InputDecoration(
               labelText: widget.label,
               border: const OutlineInputBorder(),
-              errorText: failed ? 'Failed to load types' : null,
+              errorText: failed
+                  ? resolveSharedMessage(
+                      context,
+                      'type.failed',
+                      fallback: 'Failed to load types',
+                    )
+                  : null,
             ),
             child: loading
                 ? const Center(
@@ -91,15 +100,27 @@ class _TypeCatalogBuilderState extends State<TypeCatalogBuilder> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   )
-                : Text(failed ? '${snapshot.error}' : 'No types available'),
+                : Text(
+                    failed
+                        ? ''
+                        : resolveSharedMessage(
+                            context,
+                            'type.empty',
+                            fallback: 'No types available',
+                          ),
+                  ),
           ),
           if (!loading)
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _retry,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Retry'),
+              child: UxNativeControl(
+                target: UxBindingScope.maybeOf(context)?.target
+                    .append(['retry']),
+                child: TextButton.icon(
+                  onPressed: _retry,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: Text(resolveSharedMessage(context, 'field.retry')),
+                ),
               ),
             ),
         ],

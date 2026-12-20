@@ -8,11 +8,16 @@ import 'package:jcore/jux.dart';
 class UxBinding {
   const UxBinding({
     required this.target,
+    this.dimensionSet,
     required this.textRef,
   });
 
   /// Current semantic target path.
   final UxTargetPath target;
+  final String? dimensionSet;
+
+  UxBinding child(List<String> path, UxTextReference reference) =>
+      UxBinding(target: target.append(path), textRef: reference);
 
   /// Current text reference with ordered bases and fallback.
   final UxTextReference textRef;
@@ -25,10 +30,11 @@ class UxBinding {
       identical(this, other) ||
       other is UxBinding &&
           other.target == target &&
+          other.dimensionSet == dimensionSet &&
           other.textRef == textRef;
 
   @override
-  int get hashCode => Object.hash(target, textRef);
+  int get hashCode => Object.hash(target, textRef, dimensionSet);
 }
 
 /// Inherited widget providing [UxBinding] down the widget tree.
@@ -46,8 +52,7 @@ class UxBindingScope extends InheritedWidget {
 
   /// Get the nearest binding, or null if none exists.
   static UxBinding? maybeOf(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<UxBindingScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<UxBindingScope>();
     return scope?.binding;
   }
 

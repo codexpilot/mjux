@@ -1,3 +1,6 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,12 +82,16 @@ class _DomainSelectorState extends State<DomainSelector> {
             decoration: InputDecoration(
               labelText: widget.label,
               border: const OutlineInputBorder(),
-              errorText: 'Failed to load domains',
+              errorText: resolveSharedMessage(
+                context,
+                'domain.failed',
+                fallback: 'Failed to load domains',
+              ),
             ),
           ),
           TextButton(
             onPressed: () => _loadDomains(refresh: true),
-            child: const Text('Retry'),
+            child: Text(resolveSharedMessage(context, 'field.retry')),
           ),
         ],
       );
@@ -118,12 +125,16 @@ class _DomainSelectorState extends State<DomainSelector> {
             decoration: InputDecoration(
               labelText: widget.label,
               border: const OutlineInputBorder(),
-              helperText: 'No domains available',
+              helperText: resolveSharedMessage(
+                context,
+                'domain.empty',
+                fallback: 'No domains available',
+              ),
             ),
           ),
           TextButton(
             onPressed: () => _loadDomains(refresh: true),
-            child: const Text('Retry'),
+            child: Text(resolveSharedMessage(context, 'field.retry')),
           ),
         ],
       );
@@ -132,25 +143,35 @@ class _DomainSelectorState extends State<DomainSelector> {
     final value = widget.value;
     final currentIsMissing =
         value != null && !domains.any((d) => d.id == value);
-    return DropdownButtonFormField<int>(
-      key: ValueKey((widget.mode, widget.channelId, value)),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        border: const OutlineInputBorder(),
+    return UxNativeControl(
+      target: UxBindingScope.maybeOf(context)?.target.append(['choose']),
+      child: DropdownButtonFormField<int>(
+        key: ValueKey((widget.mode, widget.channelId, value)),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          border: const OutlineInputBorder(),
+        ),
+        items: [
+          if (currentIsMissing)
+            DropdownMenuItem(
+              value: value,
+              enabled: false,
+              child: Text(
+                resolveSharedMessage(
+                  context,
+                  'domain.unavailable',
+                  fallback: 'Domain {id} (unavailable)',
+                  args: {'id': '$value'},
+                ),
+              ),
+            ),
+          for (final domain in domains)
+            DropdownMenuItem(value: domain.id, child: Text(domain.name)),
+        ],
+        onChanged: widget.readOnly ? null : widget.onChanged,
       ),
-      items: [
-        if (currentIsMissing)
-          DropdownMenuItem(
-            value: value,
-            enabled: false,
-            child: Text('Domain $value (unavailable)'),
-          ),
-        for (final domain in domains)
-          DropdownMenuItem(value: domain.id, child: Text(domain.name)),
-      ],
-      onChanged: widget.readOnly ? null : widget.onChanged,
     );
   }
 }

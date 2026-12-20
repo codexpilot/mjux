@@ -31,155 +31,137 @@ class ResolvedText {
   final String? tooltip;
 }
 
-/// Resolve all text variants for a UI element.
-///
-/// Looks up name, accessible name, hint, and tooltip in a single pass.
-/// Uses the current locale from [JuxLocalizationScope.localeOf].
+String? _lookup(
+  BuildContext context,
+  UxTextReference ref,
+  Map<String, Object>? args, {
+  String? suffix,
+  bool shared = false,
+}) {
+  final scope = JuxLocalizationScope.of(context);
+  final tag = JuxLocalizationScope.localeOf(context);
+  MessageLookupResult? find(String locale) => lookupMessage(
+    localeTag: locale,
+    reference: ref,
+    suffix: suffix,
+    runtimePacks: scope.runtimePacks,
+    bundledPacks: shared
+        ? [...scope.bundledPacks, ...defaultMessages]
+        : scope.bundledPacks,
+    expectedArgs: args?.keys.toSet() ?? const {},
+  );
+  final hit = find(tag) ?? (shared && tag != 'en' ? find('en') : null);
+  if (hit == null && (!shared || ref.fallback.isEmpty)) return null;
+  return interpolateMessage(
+    hit?.message ?? ref.fallback,
+    (name) => args?[name] == null
+        ? ''
+        : scope.formatter.argument(args![name]!, hit?.locale ?? 'en'),
+  );
+}
+
 ResolvedText resolveText(
   BuildContext context,
   UxTextReference textRef, {
-  Map<String, String>? args,
+  Map<String, Object>? args,
 }) {
-  final scope = JuxLocalizationScope.of(context);
-  final locale = JuxLocalizationScope.localeOf(context);
-
-  // Resolve primary name
-  final nameResult = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: textRef.bases,
-  );
-  final name = nameResult != null
-      ? _formatMessage(nameResult.message, args, locale)
-      : textRef.fallback;
-
-  // Resolve accessible name (try .accessibleName suffix)
-  String? accessibleName;
-  final accessibleResult = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: textRef.bases,
-    suffix: 'accessibleName',
-  );
-  if (accessibleResult != null && accessibleResult.winningKey.endsWith('.accessibleName')) {
-    accessibleName = _formatMessage(accessibleResult.message, args, locale);
-  }
-
-  // Resolve hint (try .hint suffix)
-  String? hint;
-  final hintResult = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: textRef.bases,
-    suffix: 'hint',
-  );
-  if (hintResult != null && hintResult.winningKey.endsWith('.hint')) {
-    hint = _formatMessage(hintResult.message, args, locale);
-  }
-
-  // Resolve tooltip (try .tooltip suffix)
-  String? tooltip;
-  final tooltipResult = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: textRef.bases,
-    suffix: 'tooltip',
-  );
-  if (tooltipResult != null && tooltipResult.winningKey.endsWith('.tooltip')) {
-    tooltip = _formatMessage(tooltipResult.message, args, locale);
-  }
-
+  String? read([String? suffix]) =>
+      _lookup(context, textRef, args, suffix: suffix);
+  final name = read() ?? textRef.fallback;
+  final spoken = read('accessibleName');
+  final hint = read('hint');
   return ResolvedText(
     name: name,
-    accessibleName: accessibleName,
-    hint: hint,
-    tooltip: tooltip,
+    accessibleName: spoken == null || spoken.contains(name)
+        ? spoken
+        : '$name, $spoken',
+    hint: hint == name || hint == spoken ? null : hint,
+    tooltip: read('tooltip'),
   );
 }
 
-/// Resolve text from the nearest [UxBinding] in the tree.
-///
-/// Convenience helper for widgets that have a binding in their context.
 ResolvedText resolveBindingText(
   BuildContext context, {
-  Map<String, String>? args,
-}) {
-  final binding = UxBindingScope.of(context);
-  return resolveText(context, binding.textRef, args: args);
-}
-
-/// Resolve only the primary name without suffixes.
-///
-/// Narrow helper for cases where only the visible name is needed.
+  Map<String, Object>? args,
+}) => resolveText(context, UxBindingScope.of(context).textRef, args: args);
 String resolveName(
   BuildContext context,
   UxTextReference textRef, {
-  Map<String, String>? args,
-}) {
-  final scope = JuxLocalizationScope.of(context);
-  final locale = JuxLocalizationScope.localeOf(context);
-
-  final result = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: textRef.bases,
-  );
-
-  if (result == null) return textRef.fallback;
-  return _formatMessage(result.message, args, locale);
-}
-
-/// Resolve name from the nearest [UxBinding].
-String resolveBindingName(
-  BuildContext context, {
-  Map<String, String>? args,
-}) {
-  final binding = UxBindingScope.of(context);
-  return resolveName(context, binding.textRef, args: args);
-}
-
-/// Format a message with named arguments using the specified locale.
-///
-/// Uses intl for locale-specific number and date formatting if needed.
-String _formatMessage(
-  String message,
-  Map<String, String>? args,
-  String localeTag,
-) {
-  if (args == null || args.isEmpty) return message;
-
-  var result = message;
-  for (final entry in args.entries) {
-    result = result.replaceAll('{\${entry.key}}', entry.value);
-  }
-  return result;
-}
-
-/// Resolve a shared message by key.
-///
-/// For common UI strings like "Save", "Cancel", etc. that don't have
-/// a specific text reference. Uses only bundled packs.
+  Map<String, Object>? args,
+}) => _lookup(context, textRef, args) ?? textRef.fallback;
+String resolveBindingName(BuildContext context, {Map<String, Object>? args}) =>
+    resolveName(context, UxBindingScope.of(context).textRef, args: args);
 String resolveSharedMessage(
   BuildContext context,
   String key, {
   String? fallback,
-  Map<String, String>? args,
-}) {
-  final scope = JuxLocalizationScope.of(context);
-  final locale = JuxLocalizationScope.localeOf(context);
+  Map<String, Object>? args,
+}) =>
+    _lookup(
+      context,
+      UxTextReference.single(key, fallback ?? ''),
+      args,
+      shared: true,
+    ) ??
+    'Unavailable';
 
-  final result = lookupMessage(
-    localeTag: locale,
-    runtimePacks: scope.runtimePacks,
-    bundledPacks: scope.bundledPacks,
-    bases: [key],
+/// One semantic action for a custom button, including its decorative children.
+/// Keep native editing widgets outside this wrapper.
+class UxAction extends StatelessWidget {
+  const UxAction({
+    super.key,
+    required this.target,
+    required this.text,
+    required this.onTap,
+    required this.child,
+    this.selected,
+    this.value,
+  });
+  final UxTargetPath? target;
+  final ResolvedText text;
+  final VoidCallback? onTap;
+  final Widget child;
+  final bool? selected;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: target?.encoded,
+    container: true,
+    button: true,
+    enabled: onTap != null,
+    selected: selected,
+    label: text.accessible,
+    hint: text.hint,
+    value: value,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: child,
   );
+}
 
-  final message = result?.message ?? fallback ?? key;
-  return _formatMessage(message, args, locale);
+/// Preserve editing, checked state and built-in actions on one native control.
+class UxNativeControl extends StatelessWidget {
+  const UxNativeControl({
+    super.key,
+    required this.target,
+    required this.child,
+    this.text,
+  });
+  final UxTargetPath? target;
+  final Widget child;
+  final ResolvedText? text;
+  @override
+  Widget build(BuildContext context) {
+    if (target == null) return child;
+    final extra = text?.accessibleName?.replaceFirst(text!.name, '').trim();
+    return MergeSemantics(
+      child: Semantics(
+        identifier: target!.encoded,
+        label: extra == null || extra.isEmpty ? null : extra,
+        hint: text?.hint,
+        child: child,
+      ),
+    );
+  }
 }

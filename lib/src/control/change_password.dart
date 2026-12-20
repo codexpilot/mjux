@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
+import '../localization/jux_localization_scope.dart';
+
+import 'package:jcore/jux.dart' show UxTargetPath;
 
 /// Changes the current account password without discarding the workspace draft.
 class ChangePasswordDialog extends StatefulWidget {
@@ -38,30 +41,15 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
     if (_saving) return;
     final password = _next.text;
     if (_current.text.isEmpty) {
-      final msg = resolveSharedMessage(
-        context,
-        'password.errorEnterCurrent',
-        fallback: 'Enter your current password.',
-      );
-      setState(() => _error = msg);
+      setState(() => _error = 'password.errorEnterCurrent');
       return;
     }
     if (password.runes.length < 8 || utf8.encode(password).length > 72) {
-      final msg = resolveSharedMessage(
-        context,
-        'password.errorLength',
-        fallback: 'Use at least 8 characters and at most 72 UTF-8 bytes.',
-      );
-      setState(() => _error = msg);
+      setState(() => _error = 'password.errorLength');
       return;
     }
     if (password != _confirm.text) {
-      final msg = resolveSharedMessage(
-        context,
-        'password.errorMismatch',
-        fallback: 'Passwords do not match.',
-      );
-      setState(() => _error = msg);
+      setState(() => _error = 'password.errorMismatch');
       return;
     }
     setState(() {
@@ -78,15 +66,9 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
         setState(() => _saving = false);
         Navigator.of(context).pop(true);
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
-        final msg = resolveSharedMessage(
-          context,
-          'password.errorFailed',
-          fallback: 'Could not change password. {error}',
-          args: {'error': error.toString()},
-        );
-        setState(() => _error = msg);
+        setState(() => _error = 'password.errorFailed');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -130,7 +112,11 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
       'password.change',
       fallback: 'Change password',
     );
-    
+
+    final root = UxTargetPath.build([
+      JuxLocalizationScope.of(context).appKey,
+      'password',
+    ]);
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
@@ -139,27 +125,36 @@ class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: _current,
-                obscureText: true,
-                enabled: !_saving,
-                decoration: InputDecoration(labelText: currentLabel),
+              UxNativeControl(
+                target: root.append(['current']),
+                child: TextField(
+                  controller: _current,
+                  obscureText: true,
+                  enabled: !_saving,
+                  decoration: InputDecoration(labelText: currentLabel),
+                ),
               ),
-              TextField(
-                controller: _next,
-                obscureText: true,
-                enabled: !_saving,
-                decoration: InputDecoration(labelText: newLabel),
+              UxNativeControl(
+                target: root.append(['next']),
+                child: TextField(
+                  controller: _next,
+                  obscureText: true,
+                  enabled: !_saving,
+                  decoration: InputDecoration(labelText: newLabel),
+                ),
               ),
-              TextField(
-                controller: _confirm,
-                obscureText: true,
-                enabled: !_saving,
-                decoration: InputDecoration(labelText: confirmLabel),
+              UxNativeControl(
+                target: root.append(['confirm']),
+                child: TextField(
+                  controller: _confirm,
+                  obscureText: true,
+                  enabled: !_saving,
+                  decoration: InputDecoration(labelText: confirmLabel),
+                ),
               ),
               if (_error != null)
                 Text(
-                  _error!,
+                  resolveSharedMessage(context, _error!),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
             ],

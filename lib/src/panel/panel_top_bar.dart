@@ -4,6 +4,9 @@
 /// Applies corner offsets to keep clear of universal buttons (Navigation and Account).
 library;
 
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 /// Optional trailing button type for Panel Top Bar.
@@ -78,14 +81,20 @@ class PanelTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final label = Text(
-      title,
-      style: theme.textTheme.titleLarge?.copyWith(
-        fontSize: fontSize,
-        color: theme.colorScheme.onSurface,
+    final label = Semantics(
+      header: true,
+      identifier: UxBindingScope.maybeOf(context)?.target
+          .append(['title'])
+          .encoded,
+      child: Text(
+        title,
+        style: theme.textTheme.titleLarge?.copyWith(
+          fontSize: fontSize,
+          color: theme.colorScheme.onSurface,
+        ),
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
       ),
-      overflow: TextOverflow.ellipsis,
-      maxLines: 1,
     );
     final action = trailingAction != null && onTrailingAction != null;
     final gaps = sections;
@@ -178,16 +187,32 @@ class PanelTopBar extends StatelessWidget {
   Widget _buildTrailingButton(BuildContext context) {
     switch (trailingAction!) {
       case PanelTopBarAction.close:
-        return IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: closeTooltip,
-          onPressed: onTrailingAction,
+        return UxNativeControl(
+          target: UxBindingScope.maybeOf(context)?.target
+              .append(['command', trailingAction!.name]),
+          child: IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: resolveSharedMessage(
+              context,
+              'panel.close',
+              fallback: closeTooltip,
+            ),
+            onPressed: onTrailingAction,
+          ),
         );
       case PanelTopBarAction.changeMode:
-        return IconButton(
-          icon: const Icon(Icons.edit_outlined),
-          tooltip: 'Change mode',
-          onPressed: onTrailingAction,
+        return UxNativeControl(
+          target: UxBindingScope.maybeOf(context)?.target
+              .append(['command', trailingAction!.name]),
+          child: IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: resolveSharedMessage(
+              context,
+              'panel.mode',
+              fallback: 'Change mode',
+            ),
+            onPressed: onTrailingAction,
+          ),
         );
     }
   }

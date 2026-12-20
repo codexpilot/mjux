@@ -26,7 +26,7 @@ class RelatedSourceSection extends StatefulWidget {
   final jux.RelatedSourceDef source;
   final Map<String, dynamic> record;
   final int channelId;
-  
+
   /// Optional panel key for text reference resolution.
   /// When provided, the source title is resolved from localization.
   final String? panelKey;
@@ -89,14 +89,12 @@ class _RelatedSourceSectionState extends State<RelatedSourceSection> {
     // Resolve title from binding when panelKey is available
     if (widget.panelKey != null) {
       final textRef = widget.source.textReference(widget.panelKey!);
-      final target = jux.UxTargetPath.build([
-        'panel',
-        widget.panelKey!,
-        'source',
-        widget.source.key,
-      ]);
+      final target =
+          (UxBindingScope.maybeOf(context)?.target ??
+                  jux.UxTargetPath.build(['panel', widget.panelKey!]))
+              .append(['source', widget.source.key]);
       final binding = UxBinding(target: target, textRef: textRef);
-      
+
       return UxBindingScope(
         binding: binding,
         child: Builder(
@@ -116,7 +114,7 @@ class _RelatedSourceSectionState extends State<RelatedSourceSection> {
         ),
       );
     }
-    
+
     // Fallback to displayLabel when panelKey not provided
     return AuxiliarySourceView(
       title: widget.source.displayLabel,

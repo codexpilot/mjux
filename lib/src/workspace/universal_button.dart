@@ -37,6 +37,7 @@ class UniversalFloatingButton extends StatelessWidget {
     required this.onPressed,
     required this.child,
     required this.semanticLabel,
+    this.identifier,
     this.enabled = true,
     this.visualSize,
   });
@@ -49,6 +50,7 @@ class UniversalFloatingButton extends StatelessWidget {
 
   /// Accessible label for screen readers.
   final String semanticLabel;
+  final String? identifier;
 
   /// Whether the button is enabled.
   final bool enabled;
@@ -62,9 +64,12 @@ class UniversalFloatingButton extends StatelessWidget {
     final size = visualSize ?? minimumWorkspaceTarget(theme.platform);
 
     return Semantics(
+      identifier: identifier,
+      excludeSemantics: true,
+      onTap: enabled ? onPressed : null,
       button: true,
       label: semanticLabel,
-      enabled: enabled,
+      enabled: enabled && onPressed != null,
       child: Material(
         color: Colors.transparent,
         child: InkWell(

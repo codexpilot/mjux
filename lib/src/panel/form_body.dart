@@ -95,7 +95,7 @@ class FormBody extends StatelessWidget {
                 child: Padding(
                   key: ValueKey((field.key, field.control)),
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: _field(field),
+                  child: _field(context, field),
                 ),
               ),
         ],
@@ -103,19 +103,46 @@ class FormBody extends StatelessWidget {
     );
   }
 
-  Widget _field(jux.FieldBinding field) {
+  Widget _field(BuildContext context, jux.FieldBinding field) {
     // Create binding for localization
-    final target = jux.UxTargetPath.build(['panel', panel.key, 'field', field.key]);
+    final target =
+        (UxBindingScope.maybeOf(context)?.target ??
+                jux.UxTargetPath.build(['panel', panel.key]))
+            .append(['field', field.key]);
     final textRef = field.textReference(
       panelKey: panel.key,
       schemaRef: panel.dataSchemaRef,
     );
-    final binding = UxBinding(target: target, textRef: textRef);
-    
+    final binding = UxBinding(
+      target: target,
+      textRef: textRef,
+      dimensionSet: field.dimensionSet,
+    );
+
     Widget build(Map<String, dynamic> projection) => registry.render(
       RendererRole.control,
       field.control,
-      _control(field, projection),
+      Builder(
+        builder: (context) {
+          final child = _control(field, projection);
+          if (field.control == 'dimensional_typex_selector' ||
+              field.control.startsWith('parent_') ||
+              field.control == 'datatypex' ||
+              field.control == 'domain_selector' ||
+              field.control == 'typex_selector') {
+            return Semantics(
+              identifier: target.encoded,
+              explicitChildNodes: true,
+              child: child,
+            );
+          }
+          return UxNativeControl(
+            target: target,
+            text: resolveBindingText(context),
+            child: child,
+          );
+        },
+      ),
       binding: binding,
     );
     return bindField?.call(field.key, build) ?? build(record);
@@ -145,7 +172,8 @@ class FormBody extends StatelessWidget {
         },
       );
     }
-    if (field.key == 'dxi' && field.control != 'display') {
+    if ((field.key == 'dxi' && field.control != 'display') ||
+        field.control == 'domain_selector') {
       if (client case JuxWindow(domain: final domain?)) {
         return Builder(
           builder: (context) {
@@ -195,7 +223,13 @@ class FormBody extends StatelessWidget {
               final labelText = binding != null
                   ? resolveName(context, binding.textRef)
                   : field.label;
-              return Text('Lookup unavailable for $labelText.');
+              return Text(
+                resolveSharedMessage(
+                  context,
+                  'field.loadFailed',
+                  args: {'field': labelText},
+                ),
+              );
             },
           );
         }
@@ -212,6 +246,7 @@ class FormBody extends StatelessWidget {
               key: ValueKey(pickerKey),
               source: lookups as IAuthoringLookups,
               kind: field.control,
+              originalLabel: field.label,
               label: labelText,
               value: value,
               requiredValue:
@@ -221,7 +256,7 @@ class FormBody extends StatelessWidget {
                       field.control == 'parent_models'
                   ? record['i']
                   : null,
-              enabled: !field.readOnly,
+              enabled: !field.readOnly && !isSaving,
               onChanged: update,
             );
           },
@@ -230,7 +265,15 @@ class FormBody extends StatelessWidget {
         final dimSet =
             field.resolvedDimensionSet ?? dimensionSets[field.dimensionSet];
         if (field.dimensionSet != null && dimSet == null) {
-          return Text('Missing dimension set: ${field.dimensionSet}');
+          return Builder(
+            builder: (context) => Text(
+              resolveSharedMessage(
+                context,
+                'type.missingSet',
+                fallback: 'Missing dimension set',
+              ),
+            ),
+          );
         }
         final pins = field.dimensionPins ?? const <String, String>{};
         final sources = <String, Object?>{
@@ -259,7 +302,7 @@ class FormBody extends StatelessWidget {
               group: group,
               value: _selectorInt(value),
               label: labelText,
-              enabled: !field.readOnly,
+              enabled: !field.readOnly && !isSaving,
               onChanged: update,
               validator: field.readOnly
                   ? null
@@ -300,7 +343,7 @@ class FormBody extends StatelessWidget {
               group: group,
               value: _selectorInt(value),
               label: labelText,
-              enabled: !field.readOnly,
+              enabled: !field.readOnly && !isSaving,
               showId: false,
               onChanged: update,
               validator: (id) => id == null ? validatorMsg : null,
@@ -346,7 +389,7 @@ class FormBody extends StatelessWidget {
                 DropdownMenuItem(value: 'model', child: Text(modelLabel)),
               ],
               validator: (value) => value == null ? validatorMsg : null,
-              onChanged: field.readOnly
+              onChanged: field.readOnly || isSaving
                   ? null
                   : (value) {
                       update(value);
@@ -375,7 +418,7 @@ class FormBody extends StatelessWidget {
                   value == BigInt.one ||
                   value == true ||
                   (field.key == 'a' && value == null && record['i'] == 0),
-              onChanged: field.readOnly
+              onChanged: field.readOnly || isSaving
                   ? null
                   : (enabled) => update(enabled ? 1 : 0),
             );
@@ -476,27 +519,27 @@ class _InputState extends State<_Input> {
         if (input.trim().isEmpty) {
           return widget.value == null
               ? (value: null, error: null)
-              : (value: null, error: 'Enter valid JSON.');
+              : (value: null, error: 'validation.enterValidJson');
         }
         final value = jsonDecode(input);
         if (widget.field.control == 'json_array' &&
             (value is! List ||
                 value.any((item) => item is! int || item <= 0))) {
-          return (value: null, error: 'Enter an array of positive IDs.');
+          return (value: null, error: 'validation.enterPositiveIds');
         }
         if (widget.field.control == 'json_object' &&
             value is! Map<String, dynamic>) {
-          return (value: null, error: 'Enter a JSON object.');
+          return (value: null, error: 'validation.enterJsonObject');
         }
         return (value: value, error: null);
       }
       return (value: parseFieldInput(widget.field.control, input), error: null);
     } on FormatException {
       final message = switch (widget.field.control) {
-        'json_array' || 'json_object' => 'Enter valid JSON.',
-        'int64' => 'Enter a signed 64-bit integer.',
-        'numeric' => 'Enter a decimal number.',
-        _ => 'Enter a whole number.',
+        'json_array' || 'json_object' => 'validation.enterValidJson',
+        'int64' => 'validation.enterInt64',
+        'numeric' => 'validation.enterDecimal',
+        _ => 'validation.enterWholeNumber',
       };
       return (value: null, error: message);
     }
@@ -513,13 +556,13 @@ class _InputState extends State<_Input> {
     }.contains(field.control);
     final structured =
         field.control == 'json_array' || field.control == 'json_object';
-    
+
     // Try to resolve label from binding, fall back to field.label
     final binding = UxBindingScope.maybeOf(context);
     final labelText = binding != null
         ? resolveName(context, binding.textRef)
         : field.label;
-    
+
     return TextFormField(
       controller: _controller,
       decoration: InputDecoration(
@@ -552,11 +595,14 @@ class _InputState extends State<_Input> {
                 return resolveSharedMessage(
                   context,
                   'validation.enterField',
-                  fallback: 'Enter ${labelText.toLowerCase()}.',
-                  args: {'field': labelText.toLowerCase()},
+                  fallback: 'Enter {field}.',
+                  args: {'field': labelText},
                 );
               }
-              return numeric || structured ? _parse(text).error : null;
+              final error = numeric || structured ? _parse(text).error : null;
+              return error == null
+                  ? null
+                  : resolveSharedMessage(context, error);
             },
       onChanged: locked
           ? null
@@ -573,6 +619,7 @@ class _MetadataPicker extends StatefulWidget {
     super.key,
     required this.source,
     required this.kind,
+    required this.originalLabel,
     required this.label,
     required this.value,
     required this.requiredValue,
@@ -582,6 +629,7 @@ class _MetadataPicker extends StatefulWidget {
   });
   final IAuthoringLookups source;
   final String kind;
+  final String originalLabel;
   final String label;
   final Object? value;
   final Object? excludeId;
@@ -635,25 +683,30 @@ class _MetadataPickerState extends State<_MetadataPicker> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _choices,
     builder: (context, snapshot) {
+      final binding = UxBindingScope.of(context);
+      String message(String key) =>
+          resolveSharedMessage(context, key, args: {'field': widget.label});
       if (!snapshot.hasData) {
         return FormField<Object>(
           initialValue: widget.value,
           validator: (_) =>
               widget.requiredValue ||
                   (widget.value != null && '${widget.value}' != '0')
-              ? 'Wait for ${widget.label.toLowerCase()} choices.'
+              ? message(
+                  snapshot.hasError ? 'field.loadFailed' : 'field.loading',
+                )
               : null,
           builder: (field) => ListTile(
             title: Text(widget.label),
             subtitle: Text(
               field.errorText ??
                   (snapshot.hasError
-                      ? 'Could not load choices.'
-                      : 'Loading choices…'),
+                      ? message('field.loadFailed')
+                      : message('field.loading')),
             ),
             trailing: snapshot.hasError
                 ? IconButton(
-                    tooltip: 'Retry',
+                    tooltip: resolveSharedMessage(context, 'field.retry'),
                     icon: const Icon(Icons.refresh),
                     onPressed: () => setState(() => _choices = _load()),
                   )
@@ -674,7 +727,7 @@ class _MetadataPickerState extends State<_MetadataPicker> {
         validator: (value) =>
             widget.requiredValue &&
                 !choices.any((item) => '${item.id}' == '$value')
-            ? 'Choose ${widget.label.toLowerCase()}.'
+            ? message('validation.choose')
             : null,
         builder: (field) {
           final multiple = widget.kind == 'parent_models';
@@ -690,102 +743,141 @@ class _MetadataPickerState extends State<_MetadataPicker> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OutlinedButton(
-                key: ValueKey('choose.${widget.kind}.${widget.label}'),
-                onPressed: !widget.enabled
-                    ? null
-                    : () async {
-                        var search = '';
-                        final chosen = await showDialog<({Object id, String name})>(
-                          context: context,
-                          builder: (context) => StatefulBuilder(
-                            builder: (context, setDialogState) {
-                              final matches = choices
-                                  .where(
-                                    (choice) =>
-                                        choice.name.toLowerCase().contains(
-                                          search.toLowerCase(),
-                                        ) ||
-                                        '${choice.id}'.contains(search),
-                                  )
-                                  .take(100)
-                                  .toList();
-                              return AlertDialog(
-                                title: Text('Choose ${widget.label}'),
-                                content: SizedBox(
-                                  width: 440,
-                                  height: 480,
-                                  child: Column(
-                                    children: [
-                                      TextField(
-                                        autofocus: true,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Search name or ID',
-                                        ),
-                                        onChanged: (text) => setDialogState(
-                                          () => search = text.trim(),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Expanded(
-                                        child: ListView.builder(
-                                          itemCount: matches.length,
-                                          itemBuilder: (context, index) {
-                                            final choice = matches[index];
-                                            return ListTile(
-                                              key: ValueKey(
-                                                'choice.${widget.kind}.${choice.id}',
-                                              ),
-                                              title: Text(choice.name),
-                                              subtitle: Text('${choice.id}'),
-                                              onTap: () => Navigator.pop(
+              KeyedSubtree(
+                key: ValueKey('choose.${widget.kind}.${widget.originalLabel}'),
+                child: UxNativeControl(
+                  target: binding.target.append(['choose']),
+                  child: OutlinedButton(
+                    onPressed: !widget.enabled
+                        ? null
+                        : () async {
+                            var search = '';
+                            final chosen =
+                                await showDialog<({Object id, String name})>(
+                                  context: context,
+                                  builder: (context) => StatefulBuilder(
+                                    builder: (context, setDialogState) {
+                                      final matches = choices
+                                          .where(
+                                            (choice) =>
+                                                choice.name
+                                                    .toLowerCase()
+                                                    .contains(
+                                                      search.toLowerCase(),
+                                                    ) ||
+                                                '${choice.id}'.contains(search),
+                                          )
+                                          .take(100)
+                                          .toList();
+                                      return AlertDialog(
+                                        title: Text(
+                                          resolveSharedMessage(
+                                            context,
+                                            'field.choose',
+                                            args: {
+                                              'field': resolveName(
                                                 context,
-                                                choice,
+                                                binding.textRef,
                                               ),
-                                            );
-                                          },
+                                            },
+                                          ),
                                         ),
+                                        content: SizedBox(
+                                          width: 440,
+                                          height: 480,
+                                          child: Column(
+                                            children: [
+                                              TextField(
+                                                autofocus: true,
+                                                decoration: InputDecoration(
+                                                  labelText:
+                                                      resolveSharedMessage(
+                                                        context,
+                                                        'selector.search',
+                                                        fallback:
+                                                            'Search name or ID',
+                                                      ),
+                                                ),
+                                                onChanged: (text) =>
+                                                    setDialogState(
+                                                      () =>
+                                                          search = text.trim(),
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 8),
+                                              Expanded(
+                                                child: ListView.builder(
+                                                  itemCount: matches.length,
+                                                  itemBuilder: (context, index) {
+                                                    final choice =
+                                                        matches[index];
+                                                    return ListTile(
+                                                      key: ValueKey(
+                                                        'choice.${widget.kind}.${choice.id}',
+                                                      ),
+                                                      title: Text(choice.name),
+                                                      subtitle: Text(
+                                                        '${choice.id}',
+                                                      ),
+                                                      onTap: () =>
+                                                          Navigator.pop(
+                                                            context,
+                                                            choice,
+                                                          ),
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                              if (matches.length == 100)
+                                                Text(
+                                                  resolveSharedMessage(
+                                                    context,
+                                                    'selector.refine',
+                                                    fallback: 'Refine your search to see more.',
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context),
+                                            child: Text(
+                                              MaterialLocalizations.of(context)
+                                                  .cancelButtonLabel,
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                );
+                            if (chosen != null && context.mounted) {
+                              final value = multiple
+                                  ? <Object>[
+                                      ...selectedIds.where(
+                                        (id) => '$id' != '${chosen.id}',
                                       ),
-                                      if (matches.length == 100)
-                                        const Text(
-                                          'Refine your search to see more.',
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Cancel'),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        );
-                        if (chosen != null && context.mounted) {
-                          final value = multiple
-                              ? <Object>[
-                                  ...selectedIds.where(
-                                    (id) => '$id' != '${chosen.id}',
-                                  ),
-                                  chosen.id,
-                                ]
-                              : chosen.id;
-                          field.didChange(value);
-                          widget.onChanged(value);
-                        }
-                      },
-                child: Text(
-                  '${widget.label}: ${multiple
-                      ? "${selectedIds.length} selected"
-                      : root
-                      ? "Root"
-                      : selected == null
-                      ? field.value == null
-                            ? "Choose"
-                            : "Unavailable (${field.value})"
-                      : "${selected.name} (${selected.id})"}',
+                                      chosen.id,
+                                    ]
+                                  : chosen.id;
+                              field.didChange(value);
+                              widget.onChanged(value);
+                            }
+                          },
+                    child: Text(
+                      '${widget.label}: ${multiple
+                          ? resolveSharedMessage(context, 'selector.selected', args: {'count': selectedIds.length})
+                          : root
+                          ? resolveSharedMessage(context, 'selector.root', fallback: 'Root')
+                          : selected == null
+                          ? field.value == null
+                                ? resolveSharedMessage(context, 'selector.pick', fallback: 'Choose')
+                                : resolveSharedMessage(context, 'selector.unavailable', fallback: 'Unavailable ({id})', args: {'id': '${field.value}'})
+                          : "${selected.name} (${selected.id})"}',
+                    ),
+                  ),
                 ),
               ),
               if (multiple)
@@ -799,7 +891,12 @@ class _MetadataPickerState extends State<_MetadataPicker> {
                                   .where((item) => '${item.id}' == '$id')
                                   .firstOrNull
                                   ?.name ??
-                              'Unavailable ($id)',
+                              resolveSharedMessage(
+                                context,
+                                'selector.unavailable',
+                                fallback: 'Unavailable ({id})',
+                                args: {'id': '$id'},
+                              ),
                         ),
                         onDeleted: !widget.enabled
                             ? null
@@ -825,7 +922,13 @@ class _MetadataPickerState extends State<_MetadataPicker> {
                     widget.onChanged(value);
                   },
                   child: Text(
-                    widget.kind == 'parent_query' ? 'Use root' : 'Clear',
+                    widget.kind == 'parent_query'
+                        ? resolveSharedMessage(
+                            context,
+                            'selector.useRoot',
+                            fallback: 'Use root',
+                          )
+                        : MaterialLocalizations.of(context).clearButtonTooltip,
                   ),
                 ),
               if (field.hasError)

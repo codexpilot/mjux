@@ -1,3 +1,6 @@
+import '../localization/ux_binding.dart';
+import '../localization/jux_localization_scope.dart';
+
 import 'dart:math' as math;
 
 import 'package:jcore/jux.dart' as jux;
@@ -21,57 +24,63 @@ Future<bool> confirmDiscard(
   BuildContext context, {
   bool signingOut = false,
 }) async {
-  final titleMsg = resolveSharedMessage(
-    context,
-    'workspace.unsavedChanges',
-    fallback: 'Unsaved changes',
-  );
-  final contentMsg = signingOut
-      ? resolveSharedMessage(
-          context,
-          'workspace.confirmSignOutDiscard',
-          fallback: 'Sign out and discard all unsaved changes?',
-        )
-      : resolveSharedMessage(
-          context,
-          'workspace.confirmDiscardChanges',
-          fallback: 'Discard your changes?',
-        );
-  final cancelMsg = resolveSharedMessage(
-    context,
-    'command.cancel',
-    fallback: 'Cancel',
-  );
-  final actionMsg = signingOut
-      ? resolveSharedMessage(
-          context,
-          'workspace.signOut',
-          fallback: 'Sign out',
-        )
-      : resolveSharedMessage(
-          context,
-          'workspace.discard',
-          fallback: 'Discard',
-        );
-  
   return await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(titleMsg),
-        content: Text(contentMsg),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(cancelMsg),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(actionMsg),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+        context: context,
+        builder: (context) {
+          final titleMsg = resolveSharedMessage(
+            context,
+            'workspace.unsavedChanges',
+            fallback: 'Unsaved changes',
+          );
+          final contentMsg = signingOut
+              ? resolveSharedMessage(
+                  context,
+                  'workspace.confirmSignOutDiscard',
+                  fallback: 'Sign out and discard all unsaved changes?',
+                )
+              : resolveSharedMessage(
+                  context,
+                  'workspace.confirmDiscardChanges',
+                  fallback: 'Discard your changes?',
+                );
+          final cancelMsg = resolveSharedMessage(
+            context,
+            'command.cancel',
+            fallback: 'Cancel',
+          );
+          final actionMsg = signingOut
+              ? resolveSharedMessage(
+                  context,
+                  'workspace.signOut',
+                  fallback: resolveSharedMessage(
+                    context,
+                    'workspace.signOut',
+                    fallback: 'Sign out',
+                  ),
+                )
+              : resolveSharedMessage(
+                  context,
+                  'workspace.discard',
+                  fallback: 'Discard',
+                );
+
+          return AlertDialog(
+            title: Text(titleMsg),
+            content: Text(contentMsg),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(cancelMsg),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(actionMsg),
+              ),
+            ],
+          );
+        },
+      ) ??
+      false;
 }
 
 /// One live panel. A dock change moves its bounds without replacing the editor.
@@ -106,6 +115,13 @@ class _WorkspaceState extends State<Workspace> {
   Future<bool> _confirm() =>
       _host.confirmDiscardChanges?.call(context) ?? confirmDiscard(context);
 
+  jux.UxTargetPath get _path => jux.UxTargetPath.build([
+    JuxLocalizationScope.of(context).appKey,
+    _owner.workspace.key,
+  ]);
+  ResolvedText _destination(jux.DestinationDef d) =>
+      resolveText(context, d.textReference(_owner.workspace.key));
+
   void _activate(String id) {
     if (_host.authorizedDestinationIds.contains(id)) _owner.activate(id);
   }
@@ -119,11 +135,6 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> _actions() async {
     final target = _actionsContext();
     final actions = _host.enabledGlobalActions;
-    final noActionsMsg = resolveSharedMessage(
-      context,
-      'workspace.noActions',
-      fallback: 'No available actions',
-    );
     final selected = await showModalBottomSheet<WorkspaceAction>(
       context: context,
       builder: (context) => SafeArea(
@@ -131,13 +142,29 @@ class _WorkspaceState extends State<Workspace> {
           shrinkWrap: true,
           children: [
             if (actions.isEmpty)
-              ListTile(title: Text(noActionsMsg)),
-            for (final action in actions)
               ListTile(
-                title: Text(action.label),
-                leading: Icon(action.icon),
-                enabled: action.isEnabled?.call(target) ?? true,
-                onTap: () => Navigator.pop(context, action),
+                title: Text(
+                  resolveSharedMessage(context, 'workspace.noActions'),
+                ),
+              ),
+            for (final action in actions)
+              UxNativeControl(
+                target: _path.append(['action', action.actionId]),
+                child: ListTile(
+                  title: Text(
+                    resolveName(
+                      context,
+                      jux.UxTextReference.action(
+                        _owner.workspace.key,
+                        action.actionId,
+                        action.label,
+                      ),
+                    ),
+                  ),
+                  leading: Icon(action.icon),
+                  enabled: action.isEnabled?.call(target) ?? true,
+                  onTap: () => Navigator.pop(context, action),
+                ),
               ),
           ],
         ),
@@ -157,50 +184,90 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Widget _account() => IconButton(
-    tooltip: 'Account',
-    style: IconButton.styleFrom(
-      minimumSize: Size.square(
-        minimumWorkspaceTarget(Theme.of(context).platform),
+  Widget _account() => UxNativeControl(
+    target: _path.append(['account']),
+    child: IconButton(
+      tooltip: resolveSharedMessage(
+        context,
+        'workspace.account',
+        fallback: 'Account',
       ),
-      visualDensity: VisualDensity.standard,
+      style: IconButton.styleFrom(
+        minimumSize: Size.square(
+          minimumWorkspaceTarget(Theme.of(context).platform),
+        ),
+        visualDensity: VisualDensity.standard,
+      ),
+      icon: const Icon(Icons.account_circle),
+      onPressed: () => _scaffold.currentState?.openEndDrawer(),
     ),
-    icon: const Icon(Icons.account_circle),
-    onPressed: () => _scaffold.currentState?.openEndDrawer(),
   );
 
   Widget _accountDrawer() => Drawer(
     child: SafeArea(
       child: ListView(
         children: [
-          const DrawerHeader(
-            decoration: BoxDecoration(color: Colors.transparent),
-            child: Text('Account'),
+          DrawerHeader(
+            decoration: const BoxDecoration(color: Colors.transparent),
+            child: Text(
+              resolveSharedMessage(
+                context,
+                'workspace.account',
+                fallback: 'Account',
+              ),
+            ),
           ),
           if (_host.onChangeDomain != null)
-            ListTile(
-              leading: const Icon(Icons.domain),
-              title: const Text('Change domain'),
+            UxNativeControl(
+              target: _path.append(['menu', 'domain']),
+              child: ListTile(
+                leading: const Icon(Icons.domain),
+                title: Text(
+                  resolveSharedMessage(
+                    context,
+                    'workspace.domain',
+                    fallback: 'Change domain',
+                  ),
+                ),
+                onTap: () {
+                  _scaffold.currentState?.closeEndDrawer();
+                  _host.onChangeDomain?.call();
+                },
+              ),
+            ),
+          UxNativeControl(
+            target: _path.append(['menu', 'password']),
+            child: ListTile(
+              leading: const Icon(Icons.password),
+              title: Text(
+                resolveSharedMessage(
+                  context,
+                  'password.change',
+                  fallback: 'Change password',
+                ),
+              ),
               onTap: () {
                 _scaffold.currentState?.closeEndDrawer();
-                _host.onChangeDomain?.call();
+                _host.onRequestChangePassword();
               },
             ),
-          ListTile(
-            leading: const Icon(Icons.password),
-            title: const Text('Change password'),
-            onTap: () {
-              _scaffold.currentState?.closeEndDrawer();
-              _host.onRequestChangePassword();
-            },
           ),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Sign out'),
-            onTap: () {
-              _scaffold.currentState?.closeEndDrawer();
-              _host.onRequestSignOut(() => _owner.hasChanges);
-            },
+          UxNativeControl(
+            target: _path.append(['menu', 'signOut']),
+            child: ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(
+                resolveSharedMessage(
+                  context,
+                  'workspace.signOut',
+                  fallback: 'Sign out',
+                ),
+              ),
+              onTap: () {
+                _scaffold.currentState?.closeEndDrawer();
+                _host.onRequestSignOut(() => _owner.hasChanges);
+              },
+            ),
           ),
         ],
       ),
@@ -264,25 +331,42 @@ class _WorkspaceState extends State<Workspace> {
     child: SafeArea(
       child: ListView(
         children: [
-          ListTile(title: Text(_owner.workspace.title)),
+          ListTile(
+            title: Text(resolveName(context, _owner.workspace.textReference())),
+          ),
           for (final destination in _destinations)
-            ListTile(
-              title: Text(destination.label),
-              selected: destination.id == _owner.activeDestination,
-              onTap: () {
-                _scaffold.currentState?.closeDrawer();
-                _activate(destination.id);
-              },
+            UxNativeControl(
+              target: _path.append(['menu', 'destination', destination.id]),
+              text: _destination(destination),
+              child: ListTile(
+                title: Text(_destination(destination).name),
+                selected: destination.id == _owner.activeDestination,
+                onTap: () {
+                  _scaffold.currentState?.closeDrawer();
+                  _activate(destination.id);
+                },
+              ),
             ),
           const Divider(),
-          ListTile(
-            title: Text(
-              _host.onWorkspaceSettings == null
-                  ? 'Dock settings'
-                  : 'Workspace settings',
+          UxNativeControl(
+            target: _path.append(['menu', 'settings']),
+            child: ListTile(
+              title: Text(
+                _host.onWorkspaceSettings == null
+                    ? resolveSharedMessage(
+                        context,
+                        'workspace.dockSettings',
+                        fallback: 'Dock settings',
+                      )
+                    : resolveSharedMessage(
+                        context,
+                        'workspace.settings',
+                        fallback: 'Workspace settings',
+                      ),
+              ),
+              leading: const Icon(Icons.settings),
+              onTap: _showSettings,
             ),
-            leading: const Icon(Icons.settings),
-            onTap: _showSettings,
           ),
         ],
       ),
@@ -290,7 +374,15 @@ class _WorkspaceState extends State<Workspace> {
   );
 
   @override
-  Widget build(BuildContext context) => StateRenderer<jux.WorkspaceController>(
+  Widget build(BuildContext context) => UxBindingScope(
+    binding: UxBinding(
+      target: _path,
+      textRef: _owner.workspace.textReference(),
+    ),
+    child: _workspace(),
+  );
+
+  Widget _workspace() => StateRenderer<jux.WorkspaceController>(
     router: _owner.router,
     handle: _owner.handle,
     builder: (context, owner) {
@@ -319,7 +411,15 @@ class _WorkspaceState extends State<Workspace> {
                     Positioned.fromRect(
                       rect: surface,
                       child: active == null
-                          ? const Center(child: Text('Select a destination'))
+                          ? Center(
+                              child: Text(
+                                resolveSharedMessage(
+                                  context,
+                                  'workspace.choose',
+                                  fallback: 'Select a destination',
+                                ),
+                              ),
+                            )
                           : RecordPanel(
                               key: ObjectKey(active),
                               controller: owner,
@@ -400,13 +500,19 @@ class _WorkspaceState extends State<Workspace> {
         ? null
         : requested.itemOffsetDp;
     final index = items.indexWhere((d) => d.id == _owner.activeDestination);
-    Widget icon(jux.DestinationDef item) => Tooltip(
-      message: item.label,
-      child: Icon(switch (items.indexOf(item)) {
-        0 => Icons.dataset_outlined,
-        1 => Icons.copy,
-        _ => Icons.table_chart_outlined,
-      }),
+    Widget icon(jux.DestinationDef item) => UxAction(
+      target: _path.append(['destination', item.id]),
+      text: _destination(item),
+      selected: item.id == _owner.activeDestination,
+      onTap: () => _activate(item.id),
+      child: Tooltip(
+        message: _destination(item).tooltip ?? _destination(item).name,
+        child: Icon(switch (items.indexOf(item)) {
+          0 => Icons.dataset_outlined,
+          1 => Icons.copy,
+          _ => Icons.table_chart_outlined,
+        }),
+      ),
     );
 
     if (gaps.isEmpty || items.isEmpty) return const SizedBox.shrink();
@@ -455,7 +561,7 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                         child: Center(heightFactor: 1, child: icon(item)),
                       ),
-                      label: Text(item.label),
+                      label: Text(_destination(item).name),
                     ),
                 ],
               ),

@@ -1,3 +1,8 @@
+import '../localization/ux_binding.dart';
+import '../localization/jux_localization_scope.dart';
+import '../localization/message_resolver.dart';
+
+import 'package:jcore/jux.dart' show UxTextReference, UxTargetPath;
 import 'package:jcore/jux.dart' show SessionContext, DimensionSet;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,17 +131,38 @@ class _JuxAppState extends State<JuxApp> {
       builder: (_) => ChangePasswordDialog(onSubmit: window.changePassword),
     );
     if (mounted && window == _app.window() && changed == true) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Password changed.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            resolveSharedMessage(
+              context,
+              'password.changed',
+              fallback: 'Password changed.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
+  UxBinding get _binding => UxBinding(
+    target: UxTargetPath.build([
+      JuxLocalizationScope.maybeOf(context)?.appKey ?? widget.appId,
+    ]),
+    textRef: UxTextReference.derived(null, widget.title, [
+      ['app', widget.appId],
+    ]),
+  );
   @override
   Widget build(BuildContext context) => StateRenderer<JuxAppController>(
     router: _app.router,
     handle: _app.handle,
-    builder: (context, app) =>
-        widget.registry.render(RendererRole.app, null, _page(context, app)),
+    builder: (context, app) => widget.registry.render(
+      RendererRole.app,
+      null,
+      _page(context, app),
+      binding: _binding,
+    ),
   );
 
   Widget _page(BuildContext context, JuxAppController app) {
@@ -206,6 +232,9 @@ class _JuxAppState extends State<JuxApp> {
             host: host,
             registry: widget.registry,
           ),
+          binding: _binding.child([
+            workspace.workspace.key,
+          ], workspace.workspace.textReference()),
         );
       }
 
@@ -227,7 +256,7 @@ class _JuxAppState extends State<JuxApp> {
       stage: app.stage,
       server: widget.editableServer ? app.client.baseUri.toString() : null,
       error: app.error,
-      title: widget.title,
+      title: resolveName(context, _binding.textRef),
       username: widget.username,
       password: widget.password,
       onSignIn: app.signIn,
@@ -306,7 +335,7 @@ class _WorkspaceEntryState extends State<_WorkspaceEntry> {
     return FutureBuilder<WorkspaceLayoutDefaults>(
       future: _defaults,
       builder: (context, snapshot) => WorkspaceConfigurationPage(
-        title: definition.title,
+        title: resolveName(context, definition.textReference()),
         channel: channel,
         bar: definition.bar,
         defaults: snapshot.data ?? const WorkspaceLayoutDefaults(),
@@ -386,6 +415,7 @@ class _ScopePageState extends State<_ScopePage> {
 
   @override
   Widget build(BuildContext context) {
+    final root = UxBindingScope.of(context);
     // For domain scope, show combined framework + working domain selection
     if (widget.domain) {
       return Scaffold(
@@ -399,41 +429,85 @@ class _ScopePageState extends State<_ScopePage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Select domains',
+                    resolveSharedMessage(
+                      context,
+                      'scope.domains',
+                      fallback: 'Select domains',
+                    ),
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 24),
-                  DomainSelector(
-                    client: widget.client,
-                    value: _frameworkDomainId,
-                    label: 'Framework Domain',
-                    mode: DomainSelectorMode.framework,
-                    onChanged: (value) => setState(() {
-                      _frameworkDomainId = value;
-                      // Reset working domain when framework changes
-                      _workingDomainId = null;
-                    }),
+                  UxBindingScope(
+                    binding: root.child([
+                      'scope',
+                      'framework',
+                    ], UxTextReference.single('scope.framework', 'framework')),
+                    child: DomainSelector(
+                      client: widget.client,
+                      value: _frameworkDomainId,
+                      label: resolveSharedMessage(
+                        context,
+                        'scope.framework',
+                        fallback: 'Framework Domain',
+                      ),
+                      mode: DomainSelectorMode.framework,
+                      onChanged: (value) => setState(() {
+                        _frameworkDomainId = value;
+                        // Reset working domain when framework changes
+                        _workingDomainId = null;
+                      }),
+                    ),
                   ),
                   const SizedBox(height: 20),
-                  DomainSelector(
-                    key: ValueKey(_frameworkDomainId),
-                    client: widget.client,
-                    value: _workingDomainId,
-                    label: 'Working Domain',
-                    mode: DomainSelectorMode.templateAndSolution,
-                    channelId: _frameworkDomainId,
-                    onChanged: (value) => setState(() => _workingDomainId = value),
+                  UxBindingScope(
+                    binding: root.child([
+                      'scope',
+                      'working',
+                    ], UxTextReference.single('scope.working', 'working')),
+                    child: DomainSelector(
+                      key: ValueKey(_frameworkDomainId),
+                      client: widget.client,
+                      value: _workingDomainId,
+                      label: resolveSharedMessage(
+                        context,
+                        'scope.working',
+                        fallback: 'Working Domain',
+                      ),
+                      mode: DomainSelectorMode.templateAndSolution,
+                      channelId: _frameworkDomainId,
+                      onChanged: (value) =>
+                          setState(() => _workingDomainId = value),
+                    ),
                   ),
                   const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _frameworkDomainId == null || _workingDomainId == null
-                        ? null
-                        : () => widget.onSelect(_workingDomainId!),
-                    child: const Text('Continue'),
+                  UxNativeControl(
+                    target: root.target.append(['scope', 'continue']),
+                    child: FilledButton(
+                      onPressed:
+                          _frameworkDomainId == null || _workingDomainId == null
+                          ? null
+                          : () => widget.onSelect(_workingDomainId!),
+                      child: Text(
+                        resolveSharedMessage(
+                          context,
+                          'scope.continue',
+                          fallback: 'Continue',
+                        ),
+                      ),
+                    ),
                   ),
-                  TextButton(
-                    onPressed: widget.onSignOut,
-                    child: const Text('Sign out'),
+                  UxNativeControl(
+                    target: root.target.append(['scope', 'signOut']),
+                    child: TextButton(
+                      onPressed: widget.onSignOut,
+                      child: Text(
+                        resolveSharedMessage(
+                          context,
+                          'workspace.signOut',
+                          fallback: 'Sign out',
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -455,27 +529,60 @@ class _ScopePageState extends State<_ScopePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Select a channel',
+                  resolveSharedMessage(
+                    context,
+                    'scope.channelTitle',
+                    fallback: 'Select a channel',
+                  ),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 24),
-                DomainSelector(
-                  client: widget.client,
-                  value: _workingDomainId,
-                  label: 'Channel',
-                  mode: DomainSelectorMode.framework,
-                  onChanged: (value) => setState(() => _workingDomainId = value),
+                UxBindingScope(
+                  binding: root.child([
+                    'scope',
+                    'channel',
+                  ], UxTextReference.single('scope.channel', 'channel')),
+                  child: DomainSelector(
+                    client: widget.client,
+                    value: _workingDomainId,
+                    label: resolveSharedMessage(
+                      context,
+                      'scope.channel',
+                      fallback: 'Channel',
+                    ),
+                    mode: DomainSelectorMode.framework,
+                    onChanged: (value) =>
+                        setState(() => _workingDomainId = value),
+                  ),
                 ),
                 const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _workingDomainId == null
-                      ? null
-                      : () => widget.onSelect(_workingDomainId!),
-                  child: const Text('Continue'),
+                UxNativeControl(
+                  target: root.target.append(['scope', 'continue']),
+                  child: FilledButton(
+                    onPressed: _workingDomainId == null
+                        ? null
+                        : () => widget.onSelect(_workingDomainId!),
+                    child: Text(
+                      resolveSharedMessage(
+                        context,
+                        'scope.continue',
+                        fallback: 'Continue',
+                      ),
+                    ),
+                  ),
                 ),
-                TextButton(
-                  onPressed: widget.onSignOut,
-                  child: const Text('Sign out'),
+                UxNativeControl(
+                  target: root.target.append(['scope', 'signOut']),
+                  child: TextButton(
+                    onPressed: widget.onSignOut,
+                    child: Text(
+                      resolveSharedMessage(
+                        context,
+                        'workspace.signOut',
+                        fallback: 'Sign out',
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -538,15 +645,36 @@ class _SignInPageState extends State<_SignInPage> {
   @override
   Widget build(BuildContext context) {
     final ready = widget.stage == JuxAppStage.ready;
+    final root = UxBindingScope.of(context).target;
     final failed = widget.stage == JuxAppStage.syncFailed;
     final label = switch (widget.stage) {
-      JuxAppStage.ready => 'Sign in to MetaX',
-      JuxAppStage.signingIn => 'Signing in…',
+      JuxAppStage.ready => resolveSharedMessage(
+        context,
+        'auth.signIn',
+        fallback: 'Sign in to MetaX',
+      ),
+      JuxAppStage.signingIn => resolveSharedMessage(
+        context,
+        'auth.signingIn',
+        fallback: 'Signing in…',
+      ),
       JuxAppStage.selectingScope ||
       JuxAppStage.active ||
-      JuxAppStage.syncing => 'Syncing data and UX schemas…',
-      JuxAppStage.syncFailed => 'Retry schema sync',
-      JuxAppStage.signingOut => 'Returning to sign in…',
+      JuxAppStage.syncing => resolveSharedMessage(
+        context,
+        'auth.syncing',
+        fallback: 'Syncing data and UX schemas…',
+      ),
+      JuxAppStage.syncFailed => resolveSharedMessage(
+        context,
+        'auth.retry',
+        fallback: 'Retry schema sync',
+      ),
+      JuxAppStage.signingOut => resolveSharedMessage(
+        context,
+        'auth.signingOut',
+        fallback: 'Returning to sign in…',
+      ),
     };
     final onPressed = switch (widget.stage) {
       JuxAppStage.ready => _submit,
@@ -574,39 +702,60 @@ class _SignInPageState extends State<_SignInPage> {
                   ),
                   const SizedBox(height: 24),
                   if (widget.server != null) ...[
-                    TextField(
-                      controller: _serverController,
-                      enabled: ready,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Server URL',
-                        border: OutlineInputBorder(),
+                    UxNativeControl(
+                      target: root.append(['auth', 'server']),
+                      child: TextField(
+                        controller: _serverController,
+                        enabled: ready,
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: resolveSharedMessage(
+                            context,
+                            'auth.server',
+                            fallback: 'Server URL',
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
                   ],
-                  TextField(
-                    controller: _usernameController,
-                    autofillHints: const [AutofillHints.username],
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                      border: OutlineInputBorder(),
+                  UxNativeControl(
+                    target: root.append(['auth', 'username']),
+                    child: TextField(
+                      controller: _usernameController,
+                      autofillHints: const [AutofillHints.username],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: resolveSharedMessage(
+                          context,
+                          'auth.username',
+                          fallback: 'Username',
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                      enabled: ready,
                     ),
-                    enabled: ready,
                   ),
                   const SizedBox(height: 16),
-                  TextField(
-                    controller: _passwordController,
-                    autofillHints: const [AutofillHints.password],
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      border: OutlineInputBorder(),
+                  UxNativeControl(
+                    target: root.append(['auth', 'password']),
+                    child: TextField(
+                      controller: _passwordController,
+                      autofillHints: const [AutofillHints.password],
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: resolveSharedMessage(
+                          context,
+                          'auth.password',
+                          fallback: 'Password',
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                      enabled: ready,
+                      onSubmitted: ready ? (_) => _submit() : null,
                     ),
-                    enabled: ready,
-                    onSubmitted: ready ? (_) => _submit() : null,
                   ),
                   if (widget.error case final error?)
                     Padding(
@@ -619,11 +768,23 @@ class _SignInPageState extends State<_SignInPage> {
                       ),
                     ),
                   const SizedBox(height: 24),
-                  FilledButton(onPressed: onPressed, child: Text(label)),
+                  UxNativeControl(
+                    target: root.append(['auth', 'submit']),
+                    child: FilledButton(
+                      onPressed: onPressed,
+                      child: Text(label),
+                    ),
+                  ),
                   if (failed)
                     TextButton(
                       onPressed: widget.onReturnToSignIn,
-                      child: const Text('Return to sign in'),
+                      child: Text(
+                        resolveSharedMessage(
+                          context,
+                          'auth.return',
+                          fallback: 'Return to sign in',
+                        ),
+                      ),
                     ),
                 ],
               ),

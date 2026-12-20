@@ -1,3 +1,7 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+import '../localization/jux_localization_scope.dart';
+
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +99,15 @@ class _RecordPanelState extends State<RecordPanel> {
     );
     final definition = _owner.surfaces[destination.viewKey]!;
     final geometry = widget.geometry;
+    final surfaceBinding = UxBinding(
+      target: _owner.workspace.surfacePath(
+        JuxLocalizationScope.of(context).appKey,
+        destination,
+      ),
+      textRef: definition.textReference(),
+    );
+    UxBinding placement(jux.PanelDef panel, bool related) => surfaceBinding
+        .child([if (related) 'related', panel.key], panel.textReference());
 
     return widget.registry.render(
       RendererRole.surface,
@@ -272,7 +285,7 @@ class _RecordPanelState extends State<RecordPanel> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         PanelTopBar(
-                          title: shown.title,
+                          title: resolveName(context, shown.textReference()),
                           height: geometry.titleBarHeight,
                           fontSize: geometry.titleFontSize,
                           sections: local(geometry.titleUsableSections),
@@ -295,12 +308,15 @@ class _RecordPanelState extends State<RecordPanel> {
                               final visibleWidth = constraints.maxWidth;
                               final effectiveBar =
                                   workspace?.panelBar(shown.bar) ?? shown.bar;
-                              final barSpan =
-                                  effectiveBar.span.toNum().toDouble();
+                              final barSpan = effectiveBar.span
+                                  .toNum()
+                                  .toDouble();
                               final inheritedCapacity = workspace?.capacity;
                               final preference =
-                                  _owner.getCollectionViewPreference(shown.key) ??
-                                      shown.collectionView!.defaultMode;
+                                  _owner.getCollectionViewPreference(
+                                    shown.key,
+                                  ) ??
+                                  shown.collectionView!.defaultMode;
                               final resolver =
                                   const jux.CollectionLayoutResolver();
                               final layoutResolution = resolver.resolve(
@@ -319,8 +335,8 @@ class _RecordPanelState extends State<RecordPanel> {
                                 fromRelated: false,
                                 collectionAsTable:
                                     Theme.of(context).platform ==
-                                            TargetPlatform.macOS &&
-                                        slots?.collectionRole == 'major',
+                                        TargetPlatform.macOS &&
+                                    slots?.collectionRole == 'major',
                                 layoutResolution: layoutResolution,
                               );
 
@@ -332,16 +348,20 @@ class _RecordPanelState extends State<RecordPanel> {
                                     visit: fromCollection ? null : visit,
                                     interests: const {'hasChanges', 'isSaving'},
                                     builder: (context, current) => PanelToolbar(
+                                      panelKey: shown.key,
                                       height: geometry.toolbarHeight,
-                                      sections:
-                                          local(geometry.toolbarUsableSections),
+                                      sections: local(
+                                        geometry.toolbarUsableSections,
+                                      ),
                                       commands: commands,
                                       onCommand: run,
-                                      showBack: !fromCollection &&
+                                      showBack:
+                                          !fromCollection &&
                                           _owner.canGoBack &&
                                           _permitted('back') &&
                                           !commands.any(
-                                              (c) => c.command == 'back'),
+                                            (c) => c.command == 'back',
+                                          ),
                                       onBack: () => run('back'),
                                       isEnabled: (command) => switch (command) {
                                         'save' =>
@@ -349,11 +369,12 @@ class _RecordPanelState extends State<RecordPanel> {
                                               current.hasChanges &&
                                               current.draftRecord != null &&
                                               FormBody.canSave(
-                                                  shown, current.draftRecord!),
+                                                shown,
+                                                current.draftRecord!,
+                                              ),
                                         'back' ||
                                         'cancel' ||
-                                        'create' =>
-                                          !current.isSaving,
+                                        'create' => !current.isSaving,
                                         _ => true,
                                       },
                                       collectionView: shown.collectionView,
@@ -374,15 +395,22 @@ class _RecordPanelState extends State<RecordPanel> {
                                       (state.saveError ??
                                               state.refreshWarning) !=
                                           null)
-                                    Text((state.saveError ??
-                                        state.refreshWarning)!),
+                                    Text(
+                                      (state.saveError ??
+                                          state.refreshWarning)!,
+                                    ),
                                   if (shown.uix == jux.UIX.collectionPanel &&
                                       state.loadError != null)
                                     ListTile(
                                       title: Text(state.loadError!),
                                       trailing: TextButton(
                                         onPressed: () => run('refresh'),
-                                        child: const Text('Retry'),
+                                        child: Text(
+                                          resolveSharedMessage(
+                                            context,
+                                            'field.retry',
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   Expanded(
@@ -402,6 +430,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         ),
                       ],
                     ),
+                    binding: placement(shown, fromRelated),
                   );
                 }
 
@@ -460,7 +489,7 @@ class _RecordPanelState extends State<RecordPanel> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       PanelTopBar(
-                        title: shown.title,
+                        title: resolveName(context, shown.textReference()),
                         height: geometry.titleBarHeight,
                         fontSize: geometry.titleFontSize,
                         sections: local(geometry.titleUsableSections),
@@ -479,6 +508,7 @@ class _RecordPanelState extends State<RecordPanel> {
                         visit: fromCollection ? null : visit,
                         interests: const {'hasChanges', 'isSaving'},
                         builder: (context, current) => PanelToolbar(
+                          panelKey: shown.key,
                           height: geometry.toolbarHeight,
                           sections: local(geometry.toolbarUsableSections),
                           commands: commands,
@@ -555,12 +585,18 @@ class _RecordPanelState extends State<RecordPanel> {
                                       state.openRelated(group: group);
                                     }
                                   },
-                                  child: Text(switch (group) {
-                                    'mapx' => 'MapX',
-                                    'tables' => 'Tables',
-                                    'columns' => 'Columns',
-                                    _ => 'Fields',
-                                  }),
+                                  child: Text(
+                                    resolveSharedMessage(
+                                      context,
+                                      'related.$group',
+                                      fallback: switch (group) {
+                                        'mapx' => 'MapX',
+                                        'tables' => 'Tables',
+                                        'columns' => 'Columns',
+                                        _ => 'Fields',
+                                      },
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -578,7 +614,9 @@ class _RecordPanelState extends State<RecordPanel> {
                           title: Text(state.activeRelatedError!),
                           trailing: TextButton(
                             onPressed: state.loadRelated,
-                            child: const Text('Retry'),
+                            child: Text(
+                              resolveSharedMessage(context, 'field.retry'),
+                            ),
                           ),
                         ),
                       if (!fromRelated &&
@@ -588,7 +626,9 @@ class _RecordPanelState extends State<RecordPanel> {
                           title: Text(state.loadError!),
                           trailing: TextButton(
                             onPressed: () => run('refresh'),
-                            child: const Text('Retry'),
+                            child: Text(
+                              resolveSharedMessage(context, 'field.retry'),
+                            ),
                           ),
                         ),
                       Expanded(
@@ -603,6 +643,7 @@ class _RecordPanelState extends State<RecordPanel> {
                       ),
                     ],
                   ),
+                  binding: placement(shown, fromRelated),
                 );
               },
             );
@@ -617,6 +658,7 @@ class _RecordPanelState extends State<RecordPanel> {
                     if (collectionFirst)
                       BarItem(
                         layoutKey: 'collection',
+                        textRef: collection.textReference(),
                         bar: collection.bar,
                         visible: showCollection,
                         child: pane(
@@ -627,6 +669,7 @@ class _RecordPanelState extends State<RecordPanel> {
                       ),
                     BarItem(
                       layoutKey: 'item',
+                      textRef: panel.textReference(),
                       bar: panel.bar,
                       visible: showItem,
                       child: activePane,
@@ -634,6 +677,7 @@ class _RecordPanelState extends State<RecordPanel> {
                     if (!collectionFirst)
                       BarItem(
                         layoutKey: 'collection',
+                        textRef: collection.textReference(),
                         bar: collection.bar,
                         visible: showCollection,
                         child: pane(
@@ -645,6 +689,7 @@ class _RecordPanelState extends State<RecordPanel> {
                     if (related != null && hasRelatedBinding)
                       BarItem(
                         layoutKey: 'related',
+                        textRef: related.textReference(),
                         bar: related.bar,
                         visible: showRelated,
                         child: pane(
@@ -679,6 +724,7 @@ class _RecordPanelState extends State<RecordPanel> {
           );
         },
       ),
+      binding: surfaceBinding,
     );
   }
 
@@ -702,7 +748,15 @@ class _RecordPanelState extends State<RecordPanel> {
       if (rows.isEmpty &&
           !(fromRelated ? state.relatedLoading : state.isLoading) &&
           (fromRelated ? state.activeRelatedError : state.loadError) == null) {
-        return const Center(child: Text('No records'));
+        return Center(
+          child: Text(
+            resolveSharedMessage(
+              context,
+              'collection.empty',
+              fallback: 'No records',
+            ),
+          ),
+        );
       }
 
       // Use new adaptive CollectionViewBody if collectionView is defined
@@ -727,79 +781,57 @@ class _RecordPanelState extends State<RecordPanel> {
         );
       }
 
-      // Legacy rendering: Table or List mode (also used for Related panels)
-      if (collectionAsTable && panel.fields.isNotEmpty) {
-        return SingleChildScrollView(
-          key: const ValueKey('collection-table-scroll'),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: [
-                for (final field in panel.fields)
-                  DataColumn(label: Text(field.label)),
-              ],
-              rows: [
-                for (final row in rows)
-                  DataRow(
-                    key: ValueKey(row['i']),
-                    selected: state.selectedRecord?['i'] == row['i'],
-                    onSelectChanged: (_) => _command(
-                      state,
-                      'select_row',
-                      id: row['i'],
-                      fromCollection: fromCollection,
-                    ),
-                    cells: [
-                      for (final field in panel.fields)
-                        DataCell(Text(row[field.key]?.toString() ?? '')),
-                    ],
-                  ),
-              ],
-            ),
+      // Use the same row owner in legacy and adaptive layouts.
+      return LayoutBuilder(
+        builder: (context, box) => CollectionViewBody(
+          key: fromRelated
+              ? PageStorageKey((state.selectedRecord?['i'], state.relatedGroup))
+              : null,
+          panel: panel,
+          rows: rows,
+          registry: registry,
+          legacy: true,
+          resolution: jux.CollectionLayoutResolution(
+            mode: collectionAsTable && panel.fields.isNotEmpty
+                ? jux.CollectionViewMode.table
+                : jux.CollectionViewMode.list,
+            minimumBodyWidth: box.maxWidth,
           ),
-        );
-      }
-      return ListView.builder(
-        key: fromRelated
-            ? PageStorageKey((state.selectedRecord?['i'], state.relatedGroup))
-            : null,
-        padding: const EdgeInsets.only(bottom: 88),
-        itemCount: rows.length,
-        itemBuilder: (context, index) {
-          final row = rows[index];
-          return ListTile(
-            key: ValueKey(row['i']),
-            title: registry.render(
-              RendererRole.control,
-              'display',
-              Text('${row['n'] ?? row['name'] ?? row['i']}'),
-            ),
-            subtitle: Text('${row['i']}'),
-            selected: fromRelated
-                ? switch (state.relatedGroup) {
-                    'mapx' => state.selectedRelatedMapId == row['i'],
-                    'tables' => state.selectedRelatedTableId == row['i'],
-                    _ => state.selectedRelatedId == row['i'],
-                  }
-                : state.selectedRecord?['i'] == row['i'],
-            onTap: fromRelated
-                ? () => state.selectRelatedRecord(
-                    row['i'],
-                    group: state.relatedGroup,
-                  )
-                : () => _command(
-                    state,
-                    'select_row',
-                    id: row['i'],
-                    fromCollection: fromCollection,
-                  ),
-          );
-        },
+          selectedId: fromRelated
+              ? switch (state.relatedGroup) {
+                  'mapx' => state.selectedRelatedMapId,
+                  'tables' => state.selectedRelatedTableId,
+                  _ => state.selectedRelatedId,
+                }
+              : state.selectedRecord?['i'],
+          onSelectRow: (id) {
+            if (fromRelated) {
+              state.selectRelatedRecord(id, group: state.relatedGroup);
+            } else {
+              _command(
+                state,
+                'select_row',
+                id: id,
+                fromCollection: fromCollection,
+              );
+            }
+          },
+        ),
       );
     }
     if (panel.uix == jux.UIX.inspectionPanel) {
       final row = state.selectedRecord;
-      if (row == null) return const Center(child: Text('No record selected'));
+      if (row == null) {
+        return Center(
+          child: Text(
+            resolveSharedMessage(
+              context,
+              'collection.unselected',
+              fallback: 'No record selected',
+            ),
+          ),
+        );
+      }
       return ListView(
         padding: const EdgeInsets.only(bottom: 88),
         children: [
@@ -810,7 +842,15 @@ class _RecordPanelState extends State<RecordPanel> {
                   bar: field.bar,
                   child: ListTile(
                     key: ValueKey(field.key),
-                    title: Text(field.label),
+                    title: Text(
+                      resolveName(
+                        context,
+                        field.textReference(
+                          panelKey: panel.key,
+                          schemaRef: panel.dataSchemaRef,
+                        ),
+                      ),
+                    ),
                     subtitle: registry.render(
                       RendererRole.control,
                       field.control,
@@ -833,6 +873,7 @@ class _RecordPanelState extends State<RecordPanel> {
               loadLabels: widget.client.resolveRelatedLabels,
               record: row,
               source: source,
+              panelKey: panel.key,
               channelId: widget.host.session.channelId,
             ),
         ],

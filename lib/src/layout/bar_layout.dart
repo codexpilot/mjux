@@ -1,3 +1,7 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+import '../localization/jux_localization_scope.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -71,6 +75,7 @@ class BarItem {
   const BarItem({
     this.bar,
     this.layoutKey,
+    this.textRef,
     this.visible = true,
     required this.child,
   });
@@ -79,6 +84,7 @@ class BarItem {
 
   /// Stable key for a resizable Panel. Required when [BarLayout.resizable].
   final String? layoutKey;
+  final UxTextReference? textRef;
 
   /// Temporarily hides a Panel while retaining its element state and weight.
   final bool visible;
@@ -452,6 +458,19 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
         logicalStart += width;
       }
 
+      final surface =
+          UxBindingScope.maybeOf(context)?.target ??
+          UxTargetPath.build([
+            JuxLocalizationScope.of(context).appKey,
+            widget.surfaceKey,
+          ]);
+      String name(int i) => resolveName(
+        context,
+        visibleItems[i].textRef ??
+            UxTextReference.derived(null, visibleItems[i].layoutKey!, [
+              ['panel', visibleItems[i].layoutKey!],
+            ]),
+      );
       void resize(int divider, double delta, {bool commit = false}) {
         final update = _weightsAfterResize(
           widths,
@@ -459,7 +478,7 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
           visibleItems,
           weights,
           divider,
-          direction == TextDirection.ltr ? delta : -delta,
+          delta,
         );
         if (update.isEmpty) return;
         final keys = [for (final item in visibleItems) item.layoutKey!];
@@ -530,19 +549,31 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
                   start: boundary - 14,
                   top: 0,
                   bottom: 0,
-                  child: _PanelResizeHandle(
+                  child: UxResizeHandle(
+                    target: surface.append([
+                      'split',
+                      visibleItems[index].layoutKey!,
+                      visibleItems[index + 1].layoutKey!,
+                    ]),
+                    first: name(index),
+                    second: name(index + 1),
+                    position: widths[index],
+                    minimum: minimums[index],
+                    maximum:
+                        widths[index] + widths[index + 1] - minimums[index + 1],
+                    extent: contentWidth,
                     key: ValueKey('divider-${widget.surfaceKey}-$index'),
                     onStart: () => _beginDrag(index, widths, minimums, weights),
                     onDelta: (delta) => _updateDrag(index, delta, direction),
                     onCommit: persist,
                     onAdjust: (delta) => resize(index, delta, commit: true),
                     onReset: reset,
-                    value: '${(widths[index] / contentWidth * 100).round()}%',
                     enabled:
                         (workspace?.panelPreferences?.isReady ?? true) &&
                         (widths[index] > minimums[index] + 0.5 ||
                             widths[index + 1] > minimums[index + 1] + 0.5),
-                    canReset: savedWeights.isNotEmpty,
+                    canReset:
+                        savedWeights.isNotEmpty || _previewWeights != null,
                   ),
                 ),
             ],
@@ -553,115 +584,152 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
   );
 }
 
-class _PanelResizeHandle extends StatefulWidget {
-  const _PanelResizeHandle({
+/// Drag deltas are physical. Adjustments are logical growth of the first pane.
+class UxResizeHandle extends StatefulWidget {
+  const UxResizeHandle({
     super.key,
-    required this.onStart,
-    required this.onDelta,
-    required this.onCommit,
+    required this.target,
+    required this.first,
+    required this.second,
+    required this.position,
+    required this.minimum,
+    required this.maximum,
+    required this.extent,
     required this.onAdjust,
     required this.onReset,
-    required this.value,
-    required this.enabled,
-    required this.canReset,
+    required this.onDelta,
+    this.onStart,
+    this.onCommit,
+    this.axis = Axis.horizontal,
+    this.enabled = true,
+    this.canReset = true,
+    this.step = 16,
   });
-
-  final VoidCallback onStart;
-  final ValueChanged<double> onDelta;
-  final Future<void> Function() onCommit;
-  final ValueChanged<double> onAdjust;
-  final Future<void> Function() onReset;
-  final String value;
-  final bool enabled;
-  final bool canReset;
-
+  final UxTargetPath target;
+  final String first, second;
+  final double position, minimum, maximum, extent, step;
+  final Axis axis;
+  final bool enabled, canReset;
+  final VoidCallback? onStart, onCommit;
+  final VoidCallback onReset;
+  final ValueChanged<double> onDelta, onAdjust;
   @override
-  State<_PanelResizeHandle> createState() => _PanelResizeHandleState();
+  State<UxResizeHandle> createState() => _ResizeState();
 }
 
-class _PanelResizeHandleState extends State<_PanelResizeHandle> {
-  final _focusNode = FocusNode();
-
+class _ResizeState extends State<UxResizeHandle> {
+  final _focus = FocusNode();
   @override
   void dispose() {
-    _focusNode.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.home) {
-      if (!widget.canReset) return KeyEventResult.ignored;
-      widget.onReset();
-      return KeyEventResult.handled;
-    }
-    if (!widget.enabled) return KeyEventResult.ignored;
-    final amount = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowLeft => -16.0,
-      LogicalKeyboardKey.arrowRight => 16.0,
-      _ => null,
-    };
-    if (amount == null) return KeyEventResult.ignored;
-    widget.onAdjust(amount);
-    return KeyEventResult.handled;
-  }
-
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: widget.enabled
-        ? SystemMouseCursors.resizeLeftRight
-        : MouseCursor.defer,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      dragStartBehavior: DragStartBehavior.down,
-      onHorizontalDragStart: widget.enabled ? (_) => widget.onStart() : null,
-      onHorizontalDragUpdate: widget.enabled
-          ? (details) => widget.onDelta(details.delta.dx)
-          : null,
-      onHorizontalDragEnd: widget.enabled ? (_) => widget.onCommit() : null,
-      onTap: widget.enabled || widget.canReset ? _focusNode.requestFocus : null,
-      onDoubleTap: widget.canReset ? widget.onReset : null,
-      child: Focus(
-        focusNode: _focusNode,
-        onKeyEvent: _handleKey,
-        child: Semantics(
-          label: 'Resize panels',
-          value: widget.value,
-          hint: 'Use arrow keys to resize. Press Home to reset.',
-          increasedValue: 'Larger first panel',
-          decreasedValue: 'Smaller first panel',
-          onTap: widget.enabled || widget.canReset
-              ? _focusNode.requestFocus
-              : null,
-          onLongPress: widget.canReset ? () => widget.onReset() : null,
-          focusable: widget.enabled || widget.canReset,
-          onIncrease: widget.enabled ? () => widget.onAdjust(16) : null,
-          onDecrease: widget.enabled ? () => widget.onAdjust(-16) : null,
-          child: SizedBox(
-            width: 28,
-            height: double.infinity,
-            child: Center(
-              child: Container(
-                width: 4,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
+  Widget build(BuildContext context) {
+    final w = widget;
+    final horizontal = w.axis == Axis.horizontal;
+    final rtl = horizontal && Directionality.of(context) == TextDirection.rtl;
+    final up = w.enabled && w.maximum > w.position + 0.5;
+    final down = w.enabled && w.minimum < w.position - 0.5;
+    final interactive = up || down || w.canReset;
+    String size(double delta) =>
+        '${((w.position + delta).clamp(w.minimum, math.max(w.minimum, w.maximum)) / math.max(1, w.extent) * 100).toStringAsFixed(1)}%';
+    void adjust(double amount) {
+      if (amount > 0 ? up : down) {
+        w.onAdjust(
+          amount.clamp(w.minimum - w.position, w.maximum - w.position),
+        );
+      }
+    }
+
+    void start(DragStartDetails details) => w.onStart?.call();
+    void drag(DragUpdateDetails details) => w.onDelta(details.primaryDelta!);
+    void end(DragEndDetails details) => w.onCommit?.call();
+    final label = resolveSharedMessage(
+      context,
+      'layout.resizePanels',
+      args: {'first': w.first, 'second': w.second},
+    );
+    return MouseRegion(
+      cursor: w.enabled
+          ? (horizontal
+                ? SystemMouseCursors.resizeLeftRight
+                : SystemMouseCursors.resizeUpDown)
+          : MouseCursor.defer,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: horizontal && w.enabled ? start : null,
+        onHorizontalDragUpdate: horizontal && w.enabled ? drag : null,
+        onHorizontalDragEnd: horizontal && w.enabled ? end : null,
+        onVerticalDragStart: !horizontal && w.enabled ? start : null,
+        onVerticalDragUpdate: !horizontal && w.enabled ? drag : null,
+        onVerticalDragEnd: !horizontal && w.enabled ? end : null,
+        onTap: interactive ? _focus.requestFocus : null,
+        onDoubleTap: w.canReset ? w.onReset : null,
+        child: Focus(
+          focusNode: _focus,
+          canRequestFocus: interactive,
+          includeSemantics: false,
+          onFocusChange: (_) {
+            if (mounted) setState(() {});
+          },
+          onKeyEvent: (_, event) {
+            if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+              return KeyEventResult.ignored;
+            }
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.home && w.canReset) {
+              w.onReset();
+              return KeyEventResult.handled;
+            }
+            final forward = horizontal
+                ? LogicalKeyboardKey.arrowRight
+                : LogicalKeyboardKey.arrowDown;
+            final back = horizontal
+                ? LogicalKeyboardKey.arrowLeft
+                : LogicalKeyboardKey.arrowUp;
+            if (key != forward && key != back) return KeyEventResult.ignored;
+            adjust((key == forward) != rtl ? w.step : -w.step);
+            return KeyEventResult.handled;
+          },
+          child: Semantics(
+            identifier: w.target.encoded,
+            label: label,
+            value: size(0),
+            focusable: interactive,
+            focused: _focus.hasFocus,
+            increasedValue: up ? size(w.step) : null,
+            decreasedValue: down ? size(-w.step) : null,
+            onTap: interactive ? _focus.requestFocus : null,
+            onLongPress: w.canReset ? w.onReset : null,
+            onIncrease: up ? () => adjust(w.step) : null,
+            onDecrease: down ? () => adjust(-w.step) : null,
+            child: SizedBox(
+              width: horizontal ? 28 : double.infinity,
+              height: horizontal ? double.infinity : 28,
+              child: Center(
+                child: Container(
+                  width: horizontal ? 4 : 36,
+                  height: horizontal ? 36 : 4,
+                  decoration: BoxDecoration(
+                    color: _focus.hasFocus
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Fit the current row before distributing its surplus. A wrap starts a new
-/// row. For keep items, release optional siblings first, then allow horizontal
-/// scrolling if the remaining minimums cannot fit.
 class _Plan {
   _Plan(
     this.bars,

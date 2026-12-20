@@ -1,3 +1,7 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+import '../localization/jux_localization_scope.dart';
+
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/metax.dart';
 import 'package:flutter/services.dart';
@@ -199,11 +203,21 @@ class _DimensionsState extends State<_Dimensions> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              'Type ${widget.field.value} is unavailable in the catalog.',
+              resolveSharedMessage(
+                context,
+                'type.missing',
+                fallback: 'Type {id} is unavailable in the catalog.',
+                args: {'id': '${widget.field.value}'},
+              ),
             ),
           ),
         _buildDimensionDropdown(
-          label: 'Sync Scope',
+          axis: 'sync',
+          label: resolveSharedMessage(
+            context,
+            'dimension.tableType.sync',
+            fallback: 'Sync Scope',
+          ),
           value: _selectedScope,
           options: _dimensions.scopes,
           onChanged: (value) {
@@ -213,7 +227,12 @@ class _DimensionsState extends State<_Dimensions> {
         ),
         const SizedBox(height: 12),
         _buildDimensionDropdown(
-          label: 'ID Generation Algorithm',
+          axis: 'algorithm',
+          label: resolveSharedMessage(
+            context,
+            'dimension.tableType.algorithm',
+            fallback: 'ID Generation Algorithm',
+          ),
           value: _selectedAlgorithm,
           options: _dimensions.algorithms,
           onChanged: (value) {
@@ -223,7 +242,12 @@ class _DimensionsState extends State<_Dimensions> {
         ),
         const SizedBox(height: 12),
         _buildDimensionDropdown(
-          label: 'ID Data Type',
+          axis: 'format',
+          label: resolveSharedMessage(
+            context,
+            'dimension.tableType.format',
+            fallback: 'ID Data Type',
+          ),
           value: _selectedDataType,
           options: _dimensions.dataTypes,
           onChanged: (value) {
@@ -233,7 +257,12 @@ class _DimensionsState extends State<_Dimensions> {
         ),
         const SizedBox(height: 12),
         _buildDimensionDropdown(
-          label: 'Table Structure',
+          axis: 'structure',
+          label: resolveSharedMessage(
+            context,
+            'dimension.tableType.structure',
+            fallback: 'Table Structure',
+          ),
           validator: widget.field.validator == null
               ? null
               : (_) => widget.field.validator!(_matchedType?.id),
@@ -259,6 +288,7 @@ class _DimensionsState extends State<_Dimensions> {
   }
 
   Widget _buildDimensionDropdown({
+    required String axis,
     required String label,
     required String? value,
     required List<DimensionOption> options,
@@ -266,7 +296,7 @@ class _DimensionsState extends State<_Dimensions> {
     FormFieldValidator<String>? validator,
   }) {
     return DropdownButtonFormField<String>(
-      key: ValueKey((label, value)),
+      key: ValueKey((axis, value)),
       validator: validator,
       initialValue: value,
       isExpanded: true,
@@ -279,7 +309,13 @@ class _DimensionsState extends State<_Dimensions> {
           value: option.value,
           child: Tooltip(
             message: option.description ?? '',
-            child: Text(option.label),
+            child: Text(
+              resolveSharedMessage(
+                context,
+                'dimension.tableType.$axis.option.${option.value}',
+                fallback: option.label,
+              ),
+            ),
           ),
         );
       }).toList(),
@@ -303,7 +339,11 @@ class _DimensionsState extends State<_Dimensions> {
               Icon(Icons.check_circle, color: Colors.green.shade700, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Valid Type',
+                resolveSharedMessage(
+                  context,
+                  'type.valid',
+                  fallback: 'Valid Type',
+                ),
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.green.shade900,
@@ -312,9 +352,30 @@ class _DimensionsState extends State<_Dimensions> {
             ],
           ),
           const SizedBox(height: 8),
-          Text('Type ID: ${_matchedType!.id}'),
-          Text('Code: ${_matchedType!.code}'),
-          Text('Name: ${_matchedType!.name}'),
+          Text(
+            resolveSharedMessage(
+              context,
+              'type.id',
+              fallback: 'Type ID: {value}',
+              args: {'value': '${_matchedType!.id}'},
+            ),
+          ),
+          Text(
+            resolveSharedMessage(
+              context,
+              'type.code',
+              fallback: 'Code: {value}',
+              args: {'value': _matchedType!.code},
+            ),
+          ),
+          Text(
+            resolveSharedMessage(
+              context,
+              'type.name',
+              fallback: 'Name: {value}',
+              args: {'value': _matchedType!.name},
+            ),
+          ),
         ],
       ),
     );
@@ -334,7 +395,11 @@ class _DimensionsState extends State<_Dimensions> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'This combination is not available in the catalog. Please choose different dimensions.',
+              resolveSharedMessage(
+                context,
+                'type.invalid',
+                fallback: 'This combination is not available in the catalog. Please choose different dimensions.',
+              ),
               style: TextStyle(color: Colors.orange.shade900),
             ),
           ),
@@ -395,6 +460,16 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
 
   void _onAxisChanged(String axisKey, String optionKey) {
     if (!mounted || !widget.field.enabled) return;
+    final i = widget.field.dimensionSet!.axes.indexWhere(
+      (a) => a.key == axisKey,
+    );
+    if (i < 0) return;
+    final current = _resolve().axes[i];
+    if (current.isPinned ||
+        current.isForced ||
+        !current.availableOptions.contains(optionKey)) {
+      return;
+    }
     setState(() {
       _preferences[axisKey] = optionKey;
       _revision++;
@@ -402,17 +477,18 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     });
   }
 
+  bool _eligible(int candidate, int revision) =>
+      mounted &&
+      revision == _revision &&
+      widget.field.enabled &&
+      candidate != _emitted &&
+      candidate != widget.field.value &&
+      widget.field.canApply?.call() != false &&
+      _resolve().resolvedId == candidate;
+
   void _apply(int candidate, int revision) {
-    if (!mounted ||
-        revision != _revision ||
-        !widget.field.enabled ||
-        candidate == _emitted ||
-        candidate == widget.field.value ||
-        widget.field.canApply?.call() == false ||
-        _resolve().resolvedId != candidate) {
-      return;
-    }
-    _emitted = candidate;
+    if (!_eligible(candidate, revision)) return;
+    setState(() => _emitted = candidate);
     widget.field.onChanged(candidate);
   }
 
@@ -429,6 +505,22 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
         !widget.catalog.any((entry) => entry.id == field.value);
     final candidate = result.resolvedId;
     final revision = _revision;
+    final binding = UxBindingScope.maybeOf(context);
+    final apply = candidate != null && _eligible(candidate, revision)
+        ? () => _apply(candidate, revision)
+        : null;
+    final applyText = resolveText(
+      context,
+      jux.UxTextReference.single('type.apply', 'Use type'),
+    );
+    final cancel = resolveText(
+      context,
+      jux.UxTextReference.single('type.cancel', 'Cancel selection'),
+    );
+    void discard() {
+      if (mounted && revision == _revision) setState(_discard);
+    }
+
     return FormField<int>(
       validator: (_) => field.validator?.call(field.value),
       builder: (form) => Focus(
@@ -452,13 +544,39 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             if (unavailable)
-              Text('Type ${field.value} is unavailable in the catalog.'),
+              Text(
+                resolveSharedMessage(
+                  context,
+                  'type.missing',
+                  fallback: 'Type {id} is unavailable in the catalog.',
+                  args: {'id': '${field.value}'},
+                ),
+              ),
             if (missing != null)
-              Text('Choose ${missing.value} first.')
+              Text(
+                resolveSharedMessage(
+                  context,
+                  'type.first',
+                  fallback: 'Choose {field} first.',
+                  args: {'field': missing.value},
+                ),
+              )
             else if (result.catalogMismatch)
-              const Text('Type catalog and dimension definitions disagree.')
+              Text(
+                resolveSharedMessage(
+                  context,
+                  'type.mismatch',
+                  fallback: 'Type catalog and dimension definitions disagree.',
+                ),
+              )
             else if (result.candidateCount == 0)
-              const Text('No types match these fields.')
+              Text(
+                resolveSharedMessage(
+                  context,
+                  'type.empty',
+                  fallback: 'No types match these fields.',
+                ),
+              )
             else ...[
               for (final (i, axis) in axes.indexed)
                 if (result.axes[i].availableOptions.isNotEmpty)
@@ -473,22 +591,37 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
                   '${widget.catalog.firstWhere((e) => e.id == candidate).name} ($candidate)',
                 )
               else
-                Text('${result.candidateCount} matching types'),
+                Text(
+                  JuxLocalizationScope.of(context).formatter.matches(
+                    result.candidateCount,
+                    JuxLocalizationScope.localeOf(context),
+                  ),
+                ),
+              if (_preferences.isNotEmpty && candidate != field.value)
+                Text(resolveSharedMessage(context, 'type.pending')),
               if (field.enabled)
                 Wrap(
                   spacing: 8,
                   children: [
-                    FilledButton(
-                      key: const ValueKey('applyType'),
-                      onPressed: candidate == null || candidate == field.value
-                          ? null
-                          : () => _apply(candidate, revision),
-                      child: const Text('Use type'),
+                    UxAction(
+                      target: binding?.target.append(['apply']),
+                      text: applyText,
+                      onTap: apply,
+                      child: FilledButton(
+                        key: const ValueKey('applyType'),
+                        onPressed: apply,
+                        child: Text(applyText.name),
+                      ),
                     ),
                     if (_preferences.isNotEmpty)
-                      TextButton(
-                        onPressed: () => setState(_discard),
-                        child: const Text('Cancel selection'),
+                      UxAction(
+                        target: binding?.target.append(['cancel']),
+                        text: cancel,
+                        onTap: discard,
+                        child: TextButton(
+                          onPressed: discard,
+                          child: Text(cancel.name),
+                        ),
                       ),
                   ],
                 ),
@@ -499,28 +632,52 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     );
   }
 
-  Widget _buildAxis(jux.DimensionAxis axis, jux.AxisResolution resolution) {
+  Widget _buildAxis(
+    jux.DimensionAxis definition,
+    jux.AxisResolution resolution,
+  ) {
+    final axis = _AxisView(
+      context,
+      definition,
+      UxBindingScope.maybeOf(context),
+    );
     if (resolution.isPinned || resolution.isForced) {
-      return _buildLockedAxis(axis, resolution);
+      return Semantics(
+        identifier: axis.target?.encoded,
+        enabled: false,
+        child: _buildLockedAxis(axis, resolution),
+      );
     }
     return LayoutBuilder(
       builder: (context, box) {
-        final style = axis.style ?? widget.field.dimensionStyle;
-        if (style == 'combo') return _buildComboAxis(axis, resolution);
+        final style = definition.style ?? widget.field.dimensionStyle;
+        if (style == 'combo') {
+          return _AxisSearch(
+            key: ValueKey((axis.key, _reset)),
+            axis: axis,
+            resolution: resolution,
+            enabled: widget.field.enabled,
+            choose: (key) => _onAxisChanged(axis.key, key),
+          );
+        }
         if (style == 'buttons' ||
             (style == null && _fits(axis, resolution, box.maxWidth))) {
-          return _buildButtonsAxis(axis, resolution);
+          return Semantics(
+            identifier: axis.target?.encoded,
+            explicitChildNodes: true,
+            child: _buildButtonsAxis(axis, resolution),
+          );
         }
-        return _buildDropdownAxis(axis, resolution);
+        return UxNativeControl(
+          target: axis.target,
+          text: axis.text,
+          child: _buildDropdownAxis(axis, resolution),
+        );
       },
     );
   }
 
-  bool _fits(
-    jux.DimensionAxis axis,
-    jux.AxisResolution resolution,
-    double width,
-  ) {
+  bool _fits(_AxisView axis, jux.AxisResolution resolution, double width) {
     if (resolution.availableOptions.length > 4) return false;
     var requiredWidth = 0.0;
     for (final option in axis.options) {
@@ -539,10 +696,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     return requiredWidth <= width;
   }
 
-  Widget _buildLockedAxis(
-    jux.DimensionAxis axisDef,
-    jux.AxisResolution resolution,
-  ) {
+  Widget _buildLockedAxis(_AxisView axisDef, jux.AxisResolution resolution) {
     final option = axisDef.options.firstWhere(
       (o) => o.key == resolution.selectedOption,
     );
@@ -580,10 +734,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     );
   }
 
-  Widget _buildDropdownAxis(
-    jux.DimensionAxis axisDef,
-    jux.AxisResolution resolution,
-  ) {
+  Widget _buildDropdownAxis(_AxisView axisDef, jux.AxisResolution resolution) {
     return DropdownButtonFormField<String>(
       key: ValueKey((axisDef.key, resolution.selectedOption, _reset)),
       initialValue: resolution.selectedOption,
@@ -592,11 +743,34 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
         labelText: axisDef.label,
         border: const OutlineInputBorder(),
       ),
+      selectedItemBuilder: (context) => [
+        for (final k in resolution.availableOptions)
+          Text(
+            axisDef.option(k).label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+      ],
       items: resolution.availableOptions.map((optKey) {
         final option = axisDef.options.firstWhere((o) => o.key == optKey);
         return DropdownMenuItem<String>(
           value: option.key,
-          child: Text(option.label),
+          child: Builder(
+            builder: (menu) {
+              final text = resolveText(menu, option.ref);
+              return UxAction(
+                target: axisDef.target?.append(['option', optKey]),
+                text: text,
+                selected: resolution.selectedOption == optKey,
+                onTap: () {
+                  if (!menu.mounted || !mounted) return;
+                  Navigator.pop(menu);
+                  _onAxisChanged(axisDef.key, optKey);
+                },
+                child: Text(text.name),
+              );
+            },
+          ),
         );
       }).toList(),
       onChanged: widget.field.enabled
@@ -605,87 +779,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
     );
   }
 
-  Widget _buildComboAxis(
-    jux.DimensionAxis axisDef,
-    jux.AxisResolution resolution,
-  ) {
-    // Searchable combo box using Autocomplete
-    return Autocomplete<String>(
-      key: ValueKey((axisDef.key, resolution.selectedOption, _reset)),
-      initialValue: resolution.selectedOption != null
-          ? TextEditingValue(
-              text: axisDef.options
-                  .firstWhere((o) => o.key == resolution.selectedOption)
-                  .label,
-            )
-          : const TextEditingValue(),
-      optionsBuilder: (textEditingValue) {
-        final query = textEditingValue.text.toLowerCase();
-        return resolution.availableOptions.where((optKey) {
-          final option = axisDef.options.firstWhere((o) => o.key == optKey);
-          return option.label.toLowerCase().contains(query);
-        });
-      },
-      displayStringForOption: (optKey) {
-        final option = axisDef.options.firstWhere((o) => o.key == optKey);
-        return option.label;
-      },
-      onSelected: widget.field.enabled
-          ? (value) => _onAxisChanged(axisDef.key, value)
-          : null,
-      fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
-        final selected =
-            axisDef.options
-                .where((o) => o.key == resolution.selectedOption)
-                .firstOrNull
-                ?.label ??
-            '';
-        void restoreLabel() {
-          if (controller.text != selected) controller.text = selected;
-        }
-
-        return Focus(
-          canRequestFocus: false,
-          onFocusChange: (focused) {
-            if (!focused && context.mounted) restoreLabel();
-          },
-          onKeyEvent: (node, event) {
-            if (event is KeyDownEvent &&
-                event.logicalKey == LogicalKeyboardKey.escape &&
-                controller.text != selected) {
-              restoreLabel();
-              focusNode.unfocus();
-              return KeyEventResult.handled;
-            }
-            if (event is KeyDownEvent &&
-                (event.logicalKey == LogicalKeyboardKey.enter ||
-                    event.logicalKey == LogicalKeyboardKey.numpadEnter)) {
-              onSubmitted();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: TextFormField(
-            controller: controller,
-            focusNode: focusNode,
-            onFieldSubmitted: (_) => onSubmitted(),
-
-            decoration: InputDecoration(
-              labelText: axisDef.label,
-              border: const OutlineInputBorder(),
-              suffixIcon: const Icon(Icons.arrow_drop_down),
-            ),
-            enabled: widget.field.enabled,
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildButtonsAxis(
-    jux.DimensionAxis axisDef,
-    jux.AxisResolution resolution,
-  ) {
+  Widget _buildButtonsAxis(_AxisView axisDef, jux.AxisResolution resolution) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -712,7 +806,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
   }
 
   Widget _buildOptionButton(
-    jux.DimensionAxis axisDef,
+    _AxisView axisDef,
     jux.AxisResolution resolution,
     String optKey,
   ) {
@@ -727,16 +821,219 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
             Scrollable.ensureVisible(context, alignment: .5);
           }
         },
-        child: ChoiceChip(
-          key: ValueKey(('choice', axisDef.key, optKey)),
-          label: Text(option.label),
+        child: UxAction(
+          target: axisDef.target?.append(['option', optKey]),
+          text: option.text,
           selected: isSelected,
-          onSelected: widget.field.enabled
-              ? (selected) {
-                  if (selected) _onAxisChanged(axisDef.key, optKey);
+          onTap: widget.field.enabled
+              ? () {
+                  if (!isSelected) _onAxisChanged(axisDef.key, optKey);
                 }
               : null,
+          child: ChoiceChip(
+            key: ValueKey(('choice', axisDef.key, optKey)),
+            label: Text(option.label),
+            selected: isSelected,
+            onSelected: widget.field.enabled
+                ? (selected) {
+                    if (selected) _onAxisChanged(axisDef.key, optKey);
+                  }
+                : null,
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Presentation only. The resolver and widget keys still use the raw catalog.
+class _AxisView {
+  _AxisView(BuildContext context, jux.DimensionAxis axis, UxBinding? binding)
+    : key = axis.key,
+      target = binding?.target.append(['axis', axis.key]),
+      text = binding?.dimensionSet == null
+          ? ResolvedText(name: axis.label)
+          : resolveText(context, axis.textReference(binding!.dimensionSet!)) {
+    for (final o in axis.options) {
+      final ref = binding?.dimensionSet == null
+          ? jux.UxTextReference.derived(null, o.label, [
+              ['option', o.key],
+            ])
+          : o.textReference(dimensionSet: binding!.dimensionSet!, axisKey: key);
+      final text = resolveText(context, ref);
+      options.add((key: o.key, label: text.name, ref: ref, text: text));
+    }
+  }
+  final String key;
+  final jux.UxTargetPath? target;
+  final ResolvedText text;
+  String get label => text.name;
+  final options =
+      <
+        ({String key, String label, jux.UxTextReference ref, ResolvedText text})
+      >[];
+  _Option option(String key) => options.firstWhere((o) => o.key == key);
+}
+
+typedef _Option = ({
+  String key,
+  String label,
+  jux.UxTextReference ref,
+  ResolvedText text,
+});
+
+/// Filter the current localized view, without replacing an active query.
+class _AxisSearch extends StatefulWidget {
+  const _AxisSearch({
+    super.key,
+    required this.axis,
+    required this.resolution,
+    required this.enabled,
+    required this.choose,
+  });
+  final _AxisView axis;
+  final jux.AxisResolution resolution;
+  final bool enabled;
+  final ValueChanged<String> choose;
+  @override
+  State<_AxisSearch> createState() => _AxisSearchState();
+}
+
+class _AxisSearchState extends State<_AxisSearch> {
+  String get selected => widget.resolution.selectedOption == null
+      ? ''
+      : widget.axis.option(widget.resolution.selectedOption!).label;
+  late final controller = TextEditingController(text: selected);
+  final node = FocusNode();
+  String? query;
+  int highlight = 0;
+  @override
+  void didUpdateWidget(_AxisSearch old) {
+    super.didUpdateWidget(old);
+    if (old.resolution.selectedOption != widget.resolution.selectedOption ||
+        !widget.enabled) {
+      query = null;
+    }
+    if (query == null && controller.text != selected) {
+      controller.text = selected;
+    }
+  }
+
+  @override
+  void dispose() {
+    node.dispose();
+    controller.dispose();
+    super.dispose();
+  }
+
+  void close() {
+    if (!mounted) return;
+    setState(() {
+      query = null;
+      controller.text = selected;
+    });
+  }
+
+  void choose(String key) {
+    if (!mounted || !widget.enabled) return;
+    node.unfocus();
+    close();
+    widget.choose(key);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final axis = widget.axis;
+    final matches = [
+      for (final key in widget.resolution.availableOptions)
+        if (axis
+            .option(key)
+            .label
+            .toLowerCase()
+            .contains(query?.toLowerCase() ?? ''))
+          axis.option(key),
+    ];
+    final active = matches.isEmpty ? 0 : highlight % matches.length;
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (focus) {
+        if (!focus) close();
+      },
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+        if (key == LogicalKeyboardKey.escape && query != null) {
+          close();
+          node.unfocus();
+        } else if (key == LogicalKeyboardKey.arrowDown ||
+            key == LogicalKeyboardKey.arrowUp) {
+          setState(() {
+            query ??= '';
+            highlight += key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+          });
+        } else if ((key == LogicalKeyboardKey.enter ||
+                key == LogicalKeyboardKey.numpadEnter) &&
+            matches.isNotEmpty) {
+          choose(matches[active].key);
+        } else {
+          return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          UxNativeControl(
+            target: axis.target,
+            text: axis.text,
+            child: TextFormField(
+              controller: controller,
+              focusNode: node,
+              enabled: widget.enabled,
+              onTap: () => setState(() {
+                query ??= '';
+              }),
+              onChanged: (v) => setState(() {
+                query = v;
+                highlight = 0;
+              }),
+              decoration: InputDecoration(
+                labelText: axis.label,
+                border: const OutlineInputBorder(),
+                suffixIcon: const Icon(Icons.arrow_drop_down),
+              ),
+            ),
+          ),
+          if (query != null) ...[
+            Text(
+              JuxLocalizationScope.of(context).formatter.matches(
+                matches.length,
+                JuxLocalizationScope.localeOf(context),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 192),
+              child: ListView(
+                shrinkWrap: true,
+                primary: false,
+                children: [
+                  for (final (i, o) in matches.indexed)
+                    UxAction(
+                      target: axis.target?.append(['option', o.key]),
+                      text: o.text,
+                      selected: o.key == widget.resolution.selectedOption,
+                      onTap: () => choose(o.key),
+                      child: ListTile(
+                        title: Text(o.label),
+                        selected: i == active,
+                        onTap: () => choose(o.key),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

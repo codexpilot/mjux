@@ -1,3 +1,6 @@
+import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
+
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,35 +54,54 @@ class TypeXSelector extends StatelessWidget {
     source: client,
     group: group,
     label: label,
-    builder: _buildDropdown,
+    builder: (entries) => _buildDropdown(context, entries),
   );
 
-  Widget _buildDropdown(List<TypeXEntry> entries) {
+  Widget _buildDropdown(BuildContext context, List<TypeXEntry> entries) {
     final value = this.value;
     final missing = value != null && !entries.any((entry) => entry.id == value);
-    return DropdownButtonFormField<int>(
-      key: ValueKey(value),
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
+    return UxNativeControl(
+      target: UxBindingScope.maybeOf(context)?.target.append(['choose']),
+      child: DropdownButtonFormField<int>(
+        key: ValueKey(value),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
+        items: [
+          if (missing)
+            DropdownMenuItem(
+              value: value,
+              enabled: false,
+              child: Text(
+                resolveSharedMessage(
+                  context,
+                  'type.unavailable',
+                  fallback: 'Type {id} (unavailable)',
+                  args: {'id': '$value'},
+                ),
+              ),
+            ),
+          for (final entry in entries)
+            DropdownMenuItem(
+              value: entry.id,
+              child: Builder(
+                builder: (context) {
+                  final name = resolveSharedMessage(
+                    context,
+                    'type.$group.option.${entry.id}',
+                    fallback: entry.name,
+                  );
+                  return Text(showId ? '${entry.id} - $name' : name);
+                },
+              ),
+            ),
+        ],
+        onChanged: enabled ? onChanged : null,
+        validator: validator,
       ),
-      items: [
-        if (missing)
-          DropdownMenuItem(
-            value: value,
-            enabled: false,
-            child: Text('Type $value (unavailable)'),
-          ),
-        for (final entry in entries)
-          DropdownMenuItem(
-            value: entry.id,
-            child: Text(showId ? entry.displayName : entry.name),
-          ),
-      ],
-      onChanged: enabled ? onChanged : null,
-      validator: validator,
     );
   }
 }
