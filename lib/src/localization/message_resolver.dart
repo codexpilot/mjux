@@ -175,7 +175,7 @@ String resolveSharedMessage(
 
   final result = lookupMessage(
     localeTag: locale,
-    runtimePacks: const [],
+    runtimePacks: scope.runtimePacks,
     bundledPacks: scope.bundledPacks,
     bases: [key],
   );
