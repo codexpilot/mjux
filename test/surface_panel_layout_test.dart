@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -149,46 +151,138 @@ void main() {
     expect(tester.getSize(panel('major')).width, 420);
   });
 
-  testWidgets('logical Panel and column identities must be unique', (
+  for (final column in [false, true]) {
+    for (final duplicate in [false, true]) {
+      final kind = column ? 'column' : 'Panel';
+      final argument = column ? 'columnIdentities' : 'panelIdentities';
+      final problem = duplicate ? 'duplicate' : 'missing';
+      testWidgets('rejects $problem $kind identity for the correct reason', (
+        tester,
+      ) async {
+        final identities = {
+          'left': 'same',
+          if (duplicate) 'center': 'same',
+          'right': 'right',
+        };
+        await tester.pumpWidget(
+          host(
+            800,
+            600,
+            surfaceLayout(
+              layout: SurfaceLayoutKind.tripleTwoThreeTwo,
+              surfaceKey: 'invalid-identities',
+              panels: panels(['left', 'center', 'right']),
+              columnIdentities: column ? identities : null,
+              panelIdentities: column ? null : identities,
+            ),
+          ),
+        );
+        expect(
+          tester.takeException(),
+          isA<ArgumentError>()
+              .having((e) => e.name, 'argument', argument)
+              .having(
+                (e) => e.invalidValue,
+                'value',
+                duplicate ? 'same' : 'center',
+              )
+              .having(
+                (e) => e.message,
+                'reason',
+                duplicate
+                    ? 'Logical $kind identities must be unique.'
+                    : 'Missing logical $kind identity',
+              ),
+        );
+      });
+    }
+  }
+
+  testWidgets('Tab and Shift+Tab cross Panel edges and skip parked controls', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final first = FocusNode();
+    final second = FocusNode();
+    final outside = FocusNode();
+    for (final node in [first, second, outside]) {
+      addTearDown(node.dispose);
+    }
+    final width = ValueNotifier(800.0);
+    addTearDown(width.dispose);
     await tester.pumpWidget(
       host(
-        1400,
         800,
-        surfaceLayout(
-          layout: SurfaceLayoutKind.tripleTwoThreeTwo,
-          surfaceKey: 'duplicate-identities',
-          panels: panels(['left', 'center', 'right']),
-          panelIdentities: const {
-            'left': 'left-panel',
-            'center': 'same-panel',
-            'right': 'same-panel',
-          },
+        600,
+        Column(
+          children: [
+            Focus(
+              focusNode: outside,
+              child: const SizedBox(height: 40, width: 80),
+            ),
+            ValueListenableBuilder<double>(
+              valueListenable: width,
+              builder: (_, value, child) =>
+                  SizedBox(width: value, height: 500, child: child),
+              child: surfaceLayout(
+                layout: SurfaceLayoutKind.dualEqual,
+                surfaceKey: 'keyboard',
+                activeSlot: 'first',
+                panels: {
+                  'first': Focus(
+                    focusNode: first,
+                    child: const SizedBox.expand(),
+                  ),
+                  'second': Focus(
+                    focusNode: second,
+                    child: const SizedBox.expand(),
+                  ),
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
-    expect(tester.takeException(), isA<ArgumentError>());
 
-    await tester.pumpWidget(
-      host(
-        1400,
-        800,
-        surfaceLayout(
-          layout: SurfaceLayoutKind.tripleTwoThreeTwo,
-          surfaceKey: 'duplicate-column-identities',
-          panels: panels(['left', 'center', 'right']),
-          columnIdentities: const {
-            'left': 'same-column',
-            'centerColumn': 'same-column',
-            'right': 'right-column',
-          },
-        ),
-      ),
-    );
-    expect(tester.takeException(), isA<ArgumentError>());
+    Future<Set<FocusNode?>> traverse({required bool reverse}) async {
+      first.requestFocus();
+      await tester.pump();
+      expect(first.hasPrimaryFocus, isTrue);
+      final visited = <FocusNode?>{};
+      if (reverse) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      for (var i = 0; i < 10; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        visited.add(FocusManager.instance.primaryFocus);
+        if (first.hasPrimaryFocus) break;
+      }
+      if (reverse) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      return visited;
+    }
+
+    for (final extent in [800.0, 500.0, 800.0]) {
+      width.value = extent;
+      await tester.pumpAndSettle();
+      for (final reverse in [false, true]) {
+        final visited = await traverse(reverse: reverse);
+        expect(visited, containsAll([first, outside]));
+        if (extent == 500) {
+          expect(visited, isNot(contains(second)));
+          expect(second.canRequestFocus, isFalse);
+          expect(find.byType(UxResizeHandle), findsNothing);
+        } else {
+          final divider = tester
+              .widget<Focus>(
+                find.descendant(
+                  of: find.byType(UxResizeHandle),
+                  matching: find.byType(Focus),
+                ),
+              )
+              .focusNode!;
+          expect(visited, containsAll([second, divider]));
+        }
+      }
+    }
   });
 
   testWidgets('narrow width shows the active Panel and retains parked state', (
@@ -480,6 +574,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pumpAndSettle();
     expect(tester.getSize(panel('center')).height, 208);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(panel('center')).height, 224);
   });
 
   testWidgets('column split survives a temporary width fallback', (
@@ -526,84 +623,163 @@ void main() {
     expect(tester.getSize(panel('left')).width, closeTo(resizedWidth, .1));
   });
 
-  testWidgets('parked Panel keeps its scroll offset and cannot retain focus', (
+  testWidgets('both splits survive width fallback and reset independently', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    var width = 1400.0;
-    late StateSetter update;
-    final scroll = ScrollController();
-    final focus = FocusNode();
-    final text = TextEditingController();
-    addTearDown(scroll.dispose);
-    addTearDown(focus.dispose);
-    addTearDown(text.dispose);
+    final width = ValueNotifier(1400.0);
+    addTearDown(width.dispose);
+    const stackKey = ValueKey('retained-center-split');
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              update = setState;
-              return SizedBox(
-                width: width,
-                height: 700,
-                child: surfaceLayout(
-                  layout: SurfaceLayoutKind.tripleTwoThreeTwo,
-                  surfaceKey: 'retained-scroll-focus',
-                  activeSlot: 'center',
-                  panels: {
-                    'left': SingleChildScrollView(
-                      controller: scroll,
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: 2000,
-                        height: 700,
-                        child: TextField(
-                          key: const ValueKey('parked-field'),
-                          controller: text,
-                          focusNode: focus,
-                        ),
-                      ),
-                    ),
-                    'center': const SizedBox.expand(
-                      key: ValueKey('panel-center'),
-                    ),
-                    'right': const SizedBox.expand(
-                      key: ValueKey('panel-right'),
-                    ),
-                  },
-                ),
-              );
-            },
+      host(
+        1400,
+        800,
+        Align(
+          alignment: Alignment.topLeft,
+          child: ValueListenableBuilder<double>(
+            valueListenable: width,
+            builder: (_, value, child) =>
+                SizedBox(width: value, height: 728, child: child),
+            child: surfaceLayout(
+              layout: SurfaceLayoutKind.fourCenterSubpanel,
+              surfaceKey: 'both-axes',
+              activeSlot: 'center',
+              initialCenterShare: .62,
+              centerDividerKey: stackKey,
+              panels: panels(['left', 'center', 'right', 'subpanel']),
+            ),
           ),
         ),
       ),
     );
-    await tester.tapAt(const Offset(200, 350));
-    await tester.enterText(find.byKey(const ValueKey('parked-field')), 'draft');
+    final columns = find.byKey(
+      const ValueKey('divider-both-axes-fourCenterSubpanel-columns-0'),
+    );
+    final stack = find.byKey(stackKey);
+    await tester.drag(columns, const Offset(48, 0));
     await tester.pumpAndSettle();
-    expect(focus.hasFocus, isTrue);
-    scroll.jumpTo(1500);
+    await tester.drag(stack, const Offset(0, -52));
     await tester.pumpAndSettle();
-    expect(scroll.offset, 1500);
 
-    update(() => width = 1000);
-    await tester.pumpAndSettle();
-    expect(focus.hasFocus, isFalse);
-    expect(text.text, 'draft');
-    expect(scroll.offset, 1500);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
-    expect(text.text, 'draft');
+    Future<void> narrowAndRestore(double expectedHeight) async {
+      width.value = 1000;
+      await tester.pumpAndSettle();
+      expect(stack, findsNothing);
+      expect(tester.getSize(panel('center')), const Size(1000, 728));
+      width.value = 1400;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel('left')).width, closeTo(448, .01));
+      expect(
+        tester.getSize(panel('center')).height,
+        closeTo(expectedHeight, .01),
+      );
+      expect(
+        tester.getSize(panel('subpanel')).height,
+        closeTo(700 - expectedHeight, .01),
+      );
+    }
 
-    update(() => width = 1400);
+    await narrowAndRestore(382);
+    await tester.tap(stack);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(text.text, 'draft');
-    expect(scroll.offset, 1500);
-    await tester.tapAt(const Offset(200, 350));
-    await tester.pump();
-    expect(focus.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    await narrowAndRestore(434);
   });
+
+  for (final vertical in [false, true]) {
+    final axis = vertical ? Axis.vertical : Axis.horizontal;
+    testWidgets('constraints alone preserve $axis viewport, scroll and draft', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final size = ValueNotifier(const Size(1400, 428));
+      final scroll = ScrollController();
+      final focus = FocusNode();
+      final text = TextEditingController();
+      addTearDown(size.dispose);
+      addTearDown(scroll.dispose);
+      addTearDown(focus.dispose);
+      addTearDown(text.dispose);
+      const field = ValueKey('parked-field');
+      final editor = SingleChildScrollView(
+        controller: scroll,
+        scrollDirection: axis,
+        child: SizedBox(
+          width: vertical ? 600 : 2000,
+          height: vertical ? 2000 : 428,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              child: TextField(key: field, controller: text, focusNode: focus),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        host(
+          1400,
+          800,
+          Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder<Size>(
+              valueListenable: size,
+              builder: (_, bounds, child) =>
+                  SizedBox.fromSize(size: bounds, child: child),
+              // Keep exactly the same widget instance during both resizes.
+              child: surfaceLayout(
+                layout: SurfaceLayoutKind.fourCenterSubpanel,
+                surfaceKey: 'retained-scroll-focus',
+                activeSlot: 'subpanel',
+                panels: {
+                  ...panels(['left', 'center', 'right', 'subpanel']),
+                  if (vertical) 'center': editor else 'left': editor,
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byKey(field), 'draft');
+      await tester.pumpAndSettle();
+      expect(focus.hasFocus, isTrue);
+      final viewport = vertical ? 200.0 : 400.0;
+      final offset = vertical ? 1780.0 : 1500.0;
+      scroll.jumpTo(offset);
+      await tester.pumpAndSettle();
+      expect(scroll.position.viewportDimension, viewport);
+      expect(scroll.offset, offset);
+
+      size.value = vertical ? const Size(1400, 320) : const Size(1000, 428);
+      await tester.pumpAndSettle();
+      expect(find.byKey(field), findsNothing);
+      expect(find.byKey(field, skipOffstage: false), findsOneWidget);
+      expect(focus.hasFocus, isFalse);
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      expect(scroll.position.viewportDimension, viewport);
+      expect(scroll.offset, offset);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      expect(text.text, 'draft');
+
+      size.value = const Size(1400, 428);
+      await tester.pumpAndSettle();
+      expect(find.byKey(field), findsOneWidget);
+      expect(text.text, 'draft');
+      expect(scroll.position.viewportDimension, viewport);
+      expect(scroll.offset, offset);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(field));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+    });
+  }
 
   testWidgets('short center stack releases and restores Panel focus', (
     tester,
@@ -665,6 +841,81 @@ void main() {
     await tester.pump();
     expect(focus.hasFocus, isTrue);
   });
+
+  for (final saved in [true, false]) {
+    testWidgets('center split waits for preferences (saved: $saved)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      final storage = await SharedPreferences.getInstance();
+      const scope = (appKey: 'lab', userKey: 'editor', workspaceKey: 'split');
+      const key = 'deferred-fourCenterSubpanel-stack';
+      const weights = {'center': .65, 'subpanel': .35};
+      if (saved) {
+        final seed = PanelLayoutPreferences(
+          scope: scope,
+          open: () async => storage,
+        );
+        await seed.setWeights(key, weights);
+        seed.dispose();
+      }
+      final pending = Completer<SharedPreferences>();
+      final preferences = PanelLayoutPreferences(
+        scope: scope,
+        open: () => pending.future,
+      );
+      addTearDown(preferences.dispose);
+      const dividerKey = ValueKey('deferred-divider');
+      final divider = find.byKey(dividerKey);
+      await tester.pumpWidget(
+        host(
+          1400,
+          728,
+          WorkspaceBars(
+            bar: WorkspaceBar(span: Numeric.from(160)),
+            capacity: 8,
+            panelPreferences: preferences,
+            child: surfaceLayout(
+              layout: SurfaceLayoutKind.fourCenterSubpanel,
+              surfaceKey: 'deferred',
+              centerDividerKey: dividerKey,
+              panels: panels(['left', 'center', 'right', 'subpanel']),
+            ),
+          ),
+        ),
+      );
+      expect(preferences.isReady, isFalse);
+      final loading = tester.widget<UxResizeHandle>(divider);
+      expect(loading.enabled, isFalse);
+      expect(loading.canReset, isFalse);
+      expect(tester.getSize(panel('center')).height, 350);
+      await tester.drag(divider, const Offset(0, 48));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(panel('center')).height, 350);
+
+      pending.complete(storage);
+      await preferences.ready;
+      await tester.pumpAndSettle();
+      expect(preferences.weightsFor(key), saved ? weights : null);
+      final ready = tester.widget<UxResizeHandle>(divider);
+      expect(ready.enabled, isTrue);
+      expect(ready.canReset, isTrue);
+      final restored = saved ? 455.0 : 350.0;
+      expect(tester.getSize(panel('center')).height, closeTo(restored, .01));
+      await tester.drag(divider, const Offset(0, 48));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(panel('center')).height,
+        closeTo(restored + 48, .01),
+      );
+      expect(
+        preferences.weightsFor(key)!['center'],
+        closeTo((restored + 48) / 700, .001),
+      );
+    });
+  }
 
   testWidgets('unrelated split preference change does not cancel a drag', (
     tester,

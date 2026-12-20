@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Added required, unique host-owned logical identities for Panel and column splitters, preserved local column weights across fallback, retained parked viewport dimensions, and excluded parked Panel controls from focus.
 
 ### Fixed
+- Allowed Tab and Shift+Tab to cross visible Panel boundaries and excluded parked controls from keyboard traversal.
+- Cleared stale accessibility geometry when a retained Panel moves to another parent during layout changes.
+- Preserved the last visible viewport, scroll offset and editor state when a parent changes constraints without rebuilding the Surface.
+- Retained both split ratios through width fallback without a preference store. Disabled center adjustment and reset until stored weights finish loading, including an empty store.
+- Distinguished missing and duplicate Panel and column identities in regression tests.
 - Deferred dimensional selector text-controller synchronization until after build, avoiding a form state update during build when its selected value changes.
 - Kept the minor Panel at its minimum width in Dual major/minor so the major Panel receives all remaining width.
 - Kept center splitter IDs based on host-provided logical Panel identities rather than physical slot positions.

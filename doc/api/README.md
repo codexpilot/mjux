@@ -73,8 +73,19 @@ divider works independently of the column dividers.
 Let users choose an `activeSlot` when the full layout cannot fit. If width
 runs short, that Panel fills the Surface. If only the center stack is too
 short, the side Panels stay visible. Hidden Panels stay mounted and release
-keyboard focus. In the major/minor layout, `majorOnLeading` controls the
-order and the minor Panel keeps its minimum width.
+keyboard focus. Tab and Shift+Tab cross the visible Panel groups and reach
+the dividers and host controls. Each retained Panel reuses its last visible
+layout constraints while parked, even when the Surface widget stays unchanged.
+In the major/minor layout, `majorOnLeading` controls the order and the minor
+Panel keeps its minimum width.
+
+The Surface holds column and center weights separately for its lifetime when
+no preference controller is supplied. Use a new `surfaceKey` for a different
+Surface. With `PanelLayoutPreferences`, wait for readiness before adjusting or
+resetting the center split. Up and Down move it by 16 dp from the displayed
+position, bounded by `minimumStackPaneExtent`. Home resets that split alone.
+Use the column key `center` for Triple 2:3:2 and `centerColumn` for Four with
+center subpanel.
 
 ## Panels and controls
 

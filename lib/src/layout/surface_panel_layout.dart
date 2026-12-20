@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:jcore/data.dart' show Numeric;
 import 'package:jcore/jux.dart'
     show
@@ -89,8 +89,7 @@ class JuxSurfaceLayout extends StatefulWidget {
 
 class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
   final Map<String, GlobalKey> _panelKeys = {};
-  final Map<String, Size> _lastPanelSizes = {};
-  final Map<String, Map<String, double>> _localColumnWeights = {};
+  final Map<String, Map<String, double>> _localWeights = {};
 
   GlobalKey _keyFor(String slot) {
     final identity = _panelIdentity(slot);
@@ -111,24 +110,19 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.surfaceKey != widget.surfaceKey) {
       _panelKeys.clear();
-      _lastPanelSizes.clear();
-      _localColumnWeights.clear();
+      _localWeights.clear();
     }
   }
 
-  void _rememberPanelSizes() {
-    for (final entry in _panelKeys.entries) {
-      final renderObject = entry.value.currentContext?.findRenderObject();
-      if (renderObject is RenderBox && renderObject.hasSize) {
-        final size = renderObject.size;
-        if (size.width.isFinite && size.height.isFinite) {
-          _lastPanelSizes[entry.key] = size;
-        }
+  void _rememberWeights(String key, Map<String, double>? weights) {
+    setState(() {
+      if (weights == null) {
+        _localWeights.remove(key);
+      } else {
+        _localWeights[key] = Map.of(weights);
       }
-    }
+    });
   }
-
-  Size? _lastSizeFor(String slot) => _lastPanelSizes[_panelIdentity(slot)];
 
   String _panelIdentity(String slot) {
     final identity = widget.panelIdentities[slot];
@@ -188,22 +182,8 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     }
   }
 
-  Widget _parkedPanel(String slot) {
-    final retainedSize = _lastSizeFor(slot);
-    final child = _panel(slot, parked: true);
-    if (retainedSize == null) return child;
-    return Positioned(
-      left: 0,
-      top: 0,
-      width: retainedSize.width,
-      height: retainedSize.height,
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    _rememberPanelSizes();
     final definition = SurfaceLayoutDefinition.forKind(widget.layout);
     _validateIdentities(definition);
     assert(
@@ -246,24 +226,16 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
         } else if (widget.layout == SurfaceLayoutKind.single) {
           arrangement = SizedBox.expand(child: _panel('primary'));
         } else {
+          final columnKey =
+              '${widget.surfaceKey}-${widget.layout.name}-columns';
           arrangement = BarLayout(
-            key: ValueKey('${widget.surfaceKey}-${widget.layout.name}-columns'),
-            surfaceKey: '${widget.surfaceKey}-${widget.layout.name}-columns',
+            key: ValueKey(columnKey),
+            surfaceKey: columnKey,
             // Minor stays at its configured minimum while major takes the
             // remaining width. A draggable divider would violate that rule.
             resizable: widget.layout != SurfaceLayoutKind.dualMajorMinor,
-            initialWeights:
-                _localColumnWeights['${widget.surfaceKey}-${widget.layout.name}-columns'],
-            onWeightsChanged: (weights) {
-              final key = '${widget.surfaceKey}-${widget.layout.name}-columns';
-              setState(() {
-                if (weights == null) {
-                  _localColumnWeights.remove(key);
-                } else {
-                  _localColumnWeights[key] = Map.of(weights);
-                }
-              });
-            },
+            initialWeights: _localWeights[columnKey],
+            onWeightsChanged: (weights) => _rememberWeights(columnKey, weights),
             children: [
               for (final column in columns)
                 BarItem(
@@ -283,7 +255,7 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
           fit: StackFit.expand,
           children: [
             Positioned.fill(child: arrangement),
-            for (final slot in parkedSlots) _parkedPanel(slot),
+            for (final slot in parkedSlots) _panel(slot, parked: true),
           ],
         );
       },
@@ -346,10 +318,13 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     final stackActiveSlot = activeSlot == topKey || activeSlot == bottomKey
         ? activeSlot
         : topKey;
+    final stackKey = '${widget.surfaceKey}-${widget.layout.name}-stack';
     return _VerticalSurfaceStack(
-      key: ValueKey('${widget.surfaceKey}-${widget.layout.name}-stack'),
+      key: ValueKey(stackKey),
       dividerKey: widget.centerDividerKey,
-      preferenceKey: '${widget.surfaceKey}-${widget.layout.name}-stack',
+      preferenceKey: stackKey,
+      initialWeights: _localWeights[stackKey],
+      onWeightsChanged: (weights) => _rememberWeights(stackKey, weights),
       target: target,
       topKey: topKey,
       bottomKey: bottomKey,
@@ -366,8 +341,6 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
       bottom: _panel(bottomKey),
       parkedTop: _panel(topKey, parked: true),
       parkedBottom: _panel(bottomKey, parked: true),
-      topSize: _lastSizeFor(topKey),
-      bottomSize: _lastSizeFor(bottomKey),
     );
   }
 
@@ -393,28 +366,55 @@ class _RetainedSurfacePanel extends StatefulWidget {
 }
 
 class _RetainedSurfacePanelState extends State<_RetainedSurfacePanel> {
-  final FocusScopeNode _focusScope = FocusScopeNode();
+  BoxConstraints? _visibleConstraints;
+  late FocusNode _group;
+
+  @override
+  void activate() {
+    super.activate();
+    // A GlobalKey move detaches the Panel before inserting it under the new
+    // layout. A parked branch skips the next semantics walk, so cached geometry
+    // can still point at the old row. Invalidate it only on the detached root.
+    final root = context.findRenderObject();
+    if (root != null && root.parent == null && !root.attached) {
+      root.clearSemantics();
+    }
+  }
 
   @override
   void didUpdateWidget(covariant _RetainedSurfacePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.parked && widget.parked) _focusScope.unfocus();
+    // Release the old focus chain before reparenting a focused editor.
+    if (!oldWidget.parked && widget.parked) _group.unfocus();
   }
 
   @override
-  Widget build(BuildContext context) => FocusScope(
-    node: _focusScope,
-    child: ExcludeFocus(
-      excluding: widget.parked,
-      child: Offstage(offstage: widget.parked, child: widget.child),
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    // Group each Panel in reading order without introducing a closed Tab loop.
+    onFocusNodeCreated: (node) => _group = node,
+    descendantsAreFocusable: !widget.parked,
+    descendantsAreTraversable: !widget.parked,
+    child: Offstage(
+      offstage: widget.parked,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // The parent Surface need not rebuild when only its bounds change.
+          // Keep the last visible viewport with the logical Panel itself.
+          if (!widget.parked) _visibleConstraints = constraints;
+          final viewport = _visibleConstraints ?? constraints;
+          return OverflowBox(
+            fit: OverflowBoxFit.deferToChild,
+            alignment: Alignment.topLeft,
+            minWidth: viewport.minWidth,
+            maxWidth: viewport.maxWidth,
+            minHeight: viewport.minHeight,
+            maxHeight: viewport.maxHeight,
+            child: widget.child,
+          );
+        },
+      ),
     ),
   );
-
-  @override
-  void dispose() {
-    _focusScope.dispose();
-    super.dispose();
-  }
 }
 
 class _VerticalSurfaceStack extends StatefulWidget {
@@ -438,8 +438,8 @@ class _VerticalSurfaceStack extends StatefulWidget {
     required this.bottom,
     required this.parkedTop,
     required this.parkedBottom,
-    required this.topSize,
-    required this.bottomSize,
+    required this.initialWeights,
+    required this.onWeightsChanged,
   });
 
   final String preferenceKey;
@@ -450,7 +450,8 @@ class _VerticalSurfaceStack extends StatefulWidget {
   final int topFlex, bottomFlex;
   final double initialTopShare, minimumPaneExtent;
   final Widget top, bottom, parkedTop, parkedBottom;
-  final Size? topSize, bottomSize;
+  final Map<String, double>? initialWeights;
+  final ValueChanged<Map<String, double>?> onWeightsChanged;
 
   @override
   State<_VerticalSurfaceStack> createState() => _VerticalSurfaceStackState();
@@ -459,7 +460,7 @@ class _VerticalSurfaceStack extends StatefulWidget {
 class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   PanelLayoutPreferences? _preferences;
   Map<String, double>? _previewWeights;
-  Map<String, double>? _localWeights;
+  bool _ready = true;
   bool _dragging = false;
   bool _preferencesChangedDuringDrag = false;
   double _dragOffset = 0;
@@ -472,9 +473,9 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
     if (identical(next, _preferences)) return;
     _preferences?.removeListener(_preferencesChanged);
     _preferences = next;
+    _ready = next?.isReady ?? true;
     _observedWeights = next?.weightsFor(widget.preferenceKey);
     _previewWeights = null;
-    _localWeights = null;
     _dragging = false;
     _preferencesChangedDuringDrag = false;
     _preferences?.addListener(_preferencesChanged);
@@ -485,7 +486,6 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.preferenceKey != widget.preferenceKey) {
       _previewWeights = null;
-      _localWeights = null;
       _observedWeights = _preferences?.weightsFor(widget.preferenceKey);
     }
   }
@@ -493,7 +493,9 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   void _preferencesChanged() {
     if (!mounted) return;
     final current = _preferences?.weightsFor(widget.preferenceKey);
-    if (mapEquals(current, _observedWeights)) return;
+    final ready = _preferences?.isReady ?? true;
+    if (_ready == ready && mapEquals(current, _observedWeights)) return;
+    _ready = ready;
     _observedWeights = current;
     if (_dragging) {
       _preferencesChangedDuringDrag = true;
@@ -503,8 +505,11 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   }
 
   Map<String, double> _weights() {
-    final saved = _preferences?.weightsFor(widget.preferenceKey);
-    final weights = _previewWeights ?? saved ?? _localWeights;
+    final weights =
+        _previewWeights ??
+        (_preferences == null
+            ? widget.initialWeights
+            : _preferences!.weightsFor(widget.preferenceKey));
     return {
       widget.topKey:
           weights?[widget.topKey] ??
@@ -536,16 +541,14 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   }
 
   void _store(Map<String, double> values) {
+    if (!_ready) return;
     final preferences = _preferences;
-    if (preferences == null) {
-      setState(() {
-        _previewWeights = null;
-        _localWeights = values;
-      });
-      return;
-    }
     setState(() => _previewWeights = null);
-    unawaited(preferences.setWeights(widget.preferenceKey, values));
+    if (preferences == null) {
+      widget.onWeightsChanged(values);
+    } else {
+      unawaited(preferences.setWeights(widget.preferenceKey, values));
+    }
   }
 
   void _beginDrag() {
@@ -567,12 +570,15 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   }
 
   void _reset() {
+    if (!_ready) return;
     _dragOffset = 0;
-    setState(() {
-      _previewWeights = null;
-      _localWeights = null;
-    });
-    unawaited(_preferences?.resetSurface(widget.preferenceKey));
+    setState(() => _previewWeights = null);
+    final preferences = _preferences;
+    if (preferences == null) {
+      widget.onWeightsChanged(null);
+    } else {
+      unawaited(preferences.resetSurface(widget.preferenceKey));
+    }
   }
 
   @override
@@ -599,11 +605,11 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
             if (widget.activeSlot == widget.topKey)
               Positioned.fill(child: widget.top)
             else
-              _parked(widget.parkedTop, widget.topSize),
+              widget.parkedTop,
             if (widget.activeSlot == widget.bottomKey)
               Positioned.fill(child: widget.bottom)
             else
-              _parked(widget.parkedBottom, widget.bottomSize),
+              widget.parkedBottom,
           ],
         );
       }
@@ -635,7 +641,8 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
             maximum: available - minimum,
             extent: available,
             axis: Axis.vertical,
-            enabled: true,
+            enabled: _ready,
+            canReset: _ready,
             step: 16,
             onStart: _beginDrag,
             onDelta: (delta) => _dragBy(delta, available, position),
@@ -651,15 +658,4 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
       );
     },
   );
-
-  Widget _parked(Widget child, Size? size) {
-    if (size == null) return child;
-    return Positioned(
-      left: 0,
-      top: 0,
-      width: size.width,
-      height: size.height,
-      child: child,
-    );
-  }
 }
