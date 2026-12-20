@@ -126,6 +126,14 @@ final _defaultBundledPacks = [
       'password.errorFailed': 'Could not change password. {error}',
       'password.saving': 'Saving…',
       'password.change': 'Change password',
+      
+      // Workspace navigation and dialogs
+      'workspace.unsavedChanges': 'Unsaved changes',
+      'workspace.confirmDiscardChanges': 'Discard your changes?',
+      'workspace.confirmSignOutDiscard': 'Sign out and discard all unsaved changes?',
+      'workspace.signOut': 'Sign out',
+      'workspace.discard': 'Discard',
+      'workspace.noActions': 'No available actions',
     },
   }),
 ];

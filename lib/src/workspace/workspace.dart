@@ -5,6 +5,7 @@ import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../layout/bar_layout.dart';
+import '../localization/message_resolver.dart';
 import '../panel/record_panel.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
@@ -19,29 +20,59 @@ import 'workspace_size_class.dart';
 Future<bool> confirmDiscard(
   BuildContext context, {
   bool signingOut = false,
-}) async =>
-    await showDialog<bool>(
+}) async {
+  final titleMsg = resolveSharedMessage(
+    context,
+    'workspace.unsavedChanges',
+    fallback: 'Unsaved changes',
+  );
+  final contentMsg = signingOut
+      ? resolveSharedMessage(
+          context,
+          'workspace.confirmSignOutDiscard',
+          fallback: 'Sign out and discard all unsaved changes?',
+        )
+      : resolveSharedMessage(
+          context,
+          'workspace.confirmDiscardChanges',
+          fallback: 'Discard your changes?',
+        );
+  final cancelMsg = resolveSharedMessage(
+    context,
+    'command.cancel',
+    fallback: 'Cancel',
+  );
+  final actionMsg = signingOut
+      ? resolveSharedMessage(
+          context,
+          'workspace.signOut',
+          fallback: 'Sign out',
+        )
+      : resolveSharedMessage(
+          context,
+          'workspace.discard',
+          fallback: 'Discard',
+        );
+  
+  return await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Unsaved changes'),
-        content: Text(
-          signingOut
-              ? 'Sign out and discard all unsaved changes?'
-              : 'Discard your changes?',
-        ),
+        title: Text(titleMsg),
+        content: Text(contentMsg),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(cancelMsg),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(signingOut ? 'Sign out' : 'Discard'),
+            child: Text(actionMsg),
           ),
         ],
       ),
     ) ??
     false;
+}
 
 /// One live panel. A dock change moves its bounds without replacing the editor.
 class Workspace extends StatefulWidget {
@@ -88,6 +119,11 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> _actions() async {
     final target = _actionsContext();
     final actions = _host.enabledGlobalActions;
+    final noActionsMsg = resolveSharedMessage(
+      context,
+      'workspace.noActions',
+      fallback: 'No available actions',
+    );
     final selected = await showModalBottomSheet<WorkspaceAction>(
       context: context,
       builder: (context) => SafeArea(
@@ -95,7 +131,7 @@ class _WorkspaceState extends State<Workspace> {
           shrinkWrap: true,
           children: [
             if (actions.isEmpty)
-              const ListTile(title: Text('No available actions')),
+              ListTile(title: Text(noActionsMsg)),
             for (final action in actions)
               ListTile(
                 title: Text(action.label),
