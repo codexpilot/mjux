@@ -915,7 +915,11 @@ class _AxisSearchState extends State<_AxisSearch> {
       query = null;
     }
     if (query == null && controller.text != selected) {
-      controller.text = selected;
+      final nextText = selected;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || query != null || selected != nextText) return;
+        if (controller.text != nextText) controller.text = nextText;
+      });
     }
   }
 

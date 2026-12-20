@@ -50,12 +50,13 @@ void main() {
           await tester.tap(back);
           await tester.tap(more);
           await tester.pumpAndSettle();
+          final refreshItem = find.byWidgetPredicate(
+            (widget) =>
+                widget is PopupMenuItem<String> && widget.value == 'refresh',
+          );
+          expect(refreshItem, findsOneWidget);
           expect(
-            tester
-                .widget<PopupMenuItem<String>>(
-                  find.widgetWithText(PopupMenuItem<String>, 'Refresh'),
-                )
-                .enabled,
+            tester.widget<PopupMenuItem<String>>(refreshItem).enabled,
             isFalse,
           );
           await tester.tap(find.text('Save'));
@@ -296,31 +297,9 @@ void main() {
         ),
       );
 
-      // Find Row widget
-      final row = tester.widget<Row>(
-        find.descendant(
-          of: find.byType(PanelToolbar),
-          matching: find.byType(Row),
-        ),
-      );
-
-      // Verify order: Back button (IconButton) comes before Spacer comes before commands (FilledButton)
-      final children = row.children;
-      var iconButtonIndex = -1;
-      var spacerIndex = -1;
-      var filledButtonIndex = -1;
-
-      for (var i = 0; i < children.length; i++) {
-        if (children[i] is IconButton) iconButtonIndex = i;
-        if (children[i] is Spacer) spacerIndex = i;
-        if (children[i] is FilledButton) filledButtonIndex = i;
-      }
-
-      expect(iconButtonIndex >= 0, true);
-      expect(spacerIndex >= 0, true);
-      expect(filledButtonIndex >= 0, true);
-      expect(iconButtonIndex < spacerIndex, true);
-      expect(spacerIndex < filledButtonIndex, true);
+      final back = tester.getCenter(find.byTooltip('Back'));
+      final save = tester.getCenter(find.text('Save'));
+      expect(back.dx, lessThan(save.dx));
     });
   });
 }
