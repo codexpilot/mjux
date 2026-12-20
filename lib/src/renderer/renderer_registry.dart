@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:jcore/metax.dart';
 
+import '../localization/ux_binding.dart';
+
 enum RendererRole { app, workspace, surface, panel, control }
 
 typedef RendererKey = (RendererRole, Object?);
@@ -74,15 +76,27 @@ final class RendererRegistry {
     }
   }
 
-  Widget render(RendererRole role, Object? type, Widget child) => _RendererSlot(
-    builder: _builders[_key(role, type, 'binding')],
-    child: child,
-  );
+  Widget render(
+    RendererRole role,
+    Object? type,
+    Widget child, {
+    UxBinding? binding,
+  }) =>
+      _RendererSlot(
+        builder: _builders[_key(role, type, 'binding')],
+        binding: binding,
+        child: child,
+      );
 }
 
 class _RendererSlot extends StatefulWidget {
-  const _RendererSlot({required this.builder, required this.child});
+  const _RendererSlot({
+    required this.builder,
+    this.binding,
+    required this.child,
+  });
   final RendererBuilder? builder;
+  final UxBinding? binding;
   final Widget child;
 
   @override
@@ -96,6 +110,14 @@ class _RendererSlotState extends State<_RendererSlot> {
   @override
   Widget build(BuildContext context) {
     final content = KeyedSubtree(key: _key, child: widget.child);
-    return widget.builder?.call(context, content) ?? content;
+    final rendered = widget.builder?.call(context, content) ?? content;
+    
+    // Wrap with binding scope if provided. The builder is invoked above,
+    // so overrides can access the binding from their context.
+    final binding = widget.binding;
+    if (binding != null) {
+      return UxBindingScope(binding: binding, child: rendered);
+    }
+    return rendered;
   }
 }

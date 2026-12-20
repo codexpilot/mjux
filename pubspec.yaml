@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  intl: ^0.20.3
   jcore:
     path: ../jcore/dart
   material_ui: ^1.11.0

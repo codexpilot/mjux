@@ -10,6 +10,8 @@ import '../renderer/renderer_registry.dart';
 import '../control/dimensional_selector.dart';
 import '../control/domain_selector.dart';
 import '../control/typex_selector.dart';
+import '../localization/ux_binding.dart';
+import '../localization/message_resolver.dart';
 
 /// Renders the scrolling fields of a MetaX form from a read-only projection.
 ///
@@ -102,10 +104,19 @@ class FormBody extends StatelessWidget {
   }
 
   Widget _field(jux.FieldBinding field) {
+    // Create binding for localization
+    final target = jux.UxTargetPath.build(['panel', panel.key, 'field', field.key]);
+    final textRef = field.textReference(
+      panelKey: panel.key,
+      schemaRef: panel.dataSchemaRef,
+    );
+    final binding = UxBinding(target: target, textRef: textRef);
+    
     Widget build(Map<String, dynamic> projection) => registry.render(
       RendererRole.control,
       field.control,
       _control(field, projection),
+      binding: binding,
     );
     return bindField?.call(field.key, build) ?? build(record);
   }
@@ -351,6 +362,9 @@ class _InputState extends State<_Input> {
   }
 
   ({Object? value, String? error}) _parse(String input) {
+    // Note: We can't access context here in _parse(), so validation messages
+    // will be resolved in the validator callback where context is available.
+    // These are fallback messages for structured parsing errors.
     try {
       if (widget.field.control == 'json_array' ||
           widget.field.control == 'json_object') {
@@ -394,10 +408,17 @@ class _InputState extends State<_Input> {
     }.contains(field.control);
     final structured =
         field.control == 'json_array' || field.control == 'json_object';
+    
+    // Try to resolve label from binding, fall back to field.label
+    final binding = UxBindingScope.maybeOf(context);
+    final labelText = binding != null
+        ? resolveName(context, binding.textRef)
+        : field.label;
+    
     return TextFormField(
       controller: _controller,
       decoration: InputDecoration(
-        labelText: field.label,
+        labelText: labelText,
         border: const OutlineInputBorder(),
       ),
       readOnly: locked,
@@ -413,13 +434,22 @@ class _InputState extends State<_Input> {
           : (input) {
               final text = input ?? '';
               if (field.key == 'n' && text.trim().isEmpty) {
-                return 'Enter a name.';
+                return resolveSharedMessage(
+                  context,
+                  'validation.enterName',
+                  fallback: 'Enter a name.',
+                );
               }
               if ((field.key == 'mxi' ||
                       field.key == 'txi' ||
                       field.key == 'dt') &&
                   text.trim().isEmpty) {
-                return 'Enter ${field.label.toLowerCase()}.';
+                return resolveSharedMessage(
+                  context,
+                  'validation.enterField',
+                  fallback: 'Enter ${labelText.toLowerCase()}.',
+                  args: {'field': labelText.toLowerCase()},
+                );
               }
               return numeric || structured ? _parse(text).error : null;
             },

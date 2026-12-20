@@ -27,3 +27,6 @@ export 'src/control/related_source.dart';
 export 'src/control/typex_selector.dart';
 export 'src/renderer/renderer.dart';
 export 'src/renderer/renderer_registry.dart';
+export 'src/localization/jux_localization_scope.dart';
+export 'src/localization/ux_binding.dart';
+export 'src/localization/message_resolver.dart';
