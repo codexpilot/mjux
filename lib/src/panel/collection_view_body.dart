@@ -47,14 +47,27 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
     panelKey: widget.panel.key,
     schemaRef: widget.panel.dataSchemaRef,
   );
+  bool get _fitTable =>
+      !widget.legacy &&
+      widget.panel.collectionView?.tableHorizontalScroll == false;
+
+  Widget _tableText(String value, {bool heading = false}) {
+    if (_fitTable) {
+      return Tooltip(
+        message: value,
+        excludeFromSemantics: true,
+        child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+      );
+    }
+    return heading
+        ? Text(value, maxLines: 1, overflow: TextOverflow.ellipsis)
+        : Text(value);
+  }
+
   Widget _header(jux.FieldBinding field) => Semantics(
     header: true,
     identifier: _panel?.append(['header', field.key]).encoded,
-    child: Text(
-      resolveName(context, _ref(field)),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
+    child: _tableText(resolveName(context, _ref(field)), heading: true),
   );
   Widget _row(Map<String, dynamic> row, Widget child) {
     final id = row['i'] as Object;
@@ -92,7 +105,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
         child: widget.registry.render(
           RendererRole.control,
           'display',
-          Text(text),
+          _tableText(text),
           binding: path == null
               ? null
               : UxBinding(target: path, textRef: _ref(f)),
@@ -282,12 +295,48 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
     final fields = widget.panel.fields;
     final pinned = fields.length > 1 && fields.first.key == 'i';
     final columns = fields.skip(pinned ? 1 : 0);
+    final fit = _fitTable;
     final height = 32 + MediaQuery.textScalerOf(context).scale(24);
     return LayoutBuilder(
       builder: (context, constraints) {
         final idWidth = pinned
-            ? (constraints.maxWidth * .32).clamp(0.0, 150.0)
+            ? (constraints.maxWidth * .32).clamp(0.0, fit ? 96.0 : 150.0)
             : 0.0;
+        // Leave room for text even when a forced Table has many columns.
+        final spacing = fit
+            ? ((constraints.maxWidth - idWidth) / columns.length * .12).clamp(
+                0.0,
+                12.0,
+              )
+            : null;
+        final table = DataTable(
+          showCheckboxColumn: false,
+          headingRowHeight: height,
+          dataRowMinHeight: height,
+          dataRowMaxHeight: height,
+          horizontalMargin: spacing == null ? null : spacing / 2,
+          columnSpacing: spacing,
+          columns: [
+            for (final field in columns)
+              DataColumn(
+                columnWidth: fit ? const FlexColumnWidth() : null,
+                label: fit ? Flexible(child: _header(field)) : _header(field),
+              ),
+          ],
+          rows: [
+            for (final row in widget.rows)
+              DataRow(
+                key: ValueKey(row['i']),
+                selected: widget.selectedId == row['i'],
+                cells: [
+                  for (final field in columns)
+                    DataCell(
+                      _cell(row, field, !pinned && field == fields.first),
+                    ),
+                ],
+              ),
+          ],
+        );
         return SingleChildScrollView(
           key: widget.legacy ? const ValueKey('collection-table-scroll') : null,
           padding: const EdgeInsets.only(bottom: 88),
@@ -330,42 +379,18 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
                   ),
                 ),
               Expanded(
-                child: SingleChildScrollView(
-                  controller: _horizontal,
-                  scrollDirection: Axis.horizontal,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minWidth: resolution.minimumBodyWidth - idWidth,
-                    ),
-                    child: DataTable(
-                      showCheckboxColumn: false,
-                      headingRowHeight: height,
-                      dataRowMinHeight: height,
-                      dataRowMaxHeight: height,
-                      columns: [
-                        for (final field in columns)
-                          DataColumn(label: _header(field)),
-                      ],
-                      rows: [
-                        for (final row in widget.rows)
-                          DataRow(
-                            key: ValueKey(row['i']),
-                            selected: widget.selectedId == row['i'],
-                            cells: [
-                              for (final field in columns)
-                                DataCell(
-                                  _cell(
-                                    row,
-                                    field,
-                                    !pinned && field == fields.first,
-                                  ),
-                                ),
-                            ],
+                child: fit
+                    ? table
+                    : SingleChildScrollView(
+                        controller: _horizontal,
+                        scrollDirection: Axis.horizontal,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: resolution.minimumBodyWidth - idWidth,
                           ),
-                      ],
-                    ),
-                  ),
-                ),
+                          child: table,
+                        ),
+                      ),
               ),
             ],
           ),
