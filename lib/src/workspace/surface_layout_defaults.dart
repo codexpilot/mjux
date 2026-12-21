@@ -31,7 +31,7 @@ final class SurfaceLayoutDefaults {
           'L2' => 4,
           'L2A' || 'L2B' => 5,
           'L3' => 6,
-          'L3A' || 'L4' => 7,
+          'L3A' || 'L3B' || 'L3C' || 'L4' => 7,
           _ => throw FormatException('$source: Unknown layout "$code"'),
         };
         if (bars == null || bars.toString() != entry.key || bars < minimum) {

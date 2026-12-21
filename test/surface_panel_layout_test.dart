@@ -379,23 +379,30 @@ void main() {
       expect(tester.getSize(panel(key)).width, 400, reason: key);
     }
 
-    await tester.pumpWidget(
-      host(
-        1400,
-        800,
-        surfaceLayout(
-          layout: SurfaceLayoutKind.tripleTwoThreeTwo,
-          surfaceKey: 'triple-weighted',
-          panels: panels(['left', 'center', 'right']),
-        ),
-      ),
-    );
-    for (final (key, width) in [
-      ('left', 400.0),
-      ('center', 600.0),
-      ('right', 400.0),
+    for (final (layout, major) in const [
+      (SurfaceLayoutKind.tripleThreeTwoTwo, 'left'),
+      (SurfaceLayoutKind.tripleTwoThreeTwo, 'center'),
+      (SurfaceLayoutKind.tripleTwoTwoThree, 'right'),
     ]) {
-      expect(tester.getSize(panel(key)).width, width, reason: key);
+      const slots = ['left', 'center', 'right'];
+      await tester.pumpWidget(
+        host(
+          1400,
+          800,
+          surfaceLayout(
+            layout: layout,
+            surfaceKey: 'triple-weighted',
+            panels: panels(slots),
+          ),
+        ),
+      );
+      for (final key in slots) {
+        expect(
+          tester.getSize(panel(key)).width,
+          key == major ? 600 : 400,
+          reason: '$layout $key',
+        );
+      }
     }
   });
 

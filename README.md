@@ -42,6 +42,8 @@ final request = defaults.layoutFor(5); // L2B
 
 Pass a Surface's `layoutByBars` map to `load` to replace the bundled defaults. Keys are inclusive Bar minimums. A map containing only `{'2': 'L1'}` keeps L1 at every supported width. A lookup below the first minimum returns `null`.
 
+At seven or more Bars, `L3A` puts the major column on the left (3:2:2), `L3B` in the center (2:3:2) and `L3C` on the right (2:2:3). The bundled Ultra layout uses `L3B`. Update older custom mappings that used `L3A` for the center to `L3B`.
+
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
 ## Example

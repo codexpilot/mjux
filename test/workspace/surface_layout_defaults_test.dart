@@ -10,9 +10,9 @@ void main() {
       final defaults = await SurfaceLayoutDefaults.load();
       expect(
         [for (var bars = 0; bars <= 8; bars++) defaults.layoutFor(bars)],
-        [null, null, 'L1', 'L1', 'L2', 'L2B', 'L3', 'L3A', 'L3A'],
+        [null, null, 'L1', 'L1', 'L2', 'L2B', 'L3', 'L3B', 'L3B'],
       );
-      expect(defaults.layoutFor(100), 'L3A');
+      expect(defaults.layoutFor(100), 'L3B');
       expect(defaults.layoutFor(5), 'L2B');
     },
   );
@@ -22,13 +22,28 @@ void main() {
     expect(single.layoutFor(12), 'L1');
 
     final defaults = await SurfaceLayoutDefaults.load(
-      layoutByBars: {'10': 'L4', '5': 'L2A', '2': 'L1', '7': 'L3A'},
+      layoutByBars: {'10': 'L4', '5': 'L2A', '2': 'L1', '7': 'L3B'},
     );
     expect(defaults.layoutFor(4), 'L1');
     expect(defaults.layoutFor(6), 'L2A');
-    expect(defaults.layoutFor(9), 'L3A');
+    expect(defaults.layoutFor(9), 'L3B');
     expect(defaults.layoutFor(10), 'L4');
     expect(defaults.layoutFor(12), 'L4');
+  });
+
+  test('all three major positions require at least seven Bars', () async {
+    for (final code in ['L3A', 'L3B', 'L3C']) {
+      final layouts = await SurfaceLayoutDefaults.load(
+        layoutByBars: {'6': 'L3', '7': code},
+      );
+      expect(layouts.layoutFor(6), 'L3');
+      expect(layouts.layoutFor(7), code);
+      expect(layouts.layoutFor(10), code);
+      await expectLater(
+        SurfaceLayoutDefaults.load(layoutByBars: {'6': code}),
+        throwsFormatException,
+      );
+    }
   });
 
   test('rejects invalid minimums and unknown codes', () async {
@@ -38,6 +53,8 @@ void main() {
       {'3': 'L2'},
       {'4': 'L2B'},
       {'6': 'L4'},
+      {'7': 'L3D'},
+      {'7': 'L4B'},
       {'7+': 'L3A'},
       {'07': 'L3A'},
       {'7': 'L5'},
