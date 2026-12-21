@@ -31,6 +31,19 @@ import 'package:mjux/mjux.dart';
 
 MJUX works with **JCore** for application state, record drafts, and data access.
 
+## Bundled Surface layouts
+
+[Four JSON assets](assets/layouts/) define the default Surface layouts for Compact, Medium, Full and Ultra. Load them once, then look up the requested layout whenever usable space changes.
+
+```dart
+final defaults = await SurfaceLayoutDefaults.load();
+final request = defaults.layoutFor(5); // L2B
+```
+
+Pass a Surface's `layoutByBars` map to `load` to replace the bundled defaults. Keys are inclusive Bar minimums. A map containing only `{'2': 'L1'}` keeps L1 at every supported width. A lookup below the first minimum returns `null`.
+
+This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
+
 ## Example
 
 Run the Hello World example:

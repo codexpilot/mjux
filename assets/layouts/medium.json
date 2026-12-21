@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "workspaceClass": "medium",
+  "layoutByBars": {
+    "3": "L1",
+    "4": "L2"
+  }
+}

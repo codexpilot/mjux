@@ -10,6 +10,7 @@ export 'src/workspace/dock_placement.dart';
 export 'src/workspace/dock_settings_dialog.dart';
 export 'src/workspace/native_workspace_shell.dart';
 export 'src/workspace/navigation_destinations.dart';
+export 'src/workspace/surface_layout_defaults.dart';
 export 'src/workspace/workspace.dart' show Workspace;
 export 'src/workspace/universal_button.dart';
 export 'src/workspace/workspace_host.dart';
