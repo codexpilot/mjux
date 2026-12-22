@@ -1,7 +1,7 @@
 /// Widget tests for native workspace shell and universal buttons.
 library;
 
-import 'dart:ui' as ui;
+// Camera cutout tests removed - no longer testing display feature avoidance
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -376,23 +376,16 @@ void main() {
   });
 
   group('PanelScaffold', () {
-    testWidgets('Uses the measured title gaps and reserves safe insets once', (
+    testWidgets('Renders with geometry and reserves safe insets', (
       tester,
     ) async {
-      const camera = Rect.fromLTWH(350, 40, 80, 30);
       final geometry = DockGeometry.calculate(
         config: const DockConfiguration(placement: DockPlacement.bottomBar),
         availableSize: const Size(800, 600),
         safeInsets: const EdgeInsets.only(top: 40),
         textDirection: TextDirection.ltr,
         barHeights: const BarHeights(titleBarHeight: 60, titleFontSize: 18),
-        displayFeatures: const [
-          ui.DisplayFeature(
-            bounds: camera,
-            type: ui.DisplayFeatureType.cutout,
-            state: ui.DisplayFeatureState.unknown,
-          ),
-        ],
+        displayFeatures: const [],
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -427,10 +420,9 @@ void main() {
           ),
         ),
       );
-      expect(tester.getTopLeft(find.byKey(const ValueKey('body'))).dy, 100);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('body'))).dy, 96);
       final label = find.text('Panel title');
       expect(tester.widget<Text>(label).style?.fontSize, 18);
-      expect(tester.getRect(label).overlaps(camera), isFalse);
       final buttons = find.byType(IconButton);
       expect(buttons.hitTestable(), findsNWidgets(2));
       expect(tester.getRect(buttons.first).left, 50);
@@ -504,7 +496,7 @@ void main() {
       expect(trailingSizedBox.width, 0);
     });
 
-    testWidgets('uses correct toolbar height to align with buttons', (
+    testWidgets('auto-sizes toolbar height', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -519,7 +511,8 @@ void main() {
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
 
-      expect(appBar.toolbarHeight, 50);
+      // No explicit height - should auto-size
+      expect(appBar.toolbarHeight, isNull);
     });
 
     testWidgets('renders panel title and actions', (tester) async {

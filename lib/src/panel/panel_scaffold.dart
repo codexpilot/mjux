@@ -13,7 +13,7 @@ import '../workspace/dock_placement.dart';
 /// Scaffold for panels that integrates with native workspace shell.
 ///
 /// Provides an AppBar that:
-/// - Centers on the same row as universal buttons (50dp toolbar height)
+/// - Auto-sizes to content (typically ~50dp with default typography)
 /// - Reserves corner space for floating buttons
 /// - Supports panel-specific title and actions
 ///
@@ -35,7 +35,6 @@ class PanelScaffold extends StatelessWidget {
     required this.title,
     required this.body,
     this.dockPlacement = DockPlacement.bottomBar,
-    this.titleBarHeight = 50.0,
     this.actions = const [],
     this.leading,
     this.bottom,
@@ -51,12 +50,6 @@ class PanelScaffold extends StatelessWidget {
 
   /// Current dock placement (determines corner reservations).
   final DockPlacement dockPlacement;
-
-  /// Height of the title bar in dp.
-  ///
-  /// Defaults to 50.0 for backward compatibility.
-  /// Should match the workspace's configured title bar height.
-  final double titleBarHeight;
 
   /// Actions displayed in AppBar (before corner reservation).
   final List<Widget> actions;
@@ -89,7 +82,6 @@ class PanelScaffold extends StatelessWidget {
           backgroundColor: backgroundColor,
           appBar: AppBar(
             primary: false,
-            toolbarHeight: geometry.titleBarHeight,
             automaticallyImplyLeading: false,
             automaticallyImplyActions: false,
             titleSpacing: 0,
@@ -106,7 +98,6 @@ class PanelScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
-        toolbarHeight: titleBarHeight,
         automaticallyImplyLeading: false,
 
         // Reserve leading space for Navigation button (if not covered by rail)
@@ -133,55 +124,22 @@ class PanelScaffold extends StatelessWidget {
   }
 
   Widget _measuredTitle(BuildContext context, DockGeometry geometry) {
-    final sections = geometry.titleUsableSections;
-    if (sections.isEmpty) return const SizedBox.shrink();
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final lanes = rtl ? sections.reversed.toList() : sections;
-    final target = geometry.targetExtent;
-    double free(Rect lane) =>
-        lane.width -
-        (lane == lanes.first && leading != null ? target : 0) -
-        (lane == lanes.last ? actions.length * target : 0);
-    final textLane = lanes.reduce((a, b) => free(a) >= free(b) ? a : b);
-    return SizedBox(
-      height: geometry.titleBarHeight,
-      width: double.infinity,
-      child: Stack(
+    // Simple Row layout with corner offsets
+    return Padding(
+      padding: geometry.cornerReservations,
+      child: Row(
         children: [
-          for (final lane in lanes)
-            Positioned(
-              left: lane.left - geometry.surfaceBounds.left,
-              width: lane.width,
-              top: 0,
-              bottom: 0,
-              child: SingleChildScrollView(
-                primary: false,
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    if (lane == lanes.first && leading != null)
-                      SizedBox.square(dimension: target, child: leading),
-                    if (free(lane) > 0)
-                      SizedBox(
-                        width: free(lane),
-                        child: lane == textLane
-                            ? Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: geometry.titleFontSize,
-                                ),
-                              )
-                            : null,
-                      ),
-                    if (lane == lanes.last)
-                      for (final action in actions)
-                        SizedBox.square(dimension: target, child: action),
-                  ],
-                ),
-              ),
+          if (leading != null) leading!,
+          if (leading != null) const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(fontSize: geometry.titleFontSize),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
+          ),
+          ...actions,
         ],
       ),
     );

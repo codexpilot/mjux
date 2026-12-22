@@ -250,9 +250,6 @@ class _RecordPanelState extends State<RecordPanel> {
 
             return LayoutBuilder(
               builder: (context, constraints) {
-                final left = split
-                    ? (PanelPlacement.maybeOf(context)?.left ?? 0.0)
-                    : 0.0;
                 // For Collection panels with adaptive views, wrap toolbar+body in
                 // StateRenderer to rebuild only when collectionView preference changes.
                 // This prevents unnecessary rebuilds of Detail and Related panel headers.
