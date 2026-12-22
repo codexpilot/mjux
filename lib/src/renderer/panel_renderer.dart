@@ -1,0 +1,171 @@
+import 'package:flutter/widgets.dart';
+import 'package:jcore/jux.dart';
+
+import 'renderer.dart';
+
+abstract interface class AbstractRenderer<TState> {
+  Widget render(
+    BuildContext context,
+    TState view,
+    void Function(RendererEvent event) emit,
+  );
+}
+
+sealed class RendererEvent {
+  const RendererEvent();
+  String get name;
+  Map<String, Object?> get properties => const {};
+}
+
+final class RowSelected extends RendererEvent {
+  const RowSelected(this.id);
+  final Object id;
+  @override
+  String get name => 'select';
+  @override
+  Map<String, Object?> get properties => {'id': id};
+}
+
+final class FieldChanged extends RendererEvent {
+  const FieldChanged(this.field, this.value);
+  final String field;
+  final Object? value;
+  @override
+  String get name => 'change';
+  @override
+  Map<String, Object?> get properties => {'field': field, 'value': value};
+}
+
+final class CommandInvoked extends RendererEvent {
+  const CommandInvoked(this.name);
+  @override
+  final String name;
+}
+
+/// The renderer receives scalar fields and read-only snapshots, never an
+/// editable RecordX, a StateRouter handle or a controller reference.
+final class PanelView {
+  PanelView({
+    required PanelPlacementDef placement,
+    required this.mode,
+    required this.visit,
+    required this.selectedId,
+    this.parentId,
+    required this.saving,
+    required this.loading,
+    required this.error,
+    required List<Map<String, dynamic>> rows,
+    required Map<String, dynamic>? record,
+    required Map<String, Map<Object, String>> choices,
+    required bool Function(String) permitted,
+  }) : key = placement.key,
+       label = placement.label,
+       definition = placement.content.definition,
+       body = placement.content.body(mode),
+       commands = List.unmodifiable(
+         placement.content.definition.commands.where(
+           (c) =>
+               placement.events.containsKey(c.command) && permitted(c.command),
+         ),
+       ),
+       rows = List.unmodifiable(
+         rows.map((r) => Map<String, dynamic>.unmodifiable(r)),
+       ),
+       record = record == null ? null : Map.unmodifiable(record),
+       choices = Map.unmodifiable({
+         for (final e in choices.entries)
+           e.key: Map<Object, String>.unmodifiable(e.value),
+       });
+
+  final String key, label;
+  final PanelDef definition;
+  final PanelMode mode;
+  final PanelBody body;
+  final List<CommandDef> commands;
+  final List<Map<String, dynamic>> rows;
+  final Map<String, dynamic>? record;
+  final Map<String, Map<Object, String>> choices;
+  final Object? selectedId, parentId;
+  final VisitToken? visit;
+  final bool saving, loading;
+  final String? error;
+}
+
+abstract interface class IPanel implements AbstractRenderer<PanelView> {}
+
+abstract class AbstractPanelBody implements AbstractRenderer<PanelView> {
+  const AbstractPanelBody();
+}
+
+/// Keeps enrollment stable across a resize. A callback from an old renderer
+/// must also fail between a visit change and the next Flutter build.
+class BoundPanel<T> extends StatefulWidget {
+  const BoundPanel({
+    super.key,
+    required this.router,
+    required this.handle,
+    required this.placement,
+    required this.renderer,
+    required this.project,
+    required this.visit,
+    required this.dispatch,
+    required this.interests,
+  });
+  final StateRouter router;
+  final StateHandle handle;
+  final PanelPlacementDef placement;
+  final IPanel renderer;
+  final PanelView Function(T) project;
+  final Object? Function(T) visit;
+  final void Function(T, PanelAction) dispatch;
+  final Set<String> interests;
+  @override
+  State<BoundPanel<T>> createState() => _BoundPanelState<T>();
+}
+
+class _BoundPanelState<T> extends State<BoundPanel<T>> {
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(BoundPanel<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.router != oldWidget.router ||
+        widget.handle != oldWidget.handle ||
+        widget.placement != oldWidget.placement ||
+        widget.renderer != oldWidget.renderer) {
+      _generation++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StateRenderer<T>(
+    router: widget.router,
+    handle: widget.handle,
+    interests: widget.interests,
+    builder: (context, owner) {
+      final binding = widget;
+      final generation = _generation;
+      final visit = binding.visit(owner);
+      final view = binding.project(owner);
+      return binding.renderer.render(context, view, (event) {
+        if (!mounted || generation != _generation) return;
+        final mapping = binding.placement.events[event.name];
+        if (mapping == null) return;
+        if (event is CommandInvoked &&
+            !view.commands.any((c) => c.command == event.name)) {
+          return;
+        }
+        if (event is FieldChanged &&
+            !view.body.panel.fields.any(
+              (f) => f.key == event.field && !f.readOnly,
+            )) {
+          return;
+        }
+        binding.router.dispatch<T>(binding.handle, (live) {
+          if (!identical(owner, live) || visit != binding.visit(live)) return;
+          binding.dispatch(live, mapping.resolve(event.properties));
+        });
+      });
+    },
+  );
+}

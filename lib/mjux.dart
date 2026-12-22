@@ -33,3 +33,4 @@ export 'src/renderer/renderer_registry.dart';
 export 'src/localization/jux_localization_scope.dart';
 export 'src/localization/ux_binding.dart';
 export 'src/localization/message_resolver.dart';
+export 'src/renderer/panel_renderer.dart';
