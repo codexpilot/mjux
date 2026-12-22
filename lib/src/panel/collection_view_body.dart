@@ -20,9 +20,11 @@ class CollectionViewBody extends StatefulWidget {
     required this.registry,
     required this.resolution,
     this.legacy = false,
+    this.verticalScroll = true,
   });
 
   final bool legacy;
+  final bool verticalScroll;
   final jux.PanelDef panel;
   final List<Map<String, dynamic>> rows;
   final Object? selectedId;
@@ -37,6 +39,8 @@ class CollectionViewBody extends StatefulWidget {
 }
 
 class _CollectionViewBodyState extends State<CollectionViewBody> {
+  ScrollPhysics? get _verticalPhysics =>
+      widget.verticalScroll ? null : const NeverScrollableScrollPhysics();
   final _tokens = <Object, String>{};
   jux.UxTargetPath? get _panel => UxBindingScope.maybeOf(context)?.target;
   jux.UxTargetPath? _path(Object id) => _panel?.append([
@@ -171,6 +175,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
     final supportingFields = collectionView?.supportingFields ?? ['i'];
 
     return ListView.builder(
+      physics: _verticalPhysics,
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: widget.rows.length,
       itemBuilder: (context, index) {
@@ -217,6 +222,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
       child: SizedBox(
         width: resolution.minimumBodyWidth,
         child: GridView.builder(
+          physics: _verticalPhysics,
           padding: const EdgeInsets.all(16),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
@@ -338,6 +344,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
           ],
         );
         return SingleChildScrollView(
+          physics: _verticalPhysics,
           key: widget.legacy ? const ValueKey('collection-table-scroll') : null,
           padding: const EdgeInsets.only(bottom: 88),
           child: Row(

@@ -44,7 +44,7 @@ Pass a Surface's `layoutByBars` map to `load` to replace the bundled defaults. K
 
 At seven or more Bars, `L3A` puts the major column on the left (3:2:2), `L3B` in the center (2:3:2) and `L3C` on the right (2:2:3). The bundled Ultra layout uses `L3B`. Update older custom mappings that used `L3A` for the center to `L3B`.
 
-At five Bars, `L3D` (3:2) and `L3E` (2:3) can place two equal-height Panels to the right of one full-height Panel. `L4A` is a grid of four equal cells starting at four Bars. All three are opt-in and need enough height for both rows.
+Both `L2A` and `L2B` require five Bars, three for the major Panel and two for the minor Panel. At five Bars, `L3D` (3:2) and `L3E` (2:3) can place two equal-height Panels to the right of one full-height Panel. `L4A` is a grid of four equal cells starting at four Bars. All three stacked arrangements are opt-in and need enough height for both rows.
 
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
@@ -69,6 +69,22 @@ Below the combined floor the existing active Panel fallback applies. When
 space returns, the variable columns share surplus according to their weights.
 Saved splits cannot move a locked column. The host configures overflow inside
 each Body separately.
+
+### Panel height and divider rules
+
+For L4 pass a `SurfaceStackSizing` to `JuxSurfaceLayout.stackSizing`. Its
+`top` and `bottom` rules use total Panel heights in dp. Use `minimumHeight`
+when checking eligibility. It accounts for both tolerances and the 28 dp
+divider when available. The divider requires two variable rows and
+`allowResize`. Use `lockedRowHeight` for a fixed shared height in L3D, L3E
+or L4A. The host checks full-height Panels and chooses the fallback order.
+
+Set `allowColumnResize` independently to control manual column adjustments.
+Variable columns and rows still resize with the window. Use `splitScope`
+to separate divider preferences for different arrangements without changing
+the retained Panel identities. A focused divider resets with Home or a
+double-click. `CollectionViewBody.verticalScroll` controls vertical scrolling
+independently of the table's horizontal scroll setting.
 
 ## Example
 

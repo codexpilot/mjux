@@ -39,6 +39,53 @@ class SurfaceColumnWidth {
   int get viewportBars => locked ? minimumBars : minimumBars - toleranceBars;
 }
 
+/// Total Panel height in dp, including the fixed Top Bar and Toolbar.
+class SurfacePanelHeight {
+  const SurfacePanelHeight({
+    required this.minimum,
+    this.tolerance = 0,
+    this.locked = false,
+  }) : assert(minimum > 0),
+       assert(tolerance >= 0 && tolerance < minimum),
+       assert(!locked || tolerance == 0);
+
+  final double minimum, tolerance;
+  final bool locked;
+  double get floor => minimum - tolerance;
+}
+
+/// Used by the host's eligibility check and the renderer's vertical splitter.
+class SurfaceStackSizing {
+  const SurfaceStackSizing({
+    required this.top,
+    required this.bottom,
+    this.allowResize = true,
+  });
+
+  final SurfacePanelHeight top, bottom;
+  final bool allowResize;
+  bool get adjustable => allowResize && !top.locked && !bottom.locked;
+  double get divider => adjustable ? 28 : 0;
+  double get minimumHeight => top.floor + bottom.floor + divider;
+
+  // A compressed stack shares the deficit according to allowed tolerance.
+  // Otherwise both minima are reserved before applying the user's split.
+  ({double low, double high}) bounds(double available) {
+    final deficit = top.minimum + bottom.minimum - available;
+    if (deficit > 0) {
+      final tolerance = top.tolerance + bottom.tolerance;
+      final position = tolerance == 0
+          ? top.minimum
+          : top.minimum - deficit * top.tolerance / tolerance;
+      return (low: position, high: position);
+    }
+    final high = available - bottom.minimum;
+    if (top.locked) return (low: top.minimum, high: top.minimum);
+    if (bottom.locked) return (low: high, high: high);
+    return (low: top.minimum, high: math.max(top.minimum, high));
+  }
+}
+
 /// Composes app-owned Panel widgets using a shared JCore Surface layout.
 ///
 /// A layout definition owns slot geometry. The host owns the widgets, labels,
@@ -60,6 +107,10 @@ class JuxSurfaceLayout extends StatefulWidget {
     this.panelTextReferences = const {},
     this.minimumColumns = const {},
     this.columnWidths = const {},
+    this.allowColumnResize = true,
+    this.stackSizing,
+    this.lockedRowHeight,
+    this.splitScope,
     this.majorOnLeading = true,
     this.initialCenterShare = .5,
     this.minimumStackPaneExtent = 160,
@@ -87,6 +138,16 @@ class JuxSurfaceLayout extends StatefulWidget {
   /// Optional width rules by geometry column key. Catalog, Workspace and
   /// [minimumColumns] limits remain hard floors. Equal grids share one rule.
   final Map<String, SurfaceColumnWidth> columnWidths;
+
+  /// The host may keep automatic growth while disabling manual adjustments.
+  final bool allowColumnResize;
+  final SurfaceStackSizing? stackSizing;
+
+  /// A shared extent for every cell in an equal-row stack or grid.
+  final double? lockedRowHeight;
+
+  /// Optional split preference scope independent of retained Panel identity.
+  final String? splitScope;
 
   /// Stable semantic identities for horizontal splitters, keyed by geometry
   /// column. Hosts can keep accessibility IDs independent of slot placement.
@@ -264,7 +325,8 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             constraints.maxWidth < minimum;
         final compactHeight =
             definition.fixedEqualRows &&
-            constraints.maxHeight < 2 * widget.minimumStackPaneExtent;
+            constraints.maxHeight <
+                2 * (widget.lockedRowHeight ?? widget.minimumStackPaneExtent);
         final showActiveOnly = compactWidth || compactHeight;
         final activeSlot = _resolvedActiveSlot(definition);
         final visibleSlots = showActiveOnly
@@ -290,11 +352,12 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
           // only the permitted tolerance. Saved splits resume above them.
           final compressed = constraints.maxWidth < preferred;
           final columnKey =
-              '${widget.surfaceKey}-${widget.layout.name}-columns';
+              '${widget.splitScope ?? widget.surfaceKey}-${widget.layout.name}-columns';
           arrangement = BarLayout(
             key: ValueKey(columnKey),
             surfaceKey: columnKey,
             resizable:
+                widget.allowColumnResize &&
                 !grid &&
                 !compressed &&
                 widths.where((w) => !w.locked).length >= 2,
@@ -373,7 +436,11 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final slot in column.slots) Expanded(child: _panel(slot.key)),
+          for (final slot in column.slots)
+            if (widget.lockedRowHeight != null)
+              SizedBox(height: widget.lockedRowHeight, child: _panel(slot.key))
+            else
+              Expanded(child: _panel(slot.key)),
         ],
       );
     }
@@ -394,7 +461,8 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     final stackActiveSlot = activeSlot == topKey || activeSlot == bottomKey
         ? activeSlot
         : topKey;
-    final stackKey = '${widget.surfaceKey}-${widget.layout.name}-stack';
+    final stackKey =
+        '${widget.splitScope ?? widget.surfaceKey}-${widget.layout.name}-stack';
     return _VerticalSurfaceStack(
       key: ValueKey(stackKey),
       dividerKey: widget.centerDividerKey,
@@ -412,7 +480,12 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
       topFlex: column.slots[0].flex,
       bottomFlex: column.slots[1].flex,
       initialTopShare: widget.initialCenterShare,
-      minimumPaneExtent: widget.minimumStackPaneExtent,
+      sizing:
+          widget.stackSizing ??
+          SurfaceStackSizing(
+            top: SurfacePanelHeight(minimum: widget.minimumStackPaneExtent),
+            bottom: SurfacePanelHeight(minimum: widget.minimumStackPaneExtent),
+          ),
       top: _panel(topKey),
       bottom: _panel(bottomKey),
       parkedTop: _panel(topKey, parked: true),
@@ -528,7 +601,7 @@ class _VerticalSurfaceStack extends StatefulWidget {
     required this.topFlex,
     required this.bottomFlex,
     required this.initialTopShare,
-    required this.minimumPaneExtent,
+    required this.sizing,
     required this.top,
     required this.bottom,
     required this.parkedTop,
@@ -543,7 +616,8 @@ class _VerticalSurfaceStack extends StatefulWidget {
   final String topKey, bottomKey, topIdentity, bottomIdentity, activeSlot;
   final String topLabel, bottomLabel;
   final int topFlex, bottomFlex;
-  final double initialTopShare, minimumPaneExtent;
+  final double initialTopShare;
+  final SurfaceStackSizing sizing;
   final Widget top, bottom, parkedTop, parkedBottom;
   final Map<String, double>? initialWeights;
   final ValueChanged<Map<String, double>?> onWeightsChanged;
@@ -616,8 +690,8 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
   }
 
   Map<String, double> _weightsAtPosition(double position, double available) {
-    final minimum = math.min(widget.minimumPaneExtent, available / 2);
-    final shownPosition = position.clamp(minimum, available - minimum);
+    final range = widget.sizing.bounds(available);
+    final shownPosition = position.clamp(range.low, range.high);
     final share = available <= 0 ? .5 : shownPosition / available;
     return {widget.topKey: share, widget.bottomKey: 1 - share};
   }
@@ -690,10 +764,9 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
         'A stacked Surface needs bounded height.',
       );
       final height = constraints.maxHeight;
-      const dividerExtent = 28.0;
-      final dividerHeight = math.min(dividerExtent, height);
-      final available = math.max(0.0, height - dividerHeight);
-      if (available < widget.minimumPaneExtent * 2) {
+      final sizing = widget.sizing;
+      final available = height - sizing.divider;
+      if (height < sizing.minimumHeight) {
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -711,42 +784,49 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
 
       final weights = _weights();
       final total = weights[widget.topKey]! + weights[widget.bottomKey]!;
-      final share = total <= 0 ? .5 : weights[widget.topKey]! / total;
-      final minimum = math.min(widget.minimumPaneExtent, available / 2);
+      final share = !sizing.adjustable || total <= 0
+          ? widget.initialTopShare
+          : weights[widget.topKey]! / total;
+      final range = sizing.bounds(available);
       final position = (available * share)
-          .clamp(minimum, available - minimum)
+          .clamp(range.low, range.high)
           .toDouble();
       if (_dragging) _dragOffset = 0;
       return Column(
         children: [
           SizedBox(height: position, child: widget.top),
-          UxResizeHandle(
-            key:
-                widget.dividerKey ??
-                ValueKey('surface-layout-divider-${widget.preferenceKey}'),
-            target: widget.target.append([
-              'split',
-              widget.topIdentity,
-              widget.bottomIdentity,
-            ]),
-            first: widget.topLabel,
-            second: widget.bottomLabel,
-            position: position,
-            minimum: minimum,
-            maximum: available - minimum,
-            extent: available,
-            axis: Axis.vertical,
-            enabled: _ready,
-            canReset: _ready,
-            step: 16,
-            onStart: _beginDrag,
-            onDelta: (delta) => _dragBy(delta, available, position),
-            onCommit: _commit,
-            onAdjust: (delta) => _adjust(delta, available, position),
-            onReset: _reset,
-          ),
+          if (sizing.adjustable)
+            UxResizeHandle(
+              key:
+                  widget.dividerKey ??
+                  ValueKey('surface-layout-divider-${widget.preferenceKey}'),
+              target: widget.target.append([
+                'split',
+                widget.topIdentity,
+                widget.bottomIdentity,
+              ]),
+              first: widget.topLabel,
+              second: widget.bottomLabel,
+              position: position,
+              minimum: range.low,
+              maximum: range.high,
+              extent: available,
+              axis: Axis.vertical,
+              // A compressed stack has no room to move. A drag here must
+              // not overwrite the preferred split for a taller window.
+              enabled: _ready && range.high > range.low,
+              canReset: _ready,
+              step: 16,
+              onStart: _beginDrag,
+              onDelta: (delta) => _dragBy(delta, available, position),
+              onCommit: _commit,
+              onAdjust: (delta) => _adjust(delta, available, position),
+              onReset: _reset,
+            ),
           SizedBox(
-            height: math.max(0, available - position),
+            height: sizing.bottom.locked
+                ? sizing.bottom.minimum
+                : math.max(0, available - position),
             child: widget.bottom,
           ),
         ],

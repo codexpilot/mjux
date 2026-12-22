@@ -66,6 +66,59 @@ void main() {
 
   Finder panel(String key) => find.byKey(ValueKey('panel-$key'));
 
+  test('a stack compresses by tolerance before using the saved share', () {
+    const sizing = SurfaceStackSizing(
+      top: SurfacePanelHeight(minimum: 280, tolerance: 48),
+      bottom: SurfacePanelHeight(minimum: 220, tolerance: 16),
+    );
+    expect(sizing.minimumHeight, 464);
+    expect(sizing.bounds(436), (low: 232.0, high: 232.0));
+    expect(sizing.bounds(468), (low: 256.0, high: 256.0));
+    expect(sizing.bounds(600), (low: 280.0, high: 380.0));
+    const locked = SurfaceStackSizing(
+      top: SurfacePanelHeight(minimum: 280, tolerance: 48),
+      bottom: SurfacePanelHeight(minimum: 220, locked: true),
+    );
+    expect(locked.adjustable, isFalse);
+    expect(locked.minimumHeight, 452);
+    expect(locked.bounds(600), (low: 380.0, high: 380.0));
+    const disabled = SurfaceStackSizing(
+      top: SurfacePanelHeight(minimum: 280),
+      bottom: SurfacePanelHeight(minimum: 220),
+      allowResize: false,
+    );
+    expect(disabled.adjustable, isFalse);
+    expect(disabled.minimumHeight, 500);
+    expect(disabled.bounds(600), (low: 280.0, high: 380.0));
+  });
+
+  testWidgets('both major/minor orders require five Bars', (tester) async {
+    for (final leading in [true, false]) {
+      for (final width in [720.0, 799.0, 800.0]) {
+        await tester.pumpWidget(
+          host(
+            width,
+            600,
+            surfaceLayout(
+              layout: SurfaceLayoutKind.dualMajorMinor,
+              surfaceKey: 'major-minor',
+              majorOnLeading: leading,
+              panels: panels(['major', 'minor']),
+              activeSlot: 'minor',
+            ),
+          ),
+        );
+        if (width < 800) {
+          expect(panel('major'), findsNothing);
+          expect(tester.getSize(panel('minor')).width, width);
+        } else {
+          expect(tester.getSize(panel('major')).width, 480);
+          expect(tester.getSize(panel('minor')).width, 320);
+        }
+      }
+    }
+  });
+
   testWidgets('single and equal dual arrangements render expected widths', (
     tester,
   ) async {
@@ -139,7 +192,7 @@ void main() {
 
     await tester.pumpWidget(
       host(
-        900,
+        1000,
         600,
         surfaceLayout(
           layout: SurfaceLayoutKind.dualMajorMinor,
@@ -150,7 +203,7 @@ void main() {
       ),
     );
     expect(tester.getSize(panel('minor')).width, 480);
-    expect(tester.getSize(panel('major')).width, 420);
+    expect(tester.getSize(panel('major')).width, 520);
   });
 
   for (final column in [false, true]) {
