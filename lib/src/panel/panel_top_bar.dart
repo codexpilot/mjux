@@ -1,6 +1,6 @@
 /// Panel Top Bar component for MJUX native workspace pattern.
 ///
-/// Configurable height title row with title, optional alert badge, and optional trailing button.
+/// Auto-sized title row with title, optional alert badge, and optional trailing button.
 /// Applies corner offsets to keep clear of universal buttons (Navigation and Account).
 library;
 
@@ -18,7 +18,7 @@ enum PanelTopBarAction {
   changeMode,
 }
 
-/// Panel Top Bar - configurable height title row.
+/// Panel Top Bar - auto-sized title row.
 ///
 /// Contains:
 /// - Title (always present, ellipsis overflow)
@@ -26,29 +26,22 @@ enum PanelTopBarAction {
 /// - Trailing button (optional: Close XOR Change mode, never both)
 ///
 /// Corner offsets reserve space for universal buttons (Navigation/Account).
-/// Only the Row content is padded, not the Container itself.
+/// Height is determined by content (typically ~50dp with default typography).
 class PanelTopBar extends StatelessWidget {
   /// Creates a Panel Top Bar.
   const PanelTopBar({
     super.key,
     required this.title,
-    this.height = 50.0,
     this.alertBadge,
     this.closeTooltip = 'Close',
     this.trailingAction,
     this.onTrailingAction,
     this.cornerOffsets = EdgeInsets.zero,
-    this.sections,
     this.fontSize,
   });
 
   /// Panel title - always displayed.
   final String title;
-
-  /// Height of the title bar in dp.
-  ///
-  /// Defaults to 50.0 for backward compatibility.
-  final double height;
 
   final String closeTooltip;
 
@@ -70,12 +63,11 @@ class PanelTopBar extends StatelessWidget {
   /// Corner offsets from DockGeometry to keep clear of universal buttons.
   ///
   /// Typically 50dp left for Navigation, 50dp right for Account.
-  /// Applied only to the Row content, not the Container.
+  /// Applied to the Row content padding.
   final EdgeInsets cornerOffsets;
+  
+  /// Optional custom font size for title.
   final double? fontSize;
-
-  /// Physical horizontal intervals in panel-local coordinates.
-  final List<Rect>? sections;
 
   @override
   Widget build(BuildContext context) {
@@ -96,91 +88,32 @@ class PanelTopBar extends StatelessWidget {
         maxLines: 1,
       ),
     );
-    final action = trailingAction != null && onTrailingAction != null;
-    final gaps = sections;
+    
+    final hasAction = trailingAction != null && onTrailingAction != null;
+
     return Container(
-      height: height,
       color: theme.colorScheme.surface,
       foregroundDecoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
       ),
-      child: gaps == null
-          ? Padding(
-              padding: cornerOffsets,
-              child: Row(
-                children: [
-                  Expanded(child: label),
-                  if (alertBadge != null) ...[
-                    const SizedBox(width: 8),
-                    alertBadge!,
-                  ],
-                  if (action) ...[
-                    const SizedBox(width: 16),
-                    _buildTrailingButton(context),
-                  ],
-                ],
-              ),
-            )
-          : _sectionContent(context, gaps, label, action),
-    );
-  }
-
-  Widget _sectionContent(
-    BuildContext context,
-    List<Rect> gaps,
-    Widget label,
-    bool action,
-  ) {
-    if (gaps.isEmpty) return const SizedBox.shrink();
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final intervals = rtl ? gaps.reversed.toList() : gaps;
-    final trailing = intervals.last;
-    final extent = trailing.width.clamp(0.0, 48.0);
-    final endPad = (trailing.width - extent).clamp(0.0, 12.0);
-    final space = [...intervals];
-    if (action) {
-      final used = extent + endPad;
-      space[space.length - 1] = Rect.fromLTWH(
-        trailing.left + (rtl ? used : 0),
-        0,
-        trailing.width - used,
-        height,
-      );
-    }
-    final textGap = space.reduce((a, b) => a.width >= b.width ? a : b);
-    return Stack(
-      children: [
-        if (textGap.width > 0)
-          Positioned(
-            left: textGap.left,
-            width: textGap.width,
-            top: 0,
-            bottom: 0,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: (textGap.width / 4).clamp(0.0, 12.0),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: label),
-                  if (alertBadge != null) Flexible(child: alertBadge!),
-                ],
-              ),
-            ),
-          ),
-        if (action)
-          Positioned(
-            left: rtl
-                ? trailing.left + endPad
-                : trailing.right - endPad - extent,
-            width: extent,
-            top: 0,
-            bottom: 0,
-            child: _buildTrailingButton(context),
-          ),
-      ],
+      child: Padding(
+        padding: cornerOffsets,
+        child: Row(
+          children: [
+            Expanded(child: label),
+            if (alertBadge != null) ...[
+              const SizedBox(width: 8),
+              alertBadge!,
+            ],
+            if (hasAction) ...[
+              const SizedBox(width: 16),
+              _buildTrailingButton(context),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

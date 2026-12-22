@@ -17,23 +17,19 @@ void main() {
       expect(find.text('Test Panel'), findsOneWidget);
     });
 
-    testWidgets('has correct height of 50dp', (tester) async {
+    testWidgets('auto-sizes to content', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: PanelTopBar(title: 'Test Panel')),
         ),
       );
 
-      final container = tester.widget<Container>(
-        find
-            .ancestor(
-              of: find.text('Test Panel'),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-
-      expect(container.constraints?.maxHeight, 50.0);
+      final size = tester.getSize(find.byType(PanelTopBar));
+      
+      // Should have reasonable height based on content (not fixed 50px)
+      // Auto-sizes to ~28px in test mode, ~48-56px with full Material theme
+      expect(size.height, greaterThan(24));
+      expect(size.height, lessThan(80));
     });
 
     testWidgets('applies corner offsets to Row padding', (tester) async {

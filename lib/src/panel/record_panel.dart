@@ -253,25 +253,6 @@ class _RecordPanelState extends State<RecordPanel> {
                 final left = split
                     ? (PanelPlacement.maybeOf(context)?.left ?? 0.0)
                     : 0.0;
-                List<Rect> local(List<Rect> sections) {
-                  final paneRect = Rect.fromLTWH(
-                    left,
-                    0,
-                    constraints.maxWidth,
-                    geometry.panelContentHeight,
-                  );
-                  return [
-                    for (final section in sections)
-                      if (section
-                          .shift(-geometry.surfaceBounds.topLeft)
-                          .overlaps(paneRect))
-                        section
-                            .shift(-geometry.surfaceBounds.topLeft)
-                            .intersect(paneRect)
-                            .shift(Offset(-left, 0)),
-                  ];
-                }
-
                 // For Collection panels with adaptive views, wrap toolbar+body in
                 // StateRenderer to rebuild only when collectionView preference changes.
                 // This prevents unnecessary rebuilds of Detail and Related panel headers.
@@ -286,9 +267,7 @@ class _RecordPanelState extends State<RecordPanel> {
                       children: [
                         PanelTopBar(
                           title: resolveName(context, shown.textReference()),
-                          height: geometry.titleBarHeight,
                           fontSize: geometry.titleFontSize,
-                          sections: local(geometry.titleUsableSections),
                           trailingAction: PanelTopBarAction.close,
                           closeTooltip: 'Close surface',
                           onTrailingAction: () {
@@ -486,9 +465,7 @@ class _RecordPanelState extends State<RecordPanel> {
                     children: [
                       PanelTopBar(
                         title: resolveName(context, shown.textReference()),
-                        height: geometry.titleBarHeight,
                         fontSize: geometry.titleFontSize,
-                        sections: local(geometry.titleUsableSections),
                         trailingAction: PanelTopBarAction.close,
                         closeTooltip: 'Close surface',
                         onTrailingAction: () {
