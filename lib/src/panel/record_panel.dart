@@ -16,7 +16,7 @@ import '../workspace/workspace_host.dart';
 import '../workspace/workspace_size_class.dart';
 import 'collection_view_body.dart';
 import 'form_body.dart';
-import 'panel_toolbar.dart';
+import 'panel_command_bar.dart';
 import 'panel_top_bar.dart';
 
 /// Renders one retained JCore surface. The form key belongs to this editor.
@@ -347,12 +347,8 @@ class _RecordPanelState extends State<RecordPanel> {
                                     handle: state.handle,
                                     visit: fromCollection ? null : visit,
                                     interests: const {'hasChanges', 'isSaving'},
-                                    builder: (context, current) => PanelToolbar(
+                                    builder: (context, current) => PanelCommandBar.fromCommands(
                                       panelKey: shown.key,
-                                      height: geometry.toolbarHeight,
-                                      sections: local(
-                                        geometry.toolbarUsableSections,
-                                      ),
                                       commands: commands,
                                       onCommand: run,
                                       showBack:
@@ -507,10 +503,8 @@ class _RecordPanelState extends State<RecordPanel> {
                         handle: state.handle,
                         visit: fromCollection ? null : visit,
                         interests: const {'hasChanges', 'isSaving'},
-                        builder: (context, current) => PanelToolbar(
+                        builder: (context, current) => PanelCommandBar.fromCommands(
                           panelKey: shown.key,
-                          height: geometry.toolbarHeight,
-                          sections: local(geometry.toolbarUsableSections),
                           commands: commands,
                           onCommand: run,
                           showBack:
