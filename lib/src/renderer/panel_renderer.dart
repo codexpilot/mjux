@@ -79,7 +79,9 @@ final class PanelView {
     this.parentId,
     required this.saving,
     required this.loading,
-    required this.error,
+    required this.panelIssue,
+    required Map<String, PanelIssue> fieldIssues,
+    this.revealField,
     required this.canRetry,
     required bool Function(String) enabled,
     required Map<String, FieldConflict> conflicts,
@@ -94,7 +96,10 @@ final class PanelView {
        label = placement.label,
        definition = placement.content.definition,
        body = placement.content.body(mode),
-       alert = placement.content.showAlert ? error : null,
+       fieldIssues = Map.unmodifiable(fieldIssues),
+       alert = placement.content.showAlert
+           ? panelIssue ?? fieldIssues.values.firstOrNull
+           : null,
        closeCommand = placement.content.closeCommand,
        commands = List.unmodifiable(
          placement.content.commands.where(
@@ -117,7 +122,9 @@ final class PanelView {
   final PanelMode mode;
   final PanelBody body;
   final List<PanelCommand> commands;
-  final String? closeCommand, alert;
+  final String? closeCommand, revealField;
+  final PanelIssue? panelIssue, alert;
+  final Map<String, PanelIssue> fieldIssues;
   final Set<String> _enabled;
   PanelCommand? get close =>
       commands.where((c) => c.command == closeCommand).firstOrNull;
@@ -133,7 +140,6 @@ final class PanelView {
   final bool saving, loading, canChangeMode, canRetry;
   final Map<String, FieldConflict> conflicts;
   final String? recovery;
-  final String? error;
 }
 
 abstract interface class IPanel implements AbstractRenderer<PanelView> {}
