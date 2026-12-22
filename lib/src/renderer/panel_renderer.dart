@@ -81,7 +81,7 @@ final class PanelView {
     required this.loading,
     required this.error,
     required this.canRetry,
-    required this.canSave,
+    required bool Function(String) enabled,
     required Map<String, FieldConflict> conflicts,
     required this.recovery,
     required List<Map<String, dynamic>> rows,
@@ -94,12 +94,15 @@ final class PanelView {
        label = placement.label,
        definition = placement.content.definition,
        body = placement.content.body(mode),
+       alert = placement.content.showAlert ? error : null,
+       closeCommand = placement.content.closeCommand,
        commands = List.unmodifiable(
-         placement.content.definition.commands.where(
+         placement.content.commands.where(
            (c) =>
                placement.events.containsKey(c.command) && permitted(c.command),
          ),
        ),
+       _enabled = Set.unmodifiable(placement.events.keys.where(enabled)),
        rows = List.unmodifiable(
          rows.map((r) => Map<String, dynamic>.unmodifiable(r)),
        ),
@@ -113,13 +116,21 @@ final class PanelView {
   final PanelDef definition;
   final PanelMode mode;
   final PanelBody body;
-  final List<CommandDef> commands;
+  final List<PanelCommand> commands;
+  final String? closeCommand, alert;
+  final Set<String> _enabled;
+  PanelCommand? get close =>
+      commands.where((c) => c.command == closeCommand).firstOrNull;
+  Iterable<PanelCommand> get toolbar =>
+      commands.where((c) => c.command != closeCommand);
+  bool canInvoke(String name) =>
+      _enabled.contains(name) && commands.any((c) => c.command == name);
   final List<Map<String, dynamic>> rows;
   final Map<String, dynamic>? record;
   final Map<String, Map<Object, String>> choices;
   final Object? selectedId, parentId;
   final VisitToken? visit;
-  final bool saving, loading, canChangeMode, canSave, canRetry;
+  final bool saving, loading, canChangeMode, canRetry;
   final Map<String, FieldConflict> conflicts;
   final String? recovery;
   final String? error;
@@ -203,8 +214,7 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
         }
         final mapping = binding.placement.events[event.name];
         if (mapping == null) return;
-        if (event is CommandInvoked &&
-            !view.commands.any((c) => c.command == event.name)) {
+        if (event is CommandInvoked && !view.canInvoke(event.name)) {
           return;
         }
         if (event is FieldChanged &&
