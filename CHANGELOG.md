@@ -25,6 +25,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Accumulated center-divider drag deltas within each frame and ignored preference notifications for other Surfaces.
 
 ### Changed
+- **Panel Modernization:** Simplified panel component API and removed fixed height parameters
+  - Deleted `PanelToolbar` class (-405 lines) and migrated to `PanelCommandBar.fromCommands()`
+  - Removed `height` and `sections` parameters from `PanelTopBar` - now auto-sizes to content
+  - Removed `titleBarHeight` parameter from `PanelScaffold` - AppBar now auto-sizes
+  - Simplified title layout logic - removed complex sections-based positioning
+  - Updated `RecordPanel` to use modernized component APIs
+  - Net impact: ~515 lines removed across panel system
 - **Performance Optimization:** Extracted `PanelTopBar` widget outside `StateRenderer` in `RecordPanel`
   - Collection view toggle no longer triggers full panel rebuild
   - Panel body preserves state during toolbar interactions
@@ -32,9 +39,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Technical Details
 - **Files Changed:**
-  - `lib/src/panel/record_panel.dart` - Restructured widget tree to prevent unnecessary rebuilds
+  - `lib/src/panel/panel_toolbar.dart` - Deleted (replaced by PanelCommandBar)
+  - `lib/src/panel/panel_command_bar.dart` - Extended with .fromCommands() factory
+  - `lib/src/panel/panel_top_bar.dart` - Removed height/sections parameters, simplified layout
+  - `lib/src/panel/panel_scaffold.dart` - Removed titleBarHeight parameter, auto-size AppBar
+  - `lib/src/panel/record_panel.dart` - Migrated to new APIs, restructured widget tree
+  - `test/workspace/native_workspace_shell_test.dart` - Updated for auto-sizing behavior
 
 ### Impact
+- **API Simplification:** Panel components now auto-size, reducing configuration complexity
+- **Code Reduction:** Removed ~515 lines of fixed-height and sections-based layout code
+- **Improved Maintainability:** Simpler layout logic, fewer parameters to manage
+- **Breaking Changes:** Removed `PanelToolbar`, `height`/`sections`/`titleBarHeight` parameters
+- **Migration Path:** Use `PanelCommandBar.fromCommands()` for toolbar functionality
 - Improved UI responsiveness when switching between collection and inspection views
 - Better state preservation for in-progress record edits
 - Reduced widget rebuild overhead in record workspace
