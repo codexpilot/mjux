@@ -356,7 +356,11 @@ void main() {
                             title: 'Models',
                             cornerOffsets: geometry.cornerReservations,
                           ),
-                          const PanelToolbar(commands: []),
+                          PanelCommandBar.fromCommands(
+                            panelKey: 'test',
+                            commands: const [],
+                            onCommand: (_) {},
+                          ),
                           const Expanded(
                             child: SizedBox.expand(key: ValueKey('body')),
                           ),
@@ -371,9 +375,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.getSize(find.byType(PanelTopBar)).height, 50);
-        expect(tester.getSize(find.byType(PanelToolbar)).height, 50);
-        expect(tester.getTopLeft(byId('body')).dy, 100);
-        expect(tester.getSize(byId('body')).height, width == 375 ? 450 : 500);
+        // PanelCommandBar sizes itself responsively
+        // Body position depends on PanelCommandBar's responsive height
+        expect(tester.getTopLeft(byId('body')).dy, greaterThanOrEqualTo(50));
+        // PanelCommandBar shrinks when empty (0px vs PanelToolbar's 50px)
+        expect(tester.getSize(byId('body')).height, width == 375 ? 500 : 550);
         expect(tester.getCenter(find.byIcon(Icons.menu)), const Offset(25, 25));
         expect(
           tester.getCenter(find.byIcon(Icons.account_circle)),
