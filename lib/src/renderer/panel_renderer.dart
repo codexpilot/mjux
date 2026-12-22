@@ -42,6 +42,32 @@ final class CommandInvoked extends RendererEvent {
   final String name;
 }
 
+/// Built-in presentation and edit requests use the same owner and visit
+/// checks as Workspace actions. The Surface controls their effects.
+sealed class PanelRequest extends RendererEvent {
+  const PanelRequest();
+}
+
+final class ChangeMode extends PanelRequest {
+  const ChangeMode();
+  @override
+  String get name => 'changeMode';
+}
+
+final class ResolveConflict extends PanelRequest {
+  const ResolveConflict(this.field, {required this.useRemote});
+  final String field;
+  final bool useRemote;
+  @override
+  String get name => 'resolveConflict';
+}
+
+final class RetryRead extends PanelRequest {
+  const RetryRead();
+  @override
+  String get name => 'retryRead';
+}
+
 /// The renderer receives scalar fields and read-only snapshots, never an
 /// editable RecordX, a StateRouter handle or a controller reference.
 final class PanelView {
@@ -54,11 +80,17 @@ final class PanelView {
     required this.saving,
     required this.loading,
     required this.error,
+    required this.canRetry,
+    required this.canSave,
+    required Map<String, FieldConflict> conflicts,
+    required this.recovery,
     required List<Map<String, dynamic>> rows,
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,
     required bool Function(String) permitted,
   }) : key = placement.key,
+       canChangeMode = placement.canChangeMode && permitted('changeMode'),
+       conflicts = Map.unmodifiable(conflicts),
        label = placement.label,
        definition = placement.content.definition,
        body = placement.content.body(mode),
@@ -87,7 +119,9 @@ final class PanelView {
   final Map<String, Map<Object, String>> choices;
   final Object? selectedId, parentId;
   final VisitToken? visit;
-  final bool saving, loading;
+  final bool saving, loading, canChangeMode, canSave, canRetry;
+  final Map<String, FieldConflict> conflicts;
+  final String? recovery;
   final String? error;
 }
 
@@ -109,6 +143,7 @@ class BoundPanel<T> extends StatefulWidget {
     required this.project,
     required this.visit,
     required this.dispatch,
+    required this.request,
     required this.interests,
   });
   final StateRouter router;
@@ -118,6 +153,7 @@ class BoundPanel<T> extends StatefulWidget {
   final PanelView Function(T) project;
   final Object? Function(T) visit;
   final void Function(T, PanelAction) dispatch;
+  final void Function(T, PanelView, PanelRequest) request;
   final Set<String> interests;
   @override
   State<BoundPanel<T>> createState() => _BoundPanelState<T>();
@@ -149,6 +185,22 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
       final view = binding.project(owner);
       return binding.renderer.render(context, view, (event) {
         if (!mounted || generation != _generation) return;
+        if (event is PanelRequest) {
+          final allowed = switch (event) {
+            ChangeMode() => view.canChangeMode,
+            ResolveConflict(:final field) =>
+              view.visit != null && view.conflicts.containsKey(field),
+            RetryRead() => view.canRetry,
+          };
+          if (allowed) {
+            binding.router.dispatch<T>(binding.handle, (live) {
+              if (identical(owner, live) && visit == binding.visit(live)) {
+                binding.request(live, view, event);
+              }
+            });
+          }
+          return;
+        }
         final mapping = binding.placement.events[event.name];
         if (mapping == null) return;
         if (event is CommandInvoked &&
