@@ -48,6 +48,28 @@ At five Bars, `L3D` (3:2) and `L3E` (2:3) can place two equal-height Panels to t
 
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
+### Panel width rules
+
+`JuxSurfaceLayout.columnWidths` accepts optional rules keyed by the geometry
+column. For example, an L3B Surface can lock both sides and let the center
+compress from four Bars to three.
+
+```dart
+const columnWidths = {
+  'left': SurfaceColumnWidth(minimumBars: 2, locked: true),
+  'center': SurfaceColumnWidth(minimumBars: 4, toleranceBars: 1),
+  'right': SurfaceColumnWidth(minimumBars: 2, locked: true),
+};
+```
+
+Catalog, Workspace and slot minimums remain hard limits. Stacked Panels use
+one rule per column. Pass one shared rule for an equal grid. When space is
+short, the variable columns shrink in proportion to their available tolerance.
+Below the combined floor the existing active Panel fallback applies. When
+space returns, the variable columns share surplus according to their weights.
+Saved splits cannot move a locked column. The host configures overflow inside
+each Body separately.
+
 ## Example
 
 Run the Hello World example:

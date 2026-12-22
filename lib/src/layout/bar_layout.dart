@@ -76,11 +76,16 @@ class BarItem {
     this.bar,
     this.layoutKey,
     this.textRef,
+    this.lockWidth = false,
     this.visible = true,
     required this.child,
   });
 
   final IBar? bar;
+
+  /// In a resizable Surface row, keep this Panel at its Bar minimum even
+  /// when the user previously saved a split involving this column.
+  final bool lockWidth;
 
   /// Stable key for a resizable Panel. Required when [BarLayout.resizable].
   final String? layoutKey;
@@ -293,23 +298,25 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
     _dragOffset += direction == TextDirection.ltr
         ? physicalDelta
         : -physicalDelta;
+    final visible = widget.children
+        .where((item) => item.visible)
+        .toList(growable: false);
     final update = _weightsAfterResize(
       _dragWidths!,
       _dragMinimums!,
-      widget.children.where((item) => item.visible).toList(growable: false),
+      visible,
       _dragWeights!,
       divider,
       _dragOffset,
     );
     if (update.isEmpty) return;
-    final keys = [
-      for (final item in widget.children.where((item) => item.visible))
-        item.layoutKey!,
-    ];
     final next = <String, double>{
-      ...?_preferences?.weightsFor(widget.surfaceKey),
+      ...?(_preferences == null
+          ? widget.initialWeights
+          : _preferences!.weightsFor(widget.surfaceKey)),
       ...?_previewWeights,
-      for (final (index, key) in keys.indexed) key: _dragWeights![index],
+      for (final (index, item) in visible.indexed)
+        if (!item.lockWidth) item.layoutKey!: _dragWeights![index],
       ...update,
     };
     setState(() => _previewWeights = next);
@@ -376,17 +383,20 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
             : _preferences!.weightsFor(widget.surfaceKey));
     // An all-zero definition shares the surplus equally. Use those same
     // effective weights for drawing and resizing, including a restored pane.
-    final equal = widget.children.every(
-      (item) => item.bar?.weight.toNum() == 0,
-    );
+    final equal = widget.children
+        .where((item) => !item.lockWidth)
+        .every((item) => item.bar?.weight.toNum() == 0);
     final weights = [
       for (final item in children)
-        stored?[item.layoutKey] ??
-            (equal ? 1.0 : item.bar?.weight.toNum().toDouble() ?? 1.0),
+        if (item.lockWidth)
+          0.0
+        else
+          stored?[item.layoutKey] ??
+              (equal ? 1.0 : item.bar?.weight.toNum().toDouble() ?? 1.0),
     ];
     return weights.any((weight) => weight > 0)
         ? weights
-        : List<double>.filled(children.length, 1.0);
+        : [for (final item in children) item.lockWidth ? 0.0 : 1.0];
   }
 
   Map<String, double> _weightsAfterResize(
@@ -460,15 +470,16 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
       );
       final widths = [
         for (var index = 0; index < minimums.length; index++)
-          minimums[index] + freeSpace * weights[index] / weightTotal,
+          minimums[index] +
+              (weightTotal == 0 ? 0 : freeSpace * weights[index] / weightTotal),
       ];
       var start = 0.0;
-      final boundaries = <double>[];
-      for (final width in widths.take(
-        widths.length > 1 ? widths.length - 1 : 0,
-      )) {
-        start += width;
-        boundaries.add(start);
+      final boundaries = <(int, double)>[];
+      for (var i = 0; i + 1 < widths.length; i++) {
+        start += widths[i];
+        if (!visibleItems[i].lockWidth && !visibleItems[i + 1].lockWidth) {
+          boundaries.add((i, start));
+        }
       }
       final widthByKey = <String, double>{
         for (final (index, item) in visibleItems.indexed)
@@ -507,10 +518,10 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
           delta,
         );
         if (update.isEmpty) return;
-        final keys = [for (final item in visibleItems) item.layoutKey!];
         final next = <String, double>{
           ...savedWeights,
-          for (final (index, key) in keys.indexed) key: weights[index],
+          for (final (index, item) in visibleItems.indexed)
+            if (!item.lockWidth) item.layoutKey!: weights[index],
           ...update,
         };
         setState(() => _previewWeights = next);
@@ -580,7 +591,7 @@ class _ResizableBarLayoutState extends State<_ResizableBarLayout> {
                     ),
                 ],
               ),
-              for (final (index, boundary) in boundaries.indexed)
+              for (final (index, boundary) in boundaries)
                 PositionedDirectional(
                   start: boundary - 14,
                   top: 0,

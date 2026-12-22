@@ -28,6 +28,7 @@ void main() {
     String? activeSlot,
     bool majorOnLeading = true,
     Map<String, int> minimumColumns = const {},
+    Map<String, SurfaceColumnWidth> columnWidths = const {},
     Map<String, String>? columnIdentities,
     Map<String, String>? panelIdentities,
     double initialCenterShare = .5,
@@ -43,6 +44,7 @@ void main() {
       activeSlot: activeSlot,
       majorOnLeading: majorOnLeading,
       minimumColumns: minimumColumns,
+      columnWidths: columnWidths,
       columnIdentities:
           columnIdentities ??
           {
@@ -404,6 +406,111 @@ void main() {
         );
       }
     }
+  });
+
+  testWidgets(
+    'a column lock overrides saved splits and leaves the other pair adjustable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Future<void> show({required bool locked}) => tester.pumpWidget(
+        host(
+          1400,
+          800,
+          surfaceLayout(
+            layout: SurfaceLayoutKind.tripleTwoThreeTwo,
+            surfaceKey: 'locks',
+            panels: panels(['left', 'center', 'right']),
+            columnWidths: {
+              'left': SurfaceColumnWidth(minimumBars: 2, locked: locked),
+            },
+          ),
+        ),
+      );
+      double width(String key) => tester.getSize(panel(key)).width;
+      await show(locked: false);
+      await tester.drag(find.byType(UxResizeHandle).first, const Offset(48, 0));
+      await tester.pumpAndSettle();
+      final adjusted = width('left');
+      expect(adjusted, greaterThan(400));
+      await show(locked: true);
+      expect(width('left'), 320);
+      expect(find.byType(UxResizeHandle), findsOneWidget);
+      final center = width('center');
+      await tester.drag(find.byType(UxResizeHandle), const Offset(32, 0));
+      await tester.pumpAndSettle();
+      expect(width('center'), greaterThan(center));
+      expect(width('left'), 320);
+      await show(locked: false);
+      expect(width('left'), closeTo(adjusted, .01));
+    },
+  );
+
+  testWidgets(
+    'only variable columns compress in proportion to allowed tolerance',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1700, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Future<void> show(double width) => tester.pumpWidget(
+        host(
+          width,
+          800,
+          surfaceLayout(
+            layout: SurfaceLayoutKind.tripleTwoThreeTwo,
+            surfaceKey: 'tolerance',
+            panels: panels(['left', 'center', 'right']),
+            columnWidths: const {
+              'left': SurfaceColumnWidth(minimumBars: 3, toleranceBars: 1),
+              'center': SurfaceColumnWidth(minimumBars: 5, toleranceBars: 2),
+              'right': SurfaceColumnWidth(minimumBars: 2, locked: true),
+            },
+          ),
+        ),
+      );
+      for (final (width, left, center) in [
+        (1600.0, 480.0, 800.0),
+        (1360.0, 400.0, 640.0),
+        (1120.0, 320.0, 480.0),
+        (1700.0, 520.0, 860.0),
+      ]) {
+        await show(width);
+        expect(tester.getSize(panel('left')).width, left);
+        expect(tester.getSize(panel('center')).width, center);
+        expect(tester.getSize(panel('right')).width, 320);
+      }
+      await show(1119.9);
+      expect(panel('center'), findsNothing);
+      expect(panel('right'), findsNothing);
+      await show(1360);
+      expect(tester.getSize(panel('center')).width, 640);
+    },
+  );
+
+  testWidgets('tolerance cannot lower the largest minimum of stacked slots', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> show(double width) => tester.pumpWidget(
+      host(
+        width,
+        800,
+        surfaceLayout(
+          layout: SurfaceLayoutKind.tripleThreeTwoStack,
+          surfaceKey: 'stack-floor',
+          panels: panels(['left', 'rightTop', 'rightBottom']),
+          minimumColumns: const {'rightBottom': 4},
+          columnWidths: const {
+            'right': SurfaceColumnWidth(minimumBars: 5, toleranceBars: 3),
+          },
+        ),
+      ),
+    );
+    await show(1119);
+    expect(panel('rightTop'), findsNothing);
+    await show(1120);
+    expect(tester.getSize(panel('rightTop')).width, 640);
+    expect(tester.getSize(panel('rightBottom')).width, 640);
   });
 
   testWidgets('right stacks have equal heights on either side of a 3:2 split', (

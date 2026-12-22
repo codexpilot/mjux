@@ -21,6 +21,24 @@ import '../localization/ux_binding.dart';
 import '../workspace/workspace_layout_preferences.dart';
 import 'bar_layout.dart';
 
+/// A Surface column's content minimum and permitted compression in whole Bars.
+/// Stacked slots share this width. Their Bodies decide how to handle overflow.
+class SurfaceColumnWidth {
+  const SurfaceColumnWidth({
+    required this.minimumBars,
+    this.toleranceBars = 0,
+    this.locked = false,
+  }) : assert(minimumBars > 0),
+       assert(toleranceBars >= 0 && toleranceBars < minimumBars),
+       assert(!locked || toleranceBars == 0);
+
+  final int minimumBars;
+  final int toleranceBars;
+  final bool locked;
+
+  int get viewportBars => locked ? minimumBars : minimumBars - toleranceBars;
+}
+
 /// Composes app-owned Panel widgets using a shared JCore Surface layout.
 ///
 /// A layout definition owns slot geometry. The host owns the widgets, labels,
@@ -41,6 +59,7 @@ class JuxSurfaceLayout extends StatefulWidget {
     this.panelLabels = const {},
     this.panelTextReferences = const {},
     this.minimumColumns = const {},
+    this.columnWidths = const {},
     this.majorOnLeading = true,
     this.initialCenterShare = .5,
     this.minimumStackPaneExtent = 160,
@@ -64,6 +83,10 @@ class JuxSurfaceLayout extends StatefulWidget {
 
   /// Optional larger minimum widths, keyed by Panel slot.
   final Map<String, int> minimumColumns;
+
+  /// Optional width rules by geometry column key. Catalog, Workspace and
+  /// [minimumColumns] limits remain hard floors. Equal grids share one rule.
+  final Map<String, SurfaceColumnWidth> columnWidths;
 
   /// Stable semantic identities for horizontal splitters, keyed by geometry
   /// column. Hosts can keep accessibility IDs independent of slot placement.
@@ -211,10 +234,34 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             ? definition.columns.reversed.toList(growable: false)
             : definition.columns;
         final workspace = WorkspaceBars.maybeOf(context);
+        final grid = widget.layout == SurfaceLayoutKind.fourEqualGrid;
+        if (grid && widget.columnWidths.length > 1) {
+          throw ArgumentError.value(
+            widget.columnWidths,
+            'columnWidths',
+            'Equal grid columns require a single shared width rule.',
+          );
+        }
+        final gridWidth = grid ? widget.columnWidths.values.firstOrNull : null;
+        final widths = [
+          for (final column in columns)
+            _columnWidth(
+              column,
+              workspace,
+              gridWidth ?? widget.columnWidths[column.key],
+            ),
+        ];
+        final minimum = widths.fold<double>(
+          0,
+          (sum, w) => sum + w.floor * w.span.toNum(),
+        );
+        final preferred = widths.fold<double>(
+          0,
+          (sum, w) => sum + w.minimum * w.span.toNum(),
+        );
         final compactWidth =
             widget.layout != SurfaceLayoutKind.single &&
-            constraints.hasBoundedWidth &&
-            constraints.maxWidth < _minimumWidth(columns, workspace);
+            constraints.maxWidth < minimum;
         final compactHeight =
             definition.fixedEqualRows &&
             constraints.maxHeight < 2 * widget.minimumStackPaneExtent;
@@ -228,26 +275,38 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
         if (showActiveOnly) {
           arrangement = SizedBox.expand(child: _panel(activeSlot));
         } else if (widget.layout == SurfaceLayoutKind.single) {
-          arrangement = SizedBox.expand(child: _panel('primary'));
+          arrangement = widths.single.locked
+              ? Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(
+                    width: minimum,
+                    height: double.infinity,
+                    child: _panel('primary'),
+                  ),
+                )
+              : SizedBox.expand(child: _panel('primary'));
         } else {
+          // While the Surface is short of the content minimums, distribute
+          // only the permitted tolerance. Saved splits resume above them.
+          final compressed = constraints.maxWidth < preferred;
           final columnKey =
               '${widget.surfaceKey}-${widget.layout.name}-columns';
           arrangement = BarLayout(
             key: ValueKey(columnKey),
             surfaceKey: columnKey,
-            // Minor stays at its configured minimum while major takes the
-            // remaining width. A draggable divider would violate that rule.
             resizable:
-                widget.layout != SurfaceLayoutKind.dualMajorMinor &&
-                widget.layout != SurfaceLayoutKind.fourEqualGrid,
+                !grid &&
+                !compressed &&
+                widths.where((w) => !w.locked).length >= 2,
             initialWeights: _localWeights[columnKey],
             onWeightsChanged: (weights) => _rememberWeights(columnKey, weights),
             children: [
-              for (final column in columns)
+              for (final (index, column) in columns.indexed)
                 BarItem(
                   layoutKey: _columnIdentity(column),
                   textRef: _textReference(column.slots.first.key),
-                  bar: _columnBar(column, workspace),
+                  lockWidth: widths[index].locked,
+                  bar: widths[index].bar(compressed),
                   child: _columnContent(context, column, activeSlot),
                 ),
             ],
@@ -279,15 +338,11 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     return definition.slotKeys.first;
   }
 
-  double _minimumWidth(
-    List<SurfaceLayoutColumn> columns,
+  _ColumnWidth _columnWidth(
+    SurfaceLayoutColumn column,
     WorkspaceBars? workspace,
-  ) => columns.fold<double>(0, (total, column) {
-    final bar = _columnBar(column, workspace);
-    return total + (bar.minCol * bar.span.toNum()).toDouble();
-  });
-
-  IBar _columnBar(SurfaceLayoutColumn column, WorkspaceBars? workspace) {
+    SurfaceColumnWidth? rule,
+  ) {
     // In a grid the widest cell sets the minimum for both equal columns.
     final slots = widget.layout == SurfaceLayoutKind.fourEqualGrid
         ? SurfaceLayoutDefinition.forKind(widget.layout).columns
@@ -297,10 +352,15 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
       final configured = widget.minimumColumns[slot.key];
       return configured == null || configured < minimum ? minimum : configured;
     });
-    return workspace?.panelBar(
-          Bar(minCol: requestedMinimum, weight: Numeric.from(column.weight)),
-        ) ??
-        Bar(minCol: requestedMinimum, weight: Numeric.from(column.weight));
+    final request = Bar(minCol: requestedMinimum);
+    final base = workspace?.panelBar(request) ?? request;
+    final locked = rule?.locked ?? column.weight == 0;
+    return _ColumnWidth(
+      span: base.span,
+      floor: math.max(base.minCol, rule?.viewportBars ?? 0),
+      minimum: math.max(base.minCol, rule?.minimumBars ?? 0),
+      weight: locked ? 0 : math.max(1, column.weight),
+    );
   }
 
   Widget _columnContent(
@@ -365,6 +425,25 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
       UxTextReference.single('surfaceLayout.slot.$key', _label(key));
 
   String _label(String key) => widget.panelLabels[key] ?? key;
+}
+
+class _ColumnWidth {
+  const _ColumnWidth({
+    required this.span,
+    required this.floor,
+    required this.minimum,
+    required this.weight,
+  });
+
+  final Numeric span;
+  final int floor, minimum, weight;
+  bool get locked => weight == 0;
+
+  IBar bar(bool compressed) => Bar(
+    span: span,
+    minCol: compressed ? floor : minimum,
+    weight: Numeric.from(compressed ? minimum - floor : weight),
+  );
 }
 
 class _RetainedSurfacePanel extends StatefulWidget {
