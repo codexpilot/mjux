@@ -215,13 +215,17 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             widget.layout != SurfaceLayoutKind.single &&
             constraints.hasBoundedWidth &&
             constraints.maxWidth < _minimumWidth(columns, workspace);
+        final compactHeight =
+            definition.fixedEqualRows &&
+            constraints.maxHeight < 2 * widget.minimumStackPaneExtent;
+        final showActiveOnly = compactWidth || compactHeight;
         final activeSlot = _resolvedActiveSlot(definition);
-        final visibleSlots = compactWidth
+        final visibleSlots = showActiveOnly
             ? <String>{activeSlot}
             : definition.slotKeys.toSet();
 
         Widget arrangement;
-        if (compactWidth) {
+        if (showActiveOnly) {
           arrangement = SizedBox.expand(child: _panel(activeSlot));
         } else if (widget.layout == SurfaceLayoutKind.single) {
           arrangement = SizedBox.expand(child: _panel('primary'));
@@ -233,7 +237,9 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             surfaceKey: columnKey,
             // Minor stays at its configured minimum while major takes the
             // remaining width. A draggable divider would violate that rule.
-            resizable: widget.layout != SurfaceLayoutKind.dualMajorMinor,
+            resizable:
+                widget.layout != SurfaceLayoutKind.dualMajorMinor &&
+                widget.layout != SurfaceLayoutKind.fourEqualGrid,
             initialWeights: _localWeights[columnKey],
             onWeightsChanged: (weights) => _rememberWeights(columnKey, weights),
             children: [
@@ -282,10 +288,12 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
   });
 
   IBar _columnBar(SurfaceLayoutColumn column, WorkspaceBars? workspace) {
-    final requestedMinimum = column.slots.fold<int>(column.minCol, (
-      minimum,
-      slot,
-    ) {
+    // In a grid the widest cell sets the minimum for both equal columns.
+    final slots = widget.layout == SurfaceLayoutKind.fourEqualGrid
+        ? SurfaceLayoutDefinition.forKind(widget.layout).columns
+              .expand((c) => c.slots)
+        : column.slots;
+    final requestedMinimum = slots.fold<int>(column.minCol, (minimum, slot) {
       final configured = widget.minimumColumns[slot.key];
       return configured == null || configured < minimum ? minimum : configured;
     });
@@ -301,6 +309,14 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     String activeSlot,
   ) {
     if (column.slots.length == 1) return _panel(column.slots.single.key);
+    if (SurfaceLayoutDefinition.forKind(widget.layout).fixedEqualRows) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final slot in column.slots) Expanded(child: _panel(slot.key)),
+        ],
+      );
+    }
     assert(
       column.slots.length == 2,
       'Surface columns support two stacked Panels.',

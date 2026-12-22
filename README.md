@@ -44,6 +44,8 @@ Pass a Surface's `layoutByBars` map to `load` to replace the bundled defaults. K
 
 At seven or more Bars, `L3A` puts the major column on the left (3:2:2), `L3B` in the center (2:3:2) and `L3C` on the right (2:2:3). The bundled Ultra layout uses `L3B`. Update older custom mappings that used `L3A` for the center to `L3B`.
 
+At five Bars, `L3D` (3:2) and `L3E` (2:3) can place two equal-height Panels to the right of one full-height Panel. `L4A` is a grid of four equal cells starting at four Bars. All three are opt-in and need enough height for both rows.
+
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
 ## Example

@@ -46,6 +46,21 @@ void main() {
     }
   });
 
+  test('comparison layouts count each stacked column once', () async {
+    for (final (code, minimum) in [('L3D', 5), ('L3E', 5), ('L4A', 4)]) {
+      final layouts = await SurfaceLayoutDefaults.load(
+        layoutByBars: {'$minimum': code},
+      );
+      expect(layouts.layoutFor(minimum - 1), isNull);
+      expect(layouts.layoutFor(minimum), code);
+      expect(layouts.layoutFor(9), code);
+      await expectLater(
+        SurfaceLayoutDefaults.load(layoutByBars: {'${minimum - 1}': code}),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('rejects invalid minimums and unknown codes', () async {
     for (final mapping in <Map<String, Object?>>[
       {},
@@ -53,7 +68,7 @@ void main() {
       {'3': 'L2'},
       {'4': 'L2B'},
       {'6': 'L4'},
-      {'7': 'L3D'},
+      {'7': 'L3F'},
       {'7': 'L4B'},
       {'7+': 'L3A'},
       {'07': 'L3A'},

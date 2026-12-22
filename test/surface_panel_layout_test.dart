@@ -406,6 +406,78 @@ void main() {
     }
   });
 
+  testWidgets('right stacks have equal heights on either side of a 3:2 split', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (layout, leftShare) in [
+      (SurfaceLayoutKind.tripleThreeTwoStack, 3),
+      (SurfaceLayoutKind.tripleTwoThreeStack, 2),
+    ]) {
+      for (final width in [800.0, 1180.0]) {
+        await tester.pumpWidget(
+          host(
+            width,
+            731,
+            surfaceLayout(
+              layout: layout,
+              surfaceKey: 'compare',
+              panels: panels(['left', 'rightTop', 'rightBottom']),
+            ),
+          ),
+        );
+        final left = width * leftShare / 5;
+        expect(tester.getRect(panel('left')), Rect.fromLTRB(0, 0, left, 731));
+        expect(
+          tester.getRect(panel('rightTop')),
+          Rect.fromLTRB(left, 0, width, 365.5),
+        );
+        expect(
+          tester.getRect(panel('rightBottom')),
+          Rect.fromLTRB(left, 365.5, width, 731),
+        );
+      }
+    }
+  });
+
+  testWidgets(
+    'equal grid respects the widest minimum and short height fallback',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const slots = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
+      Future<void> show(double width, double height, {int min = 2}) =>
+          tester.pumpWidget(
+            host(
+              width,
+              height,
+              surfaceLayout(
+                layout: SurfaceLayoutKind.fourEqualGrid,
+                surfaceKey: 'grid',
+                activeSlot: 'rightBottom',
+                minimumColumns: {'leftTop': min},
+                panels: panels(slots),
+              ),
+            ),
+          );
+      await show(640, 320);
+      for (final slot in slots) {
+        expect(tester.getSize(panel(slot)), const Size(320, 160));
+      }
+      await show(959, 600, min: 3);
+      expect(tester.getSize(panel('rightBottom')), const Size(959, 600));
+      expect(panel('leftTop'), findsNothing);
+      await show(1100, 319);
+      expect(tester.getSize(panel('rightBottom')), const Size(1100, 319));
+      await show(1100, 720, min: 3);
+      expect(find.byType(UxResizeHandle), findsNothing);
+      for (final slot in slots) {
+        expect(tester.getSize(panel(slot)), const Size(550, 360));
+      }
+    },
+  );
+
   testWidgets(
     'four-panel layout shares center width and splits center height',
     (tester) async {
