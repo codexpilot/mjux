@@ -345,7 +345,9 @@ class PanelCommandBar extends StatelessWidget {
             ],
             if (hasViewSelector) ...[
               if (hasCommands) const Spacer(),
-              _buildViewSelector(context, box.maxWidth),
+              Expanded(
+                child: _buildViewSelector(context, box.maxWidth),
+              ),
             ],
           ],
         );
@@ -531,7 +533,9 @@ class PanelCommandBar extends StatelessWidget {
             ],
             if (hasViewSelector) ...[
               if (hasCommands) const Spacer(),
-              _buildViewSelector(context, box.maxWidth),
+              Expanded(
+                child: _buildViewSelector(context, box.maxWidth),
+              ),
             ],
           ],
         );
