@@ -3,15 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
-
-IconData _icon(PanelCommandIcon icon) => switch (icon) {
-  PanelCommandIcon.refresh => Icons.refresh,
-  PanelCommandIcon.add => Icons.add,
-  PanelCommandIcon.back => Icons.arrow_back,
-  PanelCommandIcon.edit => Icons.edit_outlined,
-  PanelCommandIcon.save => Icons.check,
-  PanelCommandIcon.close => Icons.close,
-};
+import 'action_bar.dart';
 
 /// The host reserves the row even if the placement has no current commands.
 class PanelCommandBar extends StatelessWidget {
@@ -33,24 +25,18 @@ class PanelCommandBar extends StatelessWidget {
   /// Factory for direct command usage (RecordPanel pattern).
   const PanelCommandBar.fromCommands({
     super.key,
-    required String panelKey,
-    required List<CommandDef> commands,
-    required ValueChanged<String> onCommand,
-    bool Function(String)? isEnabled,
-    bool showBack = false,
-    VoidCallback? onBack,
+    required String this._panelKey,
+    required List<CommandDef> this._commands,
+    required ValueChanged<String> this._onCommand,
+    this._isEnabled,
+    this._showBack = false,
+    this._onBack,
     this.collectionView,
     this.resolution,
     this.currentPreference,
     this.onViewPreferenceChanged,
   })  : view = null,
-        emit = null,
-        _panelKey = panelKey,
-        _commands = commands,
-        _onCommand = onCommand,
-        _isEnabled = isEnabled,
-        _showBack = showBack,
-        _onBack = onBack;
+        emit = null;
 
   final PanelView? view;
   final ValueChanged<RendererEvent>? emit;
@@ -113,8 +99,8 @@ class PanelCommandBar extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final useIconsOnly = availableWidth < 480 * scale;
 
-    // Popup menu for very narrow widths
-    if (availableWidth < (cv.modes.length + 1) * 64.0) {
+    // Popup menu for very narrow widths (or when constrained by commands)
+    if (availableWidth < 500) {
       return PopupMenuButton<Object>(
         key: const ValueKey('collection.mode'),
         tooltip: resolveSharedMessage(
@@ -184,176 +170,8 @@ class PanelCommandBar extends StatelessWidget {
     }
   }
 
-  // Build from PanelView (renderer pattern)
-  Widget _buildFromView(BuildContext context) {
-    final commands = view!.toolbar.toList();
-    final hasCommands = commands.isNotEmpty;
-    final hasViewSelector = _shouldShowViewSelector;
-    
-    if (!hasCommands && !hasViewSelector) return const SizedBox.shrink();
-    
-    final primary =
-        commands
-            .where((c) => c.priority == PanelCommandPriority.primary)
-            .firstOrNull ??
-        commands
-            .where((c) => c.priority == PanelCommandPriority.secondary)
-            .firstOrNull;
-    final style = Theme.of(context).textTheme.labelLarge!;
-    final labels = {
-      for (final c in commands)
-        c: resolveName(
-          context,
-          c.definition.textReference(panelKey: view!.definition.key),
-        ),
-    };
-    const target = 48.0, padding = 12.0, icon = 20.0, gap = 6.0, divider = 12.0;
-    final widths = <PanelCommand, double>{};
-    var labelHeight = 0.0;
-    for (final c in commands) {
-      final painter = TextPainter(
-        text: TextSpan(text: labels[c], style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-        maxLines: 1,
-      )..layout();
-      widths[c] = padding * 2 + icon + gap + painter.width.ceilToDouble();
-      if (painter.height > labelHeight) labelHeight = painter.height;
-      painter.dispose();
-    }
-
-    void invoke(PanelCommand c) => emit!(CommandInvoked(c.command));
-    ValueKey<String> key(PanelCommand c) =>
-        ValueKey('${view!.key}-${c.command}');
-    return LayoutBuilder(
-      builder: (context, box) {
-        var availableForCommands = box.maxWidth;
-        const viewSelectorWidth = 200.0;
-        if (hasViewSelector) {
-          availableForCommands -= viewSelectorWidth;
-        }
-        
-        final direct = commands.toList();
-        final more = <PanelCommand>[];
-        bool separate(int i) => i > 0 && direct[i].group != direct[i - 1].group;
-        bool fits() {
-          var width = more.isEmpty ? 0.0 : target;
-          for (final (i, c) in direct.indexed) {
-            width += widths[c]! + (separate(i) ? divider : 0);
-          }
-          return width <= availableForCommands && labelHeight <= box.maxHeight;
-        }
-
-        while (!fits()) {
-          final i = direct.lastIndexWhere(
-            (c) => c != primary && c.priority == PanelCommandPriority.secondary,
-          );
-          if (i < 0) break;
-          more.insert(0, direct.removeAt(i));
-        }
-        final compact = !fits();
-        Widget button(PanelCommand c) {
-          final action = view!.canInvoke(c.command) ? () => invoke(c) : null;
-          final label = labels[c]!;
-          final symbol = Icon(_icon(c.icon), size: icon);
-          if (compact) {
-            return SizedBox(
-              width: target,
-              child: IconButton(
-                key: key(c),
-                tooltip: label,
-                onPressed: action,
-                icon: symbol,
-              ),
-            );
-          }
-          return Tooltip(
-            message: label,
-            excludeFromSemantics: true,
-            child: SizedBox(
-              width: widths[c],
-              child: TextButton(
-                key: key(c),
-                onPressed: action,
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero,
-                  padding: const EdgeInsets.symmetric(horizontal: padding),
-                  textStyle: style,
-                ),
-                child: Row(
-                  children: [
-                    symbol,
-                    const SizedBox(width: gap),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-
-        return Row(
-          children: [
-            if (hasCommands) ...[
-              for (final (i, c) in direct.indexed) ...[
-                if (separate(i))
-                  const VerticalDivider(
-                    width: divider,
-                    indent: 12,
-                    endIndent: 12,
-                  ),
-                button(c),
-              ],
-              if (more.isNotEmpty)
-                SizedBox(
-                  width: target,
-                  child: PopupMenuButton<VoidCallback>(
-                    key: ValueKey('${view!.key}-more'),
-                    tooltip: resolveName(
-                      context,
-                      UxTextReference.single('command.more', 'More commands'),
-                    ),
-                    icon: const Icon(Icons.more_horiz),
-                    onSelected: (invoke) => invoke(),
-                    itemBuilder: (context) => [
-                      for (final (i, c) in more.indexed) ...[
-                        if (i > 0 && more[i - 1].group != c.group)
-                          const PopupMenuDivider(),
-                        PopupMenuItem(
-                          key: key(c),
-                          value: () => invoke(c),
-                          enabled: view!.canInvoke(c.command),
-                          child: Row(
-                            children: [
-                              Icon(_icon(c.icon), size: icon),
-                              const SizedBox(width: gap),
-                              Flexible(child: Text(labels[c]!)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-            ],
-            if (hasViewSelector) ...[
-              if (hasCommands && box.maxWidth >= 480) const Spacer(),
-              Expanded(
-                child: _buildViewSelector(context, box.maxWidth),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
+  Widget _buildFromView(BuildContext context) =>
+      ActionBar(view: view!, emit: emit!);
 
   // Build from raw commands (RecordPanel pattern)
   Widget _buildDirect(BuildContext context) {
@@ -375,6 +193,7 @@ class PanelCommandBar extends StatelessWidget {
     final widths = <CommandDef, double>{};
     var labelHeight = 0.0;
     
+    final backCommand = CommandDef(command: 'back', textKey: 'command.back', label: 'Back');
     if (_showBack) {
       final backLabel = resolveSharedMessage(context, 'command.back', fallback: 'Back');
       final painter = TextPainter(
@@ -384,7 +203,7 @@ class PanelCommandBar extends StatelessWidget {
         locale: Localizations.maybeLocaleOf(context),
         maxLines: 1,
       )..layout();
-      widths[CommandDef(command: 'back', textKey: 'command.back', label: backLabel)] = 
+      widths[backCommand] =
           padding * 2 + icon + gap + painter.width.ceilToDouble();
       if (painter.height > labelHeight) labelHeight = painter.height;
       painter.dispose();
@@ -406,8 +225,10 @@ class PanelCommandBar extends StatelessWidget {
     void invoke(String command) => _onCommand!(command);
     bool enabled(String command) => _isEnabled?.call(command) ?? true;
     
-    return LayoutBuilder(
-      builder: (context, box) {
+    return SizedBox(
+      height: 48.0,
+      child: LayoutBuilder(
+        builder: (context, box) {
         var availableForCommands = box.maxWidth;
         const viewSelectorWidth = 200.0;
         if (hasViewSelector) {
@@ -415,7 +236,7 @@ class PanelCommandBar extends StatelessWidget {
         }
         
         final allCommands = [
-          if (_showBack) CommandDef(command: 'back', textKey: 'command.back', label: 'Back'),
+          if (_showBack) backCommand,
           ...commands,
         ];
         final direct = allCommands.toList();
@@ -459,7 +280,7 @@ class PanelCommandBar extends StatelessWidget {
             return SizedBox(
               width: target,
               child: IconButton(
-                key: ValueKey('${_panelKey}-${c.command}'),
+                key: ValueKey('$_panelKey-${c.command}'),
                 tooltip: label,
                 onPressed: action,
                 icon: symbol,
@@ -472,7 +293,7 @@ class PanelCommandBar extends StatelessWidget {
             child: SizedBox(
               width: widths[c],
               child: TextButton(
-                key: ValueKey('${_panelKey}-${c.command}'),
+                key: ValueKey('$_panelKey-${c.command}'),
                 onPressed: action,
                 style: TextButton.styleFrom(
                   minimumSize: Size.zero,
@@ -505,7 +326,7 @@ class PanelCommandBar extends StatelessWidget {
                 SizedBox(
                   width: target,
                   child: PopupMenuButton<VoidCallback>(
-                    key: ValueKey('${_panelKey}-more'),
+                    key: ValueKey('$_panelKey-more'),
                     tooltip: resolveSharedMessage(
                       context,
                       'command.more',
@@ -516,7 +337,7 @@ class PanelCommandBar extends StatelessWidget {
                     itemBuilder: (context) => [
                       for (final c in more)
                         PopupMenuItem(
-                          key: ValueKey('${_panelKey}-${c.command}'),
+                          key: ValueKey('$_panelKey-${c.command}'),
                           value: () => invoke(c.command),
                           enabled: enabled(c.command),
                           child: Row(
@@ -540,6 +361,7 @@ class PanelCommandBar extends StatelessWidget {
           ],
         );
       },
+      ),
     );
   }
 }

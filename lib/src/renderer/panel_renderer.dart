@@ -36,8 +36,8 @@ final class FieldChanged extends RendererEvent {
   Map<String, Object?> get properties => {'field': field, 'value': value};
 }
 
-final class CommandInvoked extends RendererEvent {
-  const CommandInvoked(this.name);
+final class ActionXInvoked extends RendererEvent {
+  const ActionXInvoked(this.name);
   @override
   final String name;
 }
@@ -100,11 +100,10 @@ final class PanelView {
        alert = placement.content.showAlert
            ? panelIssue ?? fieldIssues.values.firstOrNull
            : null,
-       closeCommand = placement.content.closeCommand,
-       commands = List.unmodifiable(
-         placement.content.commands.where(
-           (c) =>
-               placement.events.containsKey(c.command) && permitted(c.command),
+       closeAction = placement.content.closeAction,
+       actions = List.unmodifiable(
+         placement.content.actions.where(
+           (c) => placement.events.containsKey(c.key) && permitted(c.key),
          ),
        ),
        _enabled = Set.unmodifiable(placement.events.keys.where(enabled)),
@@ -121,17 +120,17 @@ final class PanelView {
   final PanelDef definition;
   final PanelMode mode;
   final PanelBody body;
-  final List<PanelCommand> commands;
-  final String? closeCommand, revealField;
+  final List<ActionX> actions;
+  final String? closeAction, revealField;
   final PanelIssue? panelIssue, alert;
   final Map<String, PanelIssue> fieldIssues;
   final Set<String> _enabled;
-  PanelCommand? get close =>
-      commands.where((c) => c.command == closeCommand).firstOrNull;
-  Iterable<PanelCommand> get toolbar =>
-      commands.where((c) => c.command != closeCommand);
+  ActionX? get back =>
+      actions.where((a) => a.priority == ActionXPriority.pinned).firstOrNull;
+  ActionX? get close => actions.where((c) => c.key == closeAction).firstOrNull;
+  Iterable<ActionX> get actionBar => actions.where((c) => c.key != closeAction);
   bool canInvoke(String name) =>
-      _enabled.contains(name) && commands.any((c) => c.command == name);
+      _enabled.contains(name) && actions.any((c) => c.key == name);
   final List<Map<String, dynamic>> rows;
   final Map<String, dynamic>? record;
   final Map<String, Map<Object, String>> choices;
@@ -220,7 +219,7 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
         }
         final mapping = binding.placement.events[event.name];
         if (mapping == null) return;
-        if (event is CommandInvoked && !view.canInvoke(event.name)) {
+        if (event is ActionXInvoked && !view.canInvoke(event.name)) {
           return;
         }
         if (event is FieldChanged &&

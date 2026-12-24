@@ -21,6 +21,7 @@ export 'src/panel/form_body.dart';
 export 'src/panel/collection_view_body.dart';
 export 'src/panel/panel_scaffold.dart';
 
+export 'src/panel/action_bar.dart';
 export 'src/panel/panel_command_bar.dart';
 export 'src/panel/panel_top_bar.dart';
 export 'src/control/auxiliary_source_view.dart';

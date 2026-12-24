@@ -129,7 +129,7 @@ class PanelScaffold extends StatelessWidget {
       padding: geometry.cornerReservations,
       child: Row(
         children: [
-          if (leading != null) leading!,
+          ?leading,
           if (leading != null) const SizedBox(width: 8),
           Expanded(
             child: Text(
