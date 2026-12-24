@@ -14,6 +14,7 @@ import 'package:jcore/jux.dart'
         SurfaceLayoutKind,
         UxTargetPath,
         UxTextReference;
+import 'package:material_ui/material_ui.dart' show Theme;
 
 import '../localization/jux_localization_scope.dart';
 import '../localization/message_resolver.dart';
@@ -172,6 +173,8 @@ class JuxSurfaceLayout extends StatefulWidget {
 }
 
 class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
+  static const double _interPanelOutlineWidth = 1;
+  static const _interPanelOutlineKey = 'surface-layout-panel-outline';
   final Map<String, GlobalKey> _panelKeys = {};
   final Map<String, Map<String, double>> _localWeights = {};
 
@@ -183,11 +186,32 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     );
   }
 
-  Widget _panel(String slot, {bool parked = false}) => _RetainedSurfacePanel(
-    key: _keyFor(slot),
-    parked: parked,
-    child: widget.panels[slot]!,
-  );
+  Widget _panel(String slot, {bool parked = false}) {
+    final panel = widget.panels[slot]!;
+    if (widget.layout == SurfaceLayoutKind.single) {
+      return _RetainedSurfacePanel(
+        key: _keyFor(slot),
+        parked: parked,
+        child: panel,
+      );
+    }
+    final colors = Theme.of(context).colorScheme;
+    return _RetainedSurfacePanel(
+      key: _keyFor(slot),
+      parked: parked,
+      child: DecoratedBox(
+        key: ValueKey('$_interPanelOutlineKey-${_panelIdentity(slot)}'),
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: colors.outlineVariant,
+            width: _interPanelOutlineWidth,
+          ),
+        ),
+        child: panel,
+      ),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant JuxSurfaceLayout oldWidget) {

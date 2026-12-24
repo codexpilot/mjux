@@ -334,6 +334,21 @@ class PanelLayoutPreferences extends ChangeNotifier {
   final Future<SharedPreferences> Function() open;
   late final Future<void> ready;
   final Map<String, Map<String, double>> _weights = {};
+  final _layouts = <String, String>{};
+  String? layoutFor(String surface) => _layouts[surface];
+
+  Future<void> chooseLayout(String surface, String? code) async {
+    await ready;
+    if (_disposed || _layouts[surface] == code) return;
+    if (code == null) {
+      _layouts.remove(surface);
+    } else {
+      _layouts[surface] = code;
+    }
+    notifyListeners();
+    await _save();
+  }
+
   bool _disposed = false;
   bool _loaded = false;
   bool get isReady => _loaded;
@@ -372,6 +387,12 @@ class PanelLayoutPreferences extends ChangeNotifier {
             ) ||
             decoded['surfaces'] is! Map<String, dynamic>) {
           throw const FormatException('Invalid Panel sizes');
+        }
+        final layouts = decoded['layouts'];
+        if (layouts is Map<String, dynamic>) {
+          for (final e in layouts.entries) {
+            if (e.value is String) _layouts[e.key] = e.value as String;
+          }
         }
         for (final entry
             in (decoded['surfaces'] as Map<String, dynamic>).entries) {
@@ -430,7 +451,8 @@ class PanelLayoutPreferences extends ChangeNotifier {
   Future<void> resetAll() async {
     if (_disposed) return;
     await ready;
-    if (_weights.isNotEmpty) {
+    if (_weights.isNotEmpty || _layouts.isNotEmpty) {
+      _layouts.clear();
       _weights.clear();
       notifyListeners();
     }
@@ -444,6 +466,7 @@ class PanelLayoutPreferences extends ChangeNotifier {
       'schemaVersion': 1,
       'scope': scope!.metadata,
       'surfaces': _weights,
+      if (_layouts.isNotEmpty) 'layouts': _layouts,
     });
     try {
       final previous = _writes[key];

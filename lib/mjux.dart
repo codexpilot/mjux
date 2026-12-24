@@ -16,12 +16,15 @@ export 'src/workspace/universal_button.dart';
 export 'src/workspace/workspace_host.dart';
 export 'src/workspace/workspace_layout_defaults.dart';
 export 'src/workspace/workspace_layout_preferences.dart';
+export 'src/workspace/panel_workspace_view.dart';
 export 'src/workspace/workspace_size_class.dart';
 export 'src/panel/form_body.dart';
 export 'src/panel/collection_view_body.dart';
 export 'src/panel/panel_scaffold.dart';
 
 export 'src/panel/action_bar.dart';
+export 'src/panel/record_data_panel.dart';
+export 'src/panel/collection_viewport.dart';
 export 'src/panel/panel_command_bar.dart';
 export 'src/panel/panel_top_bar.dart';
 export 'src/control/auxiliary_source_view.dart';

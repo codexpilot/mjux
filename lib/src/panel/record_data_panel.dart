@@ -1,0 +1,636 @@
+import 'package:jcore/jux.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../layout/bar_layout.dart';
+import '../localization/message_resolver.dart';
+import '../renderer/panel_renderer.dart';
+import '../renderer/renderer_registry.dart';
+import 'collection_view_body.dart';
+import 'collection_viewport.dart';
+import 'action_bar.dart';
+
+typedef PanelBarSizes = ({double title, double font, double toolbar});
+
+class PanelFrame extends StatelessWidget {
+  const PanelFrame({
+    super.key,
+    required this.bars,
+    required this.title,
+    required this.toolbar,
+    required this.body,
+    this.titleColor,
+    this.toolbarEndInset = 0,
+  });
+
+  final PanelBarSizes bars;
+  final Widget title, toolbar, body;
+  final Color? titleColor;
+  final double toolbarEndInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget row(String name, double height, Widget child, [Color? color]) =>
+        Container(
+          key: ValueKey(name),
+          height: height,
+          color: color ?? colors.surface,
+          foregroundDecoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+          ),
+          child: child,
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row('title-bar', bars.title, title, titleColor),
+        Padding(
+          padding: EdgeInsets.only(right: toolbarEndInset),
+          child: row('toolbar', bars.toolbar, toolbar),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+}
+
+const _registry = RendererRegistry.defaults();
+
+String panelIssueText(BuildContext context, PanelIssue issue) =>
+    resolveName(context, issue.message, args: issue.arguments);
+
+/// One shell across modes. The title menu follows the live slot and visit.
+class RecordDataPanel implements IPanel {
+  const RecordDataPanel(
+    this.bars,
+    this.options,
+    this.activate, {
+    this.corners = EdgeInsets.zero,
+    this.toolbarEndInset = 0,
+  });
+  final EdgeInsets corners;
+  final double toolbarEndInset;
+  final PanelBarSizes bars;
+  final List<PanelPlacementDef> options;
+  final ValueChanged<String> activate;
+
+  @override
+  Widget render(
+    BuildContext context,
+    PanelView view,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final def = view.definition;
+    final back = view.back;
+    final AbstractPanelBody body = switch (def.uix) {
+      UIX.collectionPanel => const _CollectionBody(),
+      UIX.inspectionPanel => const _InspectionBody(),
+      UIX.formPanel => const _FormBody(),
+      _ => throw StateError('Unknown Panel ${def.key}'),
+    };
+    final title = Text(
+      view.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontSize: bars.font,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    return _registry.render(
+      RendererRole.panel,
+      def.uix.i,
+      Material(
+        color: colors.surface,
+        child: PanelFrame(
+          bars: bars,
+          titleColor: colors.surfaceContainerLow,
+          toolbarEndInset: toolbarEndInset,
+          title: Padding(
+            padding:
+                corners +
+                EdgeInsetsDirectional.only(
+                  start: back == null ? 14 : 4,
+                  end: 14,
+                ).resolve(Directionality.of(context)),
+            child: Row(
+              children: [
+                if (back != null)
+                  IconButton(
+                    key: ValueKey('${view.key}-${back.key}'),
+                    tooltip: resolveName(
+                      context,
+                      back.textReference(panelKey: def.key),
+                    ),
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: view.canInvoke(back.key)
+                        ? () => emit(ActionXInvoked(back.key))
+                        : null,
+                  ),
+                Expanded(child: _titleMenu(context, view, emit, title)),
+                if (view.alert case final reason?)
+                  Tooltip(
+                    key: ValueKey('${view.key}-alert'),
+                    message: panelIssueText(context, reason),
+                    child: Icon(
+                      Icons.error_outline,
+                      color: colors.error,
+                      size: 20,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          toolbar: ActionBar(view: view, emit: emit, backInTitle: true),
+          body: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (view.saving || view.loading)
+                  const Center(
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else if (def.uix == UIX.collectionPanel)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      view.rows.length == 1
+                          ? '1 row'
+                          : '${view.rows.length} rows',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                if (view.panelIssue case final error?)
+                  Container(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
+                    color: colors.errorContainer,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            primary: false,
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              panelIssueText(context, error),
+                              style: TextStyle(color: colors.onErrorContainer),
+                            ),
+                          ),
+                        ),
+                        if (view.canRetry)
+                          IconButton(
+                            key: ValueKey('${view.key}-retry'),
+                            tooltip: resolveName(
+                              context,
+                              UxTextReference.single('command.retry', 'Retry'),
+                            ),
+                            onPressed: () => emit(const RetryRead()),
+                            icon: const Icon(Icons.replay),
+                          ),
+                      ],
+                    ),
+                  ),
+                Expanded(child: body.render(context, view, emit)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _titleMenu(
+    BuildContext context,
+    PanelView view,
+    ValueChanged<RendererEvent> emit,
+    Widget title,
+  ) {
+    final canSwitch = options.length > 1;
+    final hasActions = view.canChangeMode || view.close != null;
+    if (!canSwitch && !hasActions) return title;
+
+    return MenuAnchor(
+      key: ValueKey((
+        view.key,
+        view.visit,
+        options.map((p) => p.key).join(','),
+      )),
+      menuChildren: [
+        if (canSwitch)
+          for (final option in options)
+            MenuItemButton(
+              autofocus: option.key == view.key,
+              leadingIcon: option.key == view.key
+                  ? const Icon(Icons.check)
+                  : const SizedBox.square(dimension: 24),
+              onPressed: () => activate(option.key),
+              child: Text(option.label),
+            ),
+        if (canSwitch && hasActions) const Divider(),
+        if (view.canChangeMode)
+          MenuItemButton(
+            key: ValueKey('${view.key}-mode'),
+            autofocus: !canSwitch,
+            leadingIcon: const Icon(Icons.view_quilt_outlined),
+            onPressed: () => emit(const ChangeMode()),
+            child: Text(
+              resolveName(
+                context,
+                UxTextReference.single('panel.changeMode', 'Change mode'),
+              ),
+            ),
+          ),
+        if (view.close case final close?)
+          MenuItemButton(
+            key: ValueKey('${view.key}-${close.key}'),
+            autofocus: !canSwitch && !view.canChangeMode,
+            leadingIcon: const Icon(Icons.close),
+            onPressed: view.canInvoke(close.key)
+                ? () => emit(ActionXInvoked(close.key))
+                : null,
+            child: Text(
+              resolveName(
+                context,
+                UxTextReference.single('info.close', 'Close'),
+              ),
+            ),
+          ),
+      ],
+      builder: (context, menu, child) => Semantics(
+        button: true,
+        expanded: menu.isOpen,
+        child: InkWell(
+          key: ValueKey('switch-${view.key}'),
+          onTap: menu.isOpen ? menu.close : menu.open,
+          onLongPress: menu.open,
+          onSecondaryTap: menu.open,
+          child: SizedBox.expand(
+            child: Row(
+              children: [
+                Flexible(child: title),
+                const Icon(Icons.expand_more),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CollectionBody extends AbstractPanelBody {
+  const _CollectionBody();
+  @override
+  Widget render(
+    BuildContext context,
+    PanelView view,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    final panel = view.body.panel;
+    final config = panel.collectionView!;
+    if (view.rows.isEmpty) {
+      return Center(child: Text(view.loading ? 'Loading…' : 'No rows'));
+    }
+    return CollectionViewport(
+      key: PageStorageKey((view.key, view.parentId)),
+      child: LayoutBuilder(
+        builder: (context, box) => DataTableTheme(
+          data: DataTableTheme.of(context)
+              .copyWith(horizontalMargin: 12, columnSpacing: 20),
+          child: CollectionViewBody(
+            panel: panel,
+            registry: _registry,
+            rows: view.rows,
+            selectedId: view.selectedId,
+            onSelectRow: (id) => emit(RowSelected(id)),
+            verticalScroll: view.body.verticalScroll,
+            resolution: const CollectionLayoutResolver().resolve(
+              visibleWidth: box.maxWidth,
+              barSpan: WorkspaceBars.maybeOf(context)!.bar.span
+                  .toNum()
+                  .toDouble(),
+              allowedModes: config.modes,
+              preference: config.defaultMode,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _fields(PanelView view, List<Widget> children) {
+  final columns = view.body.columns ?? 1;
+  final content = Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < children.length; i += columns)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var j = 0; j < columns; j++)
+                  Expanded(
+                    child: i + j < children.length
+                        ? children[i + j]
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+  return view.body.verticalScroll
+      ? SingleChildScrollView(child: content)
+      : ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            maxHeight: double.infinity,
+            child: content,
+          ),
+        );
+}
+
+Widget _display(
+  BuildContext context,
+  FieldBinding field,
+  Object? value, {
+  bool inline = false,
+}) {
+  final theme = Theme.of(context);
+  final label = Text(
+    field.label,
+    style: theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    ),
+  );
+  final text = Text(value?.toString() ?? '—', style: theme.textTheme.bodyLarge);
+  return _registry.render(
+    RendererRole.control,
+    field.control,
+    inline
+        ? Row(
+            children: [
+              Expanded(child: label),
+              Expanded(flex: 2, child: text),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [label, const SizedBox(height: 4), text],
+          ),
+  );
+}
+
+class _InspectionBody extends AbstractPanelBody {
+  const _InspectionBody();
+  @override
+  Widget render(
+    BuildContext context,
+    PanelView view,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    if (view.record == null) {
+      return const Center(child: Text('Select a record to inspect'));
+    }
+    return _fields(view, [
+      for (final field in view.body.panel.fields)
+        _display(
+          context,
+          field,
+          view.record![field.key],
+          inline: view.body.labels == 'inline',
+        ),
+    ]);
+  }
+}
+
+class _FormBody extends AbstractPanelBody {
+  const _FormBody();
+  @override
+  Widget render(
+    BuildContext context,
+    PanelView view,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    if (view.recovery case final String text) {
+      return _fields(view, [
+        const Text('Copy unsaved changes before leaving this form'),
+        SelectableText(text),
+      ]);
+    }
+    if (view.record == null) {
+      return const Center(child: Text('Edit a record or create a new one'));
+    }
+    return _fields(view, [
+      for (final field in view.body.panel.fields) ...[
+        _control(context, view, field, emit),
+        if (view.conflicts[field.key] case final conflict?)
+          _conflict(context, view, field, conflict, emit),
+      ],
+    ]);
+  }
+
+  Widget _conflict(
+    BuildContext context,
+    PanelView view,
+    FieldBinding field,
+    FieldConflict conflict,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    String display(Object? value) =>
+        view.choices[field.key]?[value] ?? value?.toString() ?? '—';
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${field.label} also changed remotely',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            Text('Original · ${display(conflict.original)}'),
+            Text('Refreshed · ${display(conflict.remote)}'),
+            Wrap(
+              children: [
+                for (final remote in [false, true])
+                  TextButton(
+                    key: ValueKey('${field.key}-${remote ? 'remote' : 'mine'}'),
+                    onPressed: () =>
+                        emit(ResolveConflict(field.key, useRemote: remote)),
+                    child: Text(remote ? 'Use refreshed' : 'Keep mine'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _control(
+    BuildContext context,
+    PanelView view,
+    FieldBinding field,
+    ValueChanged<RendererEvent> emit,
+  ) {
+    final value = view.record?[field.key];
+    if (field.readOnly ||
+        view.visit == null ||
+        (view.selectedId != null &&
+            const {'parent_table', 'parent_model'}.contains(field.control))) {
+      return _display(context, field, view.choices[field.key]?[value] ?? value);
+    }
+    final key = ValueKey((view.visit, field.key));
+    final issue = view.fieldIssues[field.key];
+    final decoration = InputDecoration(
+      labelText: field.label,
+      errorText: issue == null ? null : panelIssueText(context, issue),
+      errorMaxLines: 3,
+      border: const OutlineInputBorder(),
+    );
+    final choices = view.choices[field.key];
+    return _registry.render(
+      RendererRole.control,
+      field.control,
+      _EditorFocus(
+        key: key,
+        reveal: view.revealField == field.key,
+        builder: (focus) => switch (field.control) {
+          'text' => _EditText(
+            focusNode: focus,
+            text: value?.toString() ?? '',
+            decoration: decoration,
+            onChanged: (text) => emit(FieldChanged(field.key, text)),
+          ),
+          'typex_selector' ||
+          'datatypex' ||
+          'parent_table' ||
+          'parent_model' => DropdownButtonFormField<Object>(
+            focusNode: focus,
+            key: ValueKey((
+              key,
+              value,
+              choices!.containsKey(value),
+              issue?.code,
+            )),
+            initialValue: choices.containsKey(value) ? value : null,
+            decoration: decoration,
+            isExpanded: true,
+            items: [
+              for (final e in choices.entries)
+                DropdownMenuItem(
+                  value: e.key,
+                  child: Text(
+                    e.value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (id) => emit(FieldChanged(field.key, id)),
+          ),
+          _ => throw StateError('Unregistered editor'),
+        },
+      ),
+    );
+  }
+}
+
+class _EditorFocus extends StatefulWidget {
+  const _EditorFocus({super.key, required this.reveal, required this.builder});
+  final bool reveal;
+  final Widget Function(FocusNode) builder;
+  @override
+  State<_EditorFocus> createState() => _EditorFocusState();
+}
+
+class _EditorFocusState extends State<_EditorFocus> {
+  final node = FocusNode();
+  @override
+  void initState() {
+    super.initState();
+    if (widget.reveal) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_EditorFocus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reveal && !oldWidget.reveal) _reveal();
+  }
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !widget.reveal || !node.canRequestFocus) return;
+    node.requestFocus();
+    Scrollable.ensureVisible(context, alignment: .3);
+  });
+
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(node);
+}
+
+class _EditText extends StatefulWidget {
+  const _EditText({
+    required this.focusNode,
+    required this.text,
+    required this.decoration,
+    required this.onChanged,
+  });
+  final FocusNode focusNode;
+  final String text;
+  final InputDecoration decoration;
+  final ValueChanged<String> onChanged;
+  @override
+  State<_EditText> createState() => _EditTextState();
+}
+
+class _EditTextState extends State<_EditText> {
+  late final controller = TextEditingController(text: widget.text);
+
+  @override
+  void didUpdateWidget(_EditText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (controller.text == widget.text) return;
+    final offset = controller.selection.extentOffset.clamp(
+      0,
+      widget.text.length,
+    );
+    controller.value = TextEditingValue(
+      text: widget.text,
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    focusNode: widget.focusNode,
+    controller: controller,
+    decoration: widget.decoration,
+    onChanged: widget.onChanged,
+  );
+}

@@ -160,7 +160,7 @@ class BoundPanel<T> extends StatefulWidget {
     required this.visit,
     required this.dispatch,
     required this.request,
-    required this.interests,
+    this.interests,
   });
   final StateRouter router;
   final StateHandle handle;
@@ -170,7 +170,7 @@ class BoundPanel<T> extends StatefulWidget {
   final Object? Function(T) visit;
   final void Function(T, PanelAction) dispatch;
   final void Function(T, PanelView, PanelRequest) request;
-  final Set<String> interests;
+  final Set<String>? interests;
   @override
   State<BoundPanel<T>> createState() => _BoundPanelState<T>();
 }

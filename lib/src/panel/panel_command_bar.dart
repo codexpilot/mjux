@@ -355,7 +355,10 @@ class PanelCommandBar extends StatelessWidget {
             if (hasViewSelector) ...[
               if (hasCommands && box.maxWidth >= 480) const Spacer(),
               Expanded(
-                child: _buildViewSelector(context, box.maxWidth),
+                child: LayoutBuilder(
+                  builder: (context, slot) =>
+                      _buildViewSelector(context, slot.maxWidth),
+                ),
               ),
             ],
           ],

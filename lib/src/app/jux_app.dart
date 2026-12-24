@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../renderer/renderer.dart';
 import '../renderer/renderer_registry.dart';
 import '../workspace/workspace_host.dart';
+import '../workspace/panel_workspace_view.dart';
 import '../control/change_password.dart';
 import '../control/domain_selector.dart';
 import '../workspace/workspace.dart';
@@ -26,6 +27,8 @@ class JuxApp extends StatefulWidget {
     required this.title,
     required this.gateway,
     this.scope = WorkspaceScope.channel,
+    this.panelLoader,
+    this.physicalKeyboard,
     this.editableServer = false,
     this.username = '',
     this.password = '',
@@ -40,6 +43,8 @@ class JuxApp extends StatefulWidget {
   final String title;
   final ApiGateway gateway;
   final WorkspaceScope scope;
+  final DomainPanelLoader? panelLoader;
+  final Stream<bool>? physicalKeyboard;
   final bool editableServer;
   final String username;
   final String password;
@@ -99,6 +104,7 @@ class _JuxAppState extends State<JuxApp> {
     appId: widget.appId,
     client: widget.gateway,
     scope: widget.scope,
+    panelLoader: widget.panelLoader,
     validateSchema: (schema) => widget.registry.validate(schema),
   );
 
@@ -110,6 +116,7 @@ class _JuxAppState extends State<JuxApp> {
     }
     if (oldWidget.gateway != widget.gateway ||
         oldWidget.scope != widget.scope ||
+        oldWidget.panelLoader != widget.panelLoader ||
         oldWidget.appId != widget.appId) {
       _clearPreferences();
       _app.dispose();
@@ -180,6 +187,15 @@ class _JuxAppState extends State<JuxApp> {
         domain: domain,
         onSelect: domain ? app.selectDomain : app.selectChannel,
         onSignOut: app.signOut,
+      );
+    }
+    if (app.panels case final session?) {
+      return PanelWorkspaceView(
+        key: ObjectKey(session),
+        app: app,
+        session: session,
+        preferences: _preferencesFor(app, session.document.workspace.key),
+        physicalKeyboard: widget.physicalKeyboard,
       );
     }
     final window = app.window();

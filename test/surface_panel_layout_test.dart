@@ -154,6 +154,45 @@ void main() {
     expect(tester.getTopLeft(panel('second')).dx, 450);
   });
 
+  testWidgets('every multi-Panel layout has a two dp shared boundary', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final definition in SurfaceLayoutDefinition.standard) {
+      await tester.pumpWidget(
+        host(
+          1800,
+          1000,
+          surfaceLayout(
+            layout: definition.kind,
+            surfaceKey: definition.kind.name,
+            panels: panels(definition.slotKeys),
+          ),
+        ),
+      );
+      for (final slot in definition.slotKeys) {
+        final outline = find.byKey(
+          ValueKey(
+            'surface-layout-panel-outline-test.${definition.kind.name}.panel.$slot',
+          ),
+        );
+        if (definition.kind == SurfaceLayoutKind.single) {
+          expect(outline, findsNothing);
+          continue;
+        }
+        expect(outline, findsOneWidget, reason: definition.kind.name);
+        final decoration = tester.widget<DecoratedBox>(outline).decoration;
+        expect(decoration, isA<BoxDecoration>(), reason: slot);
+        final border = (decoration as BoxDecoration).border! as Border;
+        expect(border.left.width, 1, reason: '$slot left');
+        expect(border.right.width, 1, reason: '$slot right');
+        expect(border.top.width, 1, reason: '$slot top');
+        expect(border.bottom.width, 1, reason: '$slot bottom');
+      }
+    }
+  });
+
   testWidgets('minor remains fixed while major fills surplus in either order', (
     tester,
   ) async {
