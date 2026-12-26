@@ -6,6 +6,7 @@ import '../layout/bar_layout.dart';
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
 import '../renderer/renderer_registry.dart';
+import 'collection_controls.dart';
 import 'collection_view_body.dart';
 import 'collection_viewport.dart';
 import 'action_bar.dart';
@@ -68,11 +69,13 @@ class RecordDataPanel implements IPanel {
     this.activate, {
     this.changeLayout,
     this.pendingChoices,
+    this.paginationRightInset = 0,
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
   });
   final EdgeInsets corners;
   final double toolbarEndInset;
+  final double paginationRightInset;
   final PanelBarSizes bars;
   final List<PanelPlacementDef> options;
   final ValueChanged<String> activate;
@@ -149,60 +152,73 @@ class RecordDataPanel implements IPanel {
             ),
           ),
           toolbar: ActionBar(view: view, emit: emit, backInTitle: true),
-          body: LayoutBuilder(
-            builder: (context, box) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (view.saving || view.loading)
-                  const Center(
-                    child: SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                else if (def.uix == UIX.collectionPanel)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      view.rows.length == 1
-                          ? '1 row'
-                          : '${view.rows.length} rows',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+          body: CollectionControls(
+            view: view,
+            emit: emit,
+            rightInset: paginationRightInset,
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (view.saving || view.loading)
+                    const Center(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else if (def.uix == UIX.collectionPanel &&
+                      view.collectionPage == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        view.rows.length == 1
+                            ? '1 row'
+                            : '${view.rows.length} rows',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                if (view.panelIssue case final error?)
-                  Container(
-                    constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
-                    color: colors.errorContainer,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            primary: false,
-                            padding: const EdgeInsets.all(8),
-                            child: Text(
-                              panelIssueText(context, error),
-                              style: TextStyle(color: colors.onErrorContainer),
+                  if (view.panelIssue case final error?)
+                    Container(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .45,
+                      ),
+                      color: colors.errorContainer,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              padding: const EdgeInsets.all(8),
+                              child: Text(
+                                panelIssueText(context, error),
+                                style: TextStyle(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        if (view.canRetry)
-                          IconButton(
-                            key: ValueKey('${view.key}-retry'),
-                            tooltip: resolveName(
-                              context,
-                              UxTextReference.single('command.retry', 'Retry'),
+                          if (view.canRetry)
+                            IconButton(
+                              key: ValueKey('${view.key}-retry'),
+                              tooltip: resolveName(
+                                context,
+                                UxTextReference.single(
+                                  'command.retry',
+                                  'Retry',
+                                ),
+                              ),
+                              onPressed: () => emit(const RetryRead()),
+                              icon: const Icon(Icons.replay),
                             ),
-                            onPressed: () => emit(const RetryRead()),
-                            icon: const Icon(Icons.replay),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                Expanded(child: body.render(context, view, emit)),
-              ],
+                  Expanded(child: body.render(context, view, emit)),
+                ],
+              ),
             ),
           ),
         ),
@@ -313,11 +329,34 @@ class _CollectionBody extends AbstractPanelBody {
   ) {
     final panel = view.body.panel;
     final config = panel.collectionView!;
+    final query = view.collectionPage?.query;
     if (view.rows.isEmpty) {
-      return Center(child: Text(view.loading ? 'Loading…' : 'No rows'));
+      final filtered = query != null && query.filter.trim().isNotEmpty;
+      return Center(
+        child: Text(
+          view.loading
+              ? 'Loading…'
+              : filtered
+              ? resolveSharedMessage(
+                  context,
+                  'collection.noMatches',
+                  fallback: 'No matches',
+                )
+              : 'No rows',
+        ),
+      );
     }
     return CollectionViewport(
-      key: PageStorageKey((view.key, view.parentId)),
+      key: query == null
+          ? PageStorageKey((view.key, view.parentId))
+          : ValueKey((
+              view.key,
+              view.parentId,
+              query.filter,
+              query.sortBy,
+              query.descending,
+              query.page,
+            )),
       child: LayoutBuilder(
         builder: (context, box) => DataTableTheme(
           data: DataTableTheme.of(context)

@@ -67,6 +67,13 @@ final class ChangeMode extends PanelRequest {
   String get name => 'changeMode';
 }
 
+final class ChangeCollection extends PanelRequest {
+  const ChangeCollection(this.query);
+  final CollectionQuery query;
+  @override
+  String get name => 'changeCollection';
+}
+
 final class ResolveConflict extends PanelRequest {
   const ResolveConflict(this.field, {required this.useRemote});
   final String field;
@@ -100,6 +107,7 @@ final class PanelView {
     required Map<String, FieldConflict> conflicts,
     required this.recovery,
     required List<Map<String, dynamic>> rows,
+    this.collectionPage,
     Map<Object, CollectionRowSummary> rowSummaries = const {},
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,
@@ -147,6 +155,7 @@ final class PanelView {
   bool canInvoke(String name) =>
       _enabled.contains(name) && actions.any((c) => c.key == name);
   final List<Map<String, dynamic>> rows;
+  final CollectionPage? collectionPage;
   final Map<Object, CollectionRowSummary> rowSummaries;
   final Map<String, dynamic>? record;
   final Map<String, Map<Object, String>> choices;
@@ -220,6 +229,7 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
         if (event is PanelRequest) {
           final allowed = switch (event) {
             ChangeMode() => view.canChangeMode,
+            ChangeCollection() => view.collectionPage != null,
             ResolveConflict(:final field) =>
               view.visit != null && view.conflicts.containsKey(field),
             RetryRead() => view.canRetry,

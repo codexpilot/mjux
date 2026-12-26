@@ -451,6 +451,7 @@ class _SurfaceState extends State<_Surface> {
     final geometry = widget.geometry;
     final columns = layout.geometry.columns;
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final fab = geometry.buttons?.fab;
     final first = (rtl ? columns.last : columns.first).slots.first.key;
     final last = (rtl ? columns.first : columns.last).slots.first.key;
     final corners = geometry.cornerReservations;
@@ -486,6 +487,11 @@ class _SurfaceState extends State<_Surface> {
           editor.reveal,
           changeLayout: showLayouts,
           pendingChoices: owner.typeChoices,
+          paginationRightInset: slot == last && fab != null
+              ? (geometry.surfaceBounds.right - fab.left + 8)
+                    .clamp(0.0, geometry.surfaceBounds.width)
+                    .toDouble()
+              : 0,
           corners: EdgeInsets.only(
             left: slot == first ? corners.left : 0,
             right: slot == last ? corners.right : 0,
@@ -513,6 +519,8 @@ class _SurfaceState extends State<_Surface> {
         request: (_, view, event) {
           if (!widget.active || visible[slot] != key) return;
           switch (event) {
+            case ChangeCollection(:final query):
+              editor.changeCollection(key, query);
             case ChangeMode():
               setState(
                 () => _modes[key] = mode == PanelMode.special
@@ -568,12 +576,13 @@ class _SurfaceState extends State<_Surface> {
     final key = p.key;
     final form = key == 'form';
     final input = editor.inputs(p);
-    final rows = switch (key) {
-      'related' => owner.relatedRecords,
-      'mapx' => owner.relatedMaps,
-      'collection' => owner.records,
-      _ => const <Map<String, dynamic>>[],
-    };
+    final collection = p.content.definition.uix == UIX.collectionPanel
+        ? editor.collection(key)
+        : null;
+    final page = collection?.page;
+    final rows = collection == null
+        ? const <Map<String, dynamic>>[]
+        : collection.rows.sublist(collection.page.start, collection.page.end);
     final error = switch (key) {
       'related' => owner.relatedError,
       'mapx' => owner.relatedMapError,
@@ -603,10 +612,14 @@ class _SurfaceState extends State<_Surface> {
             ),
       fieldIssues: form ? editor.issues : const {},
       canRetry: error != null && !form && error != editor.notice,
-      enabled: (event) => editor.enabled(p.events[event]!.action),
+      enabled: (event) => editor.enabled(
+        p.events[event]!.action,
+        orderedRows: key == 'collection' ? collection?.rows : null,
+      ),
       conflicts: form ? owner.conflicts : const {},
       recovery: null,
       rows: rows,
+      collectionPage: page,
       rowSummaries: key == 'collection' && editor.model == 'tablex'
           ? _tableCardSummaries(rows)
           : const {},
