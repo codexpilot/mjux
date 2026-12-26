@@ -61,34 +61,16 @@ class CollectionControls extends StatelessWidget {
           key: ValueKey('${view.key}-pagination'),
           decoration: BoxDecoration(border: Border(top: line)),
           height: 48,
-          padding: EdgeInsets.only(left: 12, right: rightInset + 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  range,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              IconButton(
-                key: ValueKey('${view.key}-page-previous'),
-                icon: const Icon(Icons.chevron_left),
-                tooltip: material.previousPageTooltip,
-                onPressed: page.start > 0
-                    ? () => emit(ChangeCollection(query.atPage(query.page - 1)))
-                    : null,
-              ),
-              IconButton(
-                key: ValueKey('${view.key}-page-next'),
-                icon: const Icon(Icons.chevron_right),
-                tooltip: material.nextPageTooltip,
-                onPressed: page.end < page.total
-                    ? () => emit(ChangeCollection(query.atPage(query.page + 1)))
-                    : null,
-              ),
-            ],
+          padding: EdgeInsets.only(
+            left: view.showFirstLastPageButtons ? 4 : 12,
+            right: rightInset + 4,
+          ),
+          child: _Pagination(
+            panel: view.key,
+            page: page,
+            range: range,
+            showFirstLast: view.showFirstLastPageButtons,
+            onPage: (index) => emit(ChangeCollection(query.atPage(index))),
           ),
         ),
       ],
@@ -101,6 +83,92 @@ class CollectionControls extends StatelessWidget {
               primary: false,
               child: SizedBox(height: 148, child: controls),
             ),
+    );
+  }
+}
+
+class _Pagination extends StatelessWidget {
+  const _Pagination({
+    required this.panel,
+    required this.page,
+    required this.range,
+    required this.showFirstLast,
+    required this.onPage,
+  });
+
+  final String panel, range;
+  final CollectionPage page;
+  final bool showFirstLast;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final material = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    final current = page.query.page;
+    final count = Tooltip(
+      message: range,
+      excludeFromSemantics: true,
+      child: Text(
+        range,
+        textAlign: showFirstLast ? TextAlign.center : TextAlign.start,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall,
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Keep room for the count when the FAB overlaps a narrow panel.
+        final width = showFirstLast
+            ? (box.maxWidth / 5).clamp(0.0, 48.0)
+            : null;
+        Widget button(String name, IconData icon, String tooltip, int target) {
+          final enabled =
+              target >= 0 && target <= page.lastPage && target != current;
+          return SizedBox(
+            width: width,
+            child: IconButton(
+              key: ValueKey('$panel-page-$name'),
+              tooltip: tooltip,
+              icon: Icon(icon, size: showFirstLast ? 20 : null),
+              color: showFirstLast ? theme.colorScheme.primary : null,
+              onPressed: enabled ? () => onPage(target) : null,
+            ),
+          );
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (showFirstLast)
+              button('first', Icons.first_page, material.firstPageTooltip, 0)
+            else
+              Expanded(child: count),
+            button(
+              'previous',
+              Icons.chevron_left,
+              material.previousPageTooltip,
+              current - 1,
+            ),
+            if (showFirstLast) Flexible(child: count),
+            button(
+              'next',
+              Icons.chevron_right,
+              material.nextPageTooltip,
+              current + 1,
+            ),
+            if (showFirstLast)
+              button(
+                'last',
+                Icons.last_page,
+                material.lastPageTooltip,
+                page.lastPage,
+              ),
+          ],
+        );
+      },
     );
   }
 }

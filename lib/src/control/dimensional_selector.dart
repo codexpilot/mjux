@@ -725,6 +725,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
   }
 
   Widget _buildLockedAxis(_AxisView axisDef, jux.AxisResolution resolution) {
+    final colors = Theme.of(context).colorScheme;
     final option = axisDef.options.firstWhere(
       (o) => o.key == resolution.selectedOption,
     );
@@ -737,8 +738,8 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            border: Border.all(color: Colors.grey.shade300),
+            color: colors.surfaceContainerHigh,
+            border: Border.all(color: colors.outlineVariant),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Row(
@@ -746,13 +747,13 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
               Icon(
                 resolution.isPinned ? Icons.link : Icons.lock,
                 size: 16,
-                color: Colors.grey.shade600,
+                color: colors.onSurfaceVariant,
               ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   option.label,
-                  style: TextStyle(color: Colors.grey.shade700),
+                  style: TextStyle(color: colors.onSurfaceVariant),
                 ),
               ),
             ],

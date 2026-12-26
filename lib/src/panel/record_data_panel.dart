@@ -61,25 +61,37 @@ const _registry = RendererRegistry.defaults();
 String panelIssueText(BuildContext context, PanelIssue issue) =>
     resolveName(context, issue.message, args: issue.arguments);
 
-/// One shell across modes. The title menu follows the live slot and visit.
+/// One shell across modes. The host chooses the title menu's scope.
 class RecordDataPanel implements IPanel {
   const RecordDataPanel(
     this.bars,
     this.options,
     this.activate, {
-    this.changeLayout,
     this.pendingChoices,
     this.paginationRightInset = 0,
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
+    this.formBottomInset = 0,
   });
+
+  /// The workspace title offers only Change mode when the panel allows it.
+  const RecordDataPanel.workspace(
+    this.bars, {
+    this.pendingChoices,
+    this.paginationRightInset = 0,
+    this.corners = EdgeInsets.zero,
+    this.toolbarEndInset = 0,
+    this.formBottomInset = 0,
+  }) : options = const [],
+       activate = null;
+
+  final double formBottomInset;
   final EdgeInsets corners;
   final double toolbarEndInset;
   final double paginationRightInset;
   final PanelBarSizes bars;
   final List<PanelPlacementDef> options;
-  final ValueChanged<String> activate;
-  final VoidCallback? changeLayout;
+  final ValueChanged<String>? activate;
   final Map<String, String> Function(VisitToken, String)? pendingChoices;
 
   @override
@@ -95,7 +107,7 @@ class RecordDataPanel implements IPanel {
     final AbstractPanelBody body = switch (def.uix) {
       UIX.collectionPanel => const _CollectionBody(),
       UIX.inspectionPanel => const _InspectionBody(),
-      UIX.formPanel => _FormBody(pendingChoices),
+      UIX.formPanel => _FormBody(pendingChoices, formBottomInset),
       _ => throw StateError('Unknown Panel ${def.key}'),
     };
     final title = Text(
@@ -232,9 +244,10 @@ class RecordDataPanel implements IPanel {
     ValueChanged<RendererEvent> emit,
     Widget title,
   ) {
-    final canSwitch = options.length > 1;
-    final hasActions =
-        view.canChangeMode || view.close != null || changeLayout != null;
+    final switchPlacement = activate;
+    final canSwitch = switchPlacement != null && options.length > 1;
+    final close = switchPlacement == null ? null : view.close;
+    final hasActions = view.canChangeMode || close != null;
     if (!canSwitch && !hasActions) return title;
 
     return MenuAnchor(
@@ -251,7 +264,7 @@ class RecordDataPanel implements IPanel {
               leadingIcon: option.key == view.key
                   ? const Icon(Icons.check)
                   : const SizedBox.square(dimension: 24),
-              onPressed: () => activate(option.key),
+              onPressed: () => switchPlacement(option.key),
               child: Text(option.label),
             ),
         if (canSwitch && hasActions) const Divider(),
@@ -268,20 +281,7 @@ class RecordDataPanel implements IPanel {
               ),
             ),
           ),
-        if (changeLayout != null)
-          MenuItemButton(
-            key: ValueKey('${view.key}-layout'),
-            autofocus: !canSwitch && !view.canChangeMode,
-            leadingIcon: const Icon(Icons.dashboard_outlined),
-            onPressed: changeLayout,
-            child: Text(
-              resolveName(
-                context,
-                UxTextReference.single('panel.changeLayout', 'Change layout'),
-              ),
-            ),
-          ),
-        if (view.close case final close?)
+        if (close != null)
           MenuItemButton(
             key: ValueKey('${view.key}-${close.key}'),
             autofocus: !canSwitch && !view.canChangeMode,
@@ -384,7 +384,11 @@ class _CollectionBody extends AbstractPanelBody {
   }
 }
 
-Widget _fields(PanelView view, List<Widget> children) {
+Widget _fields(
+  PanelView view,
+  List<Widget> children, {
+  double bottomInset = 0,
+}) {
   final columns = view.body.columns ?? 1;
   final content = Padding(
     padding: const EdgeInsets.all(16),
@@ -411,7 +415,7 @@ Widget _fields(PanelView view, List<Widget> children) {
   );
   return view.body.verticalScroll
       ? SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 88),
+          padding: EdgeInsets.only(bottom: bottomInset),
           child: content,
         )
       : ClipRect(
@@ -479,8 +483,9 @@ class _InspectionBody extends AbstractPanelBody {
 }
 
 class _FormBody extends AbstractPanelBody {
-  const _FormBody(this.pendingChoices);
+  const _FormBody(this.pendingChoices, this.bottomInset);
   final Map<String, String> Function(VisitToken, String)? pendingChoices;
+  final double bottomInset;
   @override
   Widget render(
     BuildContext context,
@@ -502,7 +507,7 @@ class _FormBody extends AbstractPanelBody {
         if (view.conflicts[field.key] case final conflict?)
           _conflict(context, view, field, conflict, emit),
       ],
-    ]);
+    ], bottomInset: bottomInset);
   }
 
   Widget _conflict(
@@ -582,7 +587,7 @@ class _FormBody extends AbstractPanelBody {
             onChanged: (text) => emit(FieldChanged(field.key, text)),
           ),
           'dimensional_typex_selector' => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DimensionalTypeXSelector.bound(
                 dimensionSet: field.resolvedDimensionSet!,

@@ -350,6 +350,12 @@ class _SurfaceState extends State<_Surface> {
                   _stack(l)!.minimumHeight);
 
   Future<void> showLayouts() async {
+    if (!mounted ||
+        !widget.active ||
+        !editor.active ||
+        surface.userLayouts.isEmpty) {
+      return;
+    }
     final selected = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -386,6 +392,7 @@ class _SurfaceState extends State<_Surface> {
     );
     if (!mounted ||
         !widget.active ||
+        !editor.active ||
         selected == null ||
         !_fits(surface.layouts[selected]!)) {
       return;
@@ -477,16 +484,20 @@ class _SurfaceState extends State<_Surface> {
         router: editor.session.router,
         handle: owner.handle,
         placement: p,
-        renderer: RecordDataPanel(
+        renderer: RecordDataPanel.workspace(
           (
             title: geometry.titleBarHeight,
             font: geometry.titleFontSize ?? 16,
             toolbar: geometry.toolbarHeight,
           ),
-          const [],
-          editor.reveal,
-          changeLayout: showLayouts,
           pendingChoices: owner.typeChoices,
+          // Let the last input scroll clear of Global actions in L1.
+          formBottomInset:
+              layout.code == 'L1' &&
+                  fab != null &&
+                  geometry.surfaceBounds.overlaps(fab)
+              ? fab.height
+              : 0,
           paginationRightInset: slot == last && fab != null
               ? (geometry.surfaceBounds.right - fab.left + 8)
                     .clamp(0.0, geometry.surfaceBounds.width)
@@ -580,6 +591,7 @@ class _SurfaceState extends State<_Surface> {
         ? editor.collection(key)
         : null;
     final page = collection?.page;
+    final tables = key == 'collection' && editor.model == 'tablex';
     final rows = collection == null
         ? const <Map<String, dynamic>>[]
         : collection.rows.sublist(collection.page.start, collection.page.end);
@@ -620,9 +632,8 @@ class _SurfaceState extends State<_Surface> {
       recovery: null,
       rows: rows,
       collectionPage: page,
-      rowSummaries: key == 'collection' && editor.model == 'tablex'
-          ? _tableCardSummaries(rows)
-          : const {},
+      showFirstLastPageButtons: tables,
+      rowSummaries: tables ? _tableCardSummaries(rows) : const {},
       record: form
           ? input['draft'] as Map<String, dynamic>?
           : key == 'inspection'
@@ -636,8 +647,7 @@ class _SurfaceState extends State<_Surface> {
             },
       permitted: (event) =>
           (event != 'back' || back) &&
-          (!surface.transitions.containsKey((key, event)) ||
-              surface.transition(key, event, layout) != null),
+          editor.permittedInLayout(key, event, layout),
     );
   }
 
