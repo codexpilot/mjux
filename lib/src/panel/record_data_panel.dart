@@ -1,6 +1,7 @@
 import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../control/dimensional_selector.dart';
 import '../layout/bar_layout.dart';
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
@@ -65,6 +66,8 @@ class RecordDataPanel implements IPanel {
     this.bars,
     this.options,
     this.activate, {
+    this.changeLayout,
+    this.pendingChoices,
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
   });
@@ -73,6 +76,8 @@ class RecordDataPanel implements IPanel {
   final PanelBarSizes bars;
   final List<PanelPlacementDef> options;
   final ValueChanged<String> activate;
+  final VoidCallback? changeLayout;
+  final Map<String, String> Function(VisitToken, String)? pendingChoices;
 
   @override
   Widget render(
@@ -87,7 +92,7 @@ class RecordDataPanel implements IPanel {
     final AbstractPanelBody body = switch (def.uix) {
       UIX.collectionPanel => const _CollectionBody(),
       UIX.inspectionPanel => const _InspectionBody(),
-      UIX.formPanel => const _FormBody(),
+      UIX.formPanel => _FormBody(pendingChoices),
       _ => throw StateError('Unknown Panel ${def.key}'),
     };
     final title = Text(
@@ -212,7 +217,8 @@ class RecordDataPanel implements IPanel {
     Widget title,
   ) {
     final canSwitch = options.length > 1;
-    final hasActions = view.canChangeMode || view.close != null;
+    final hasActions =
+        view.canChangeMode || view.close != null || changeLayout != null;
     if (!canSwitch && !hasActions) return title;
 
     return MenuAnchor(
@@ -243,6 +249,19 @@ class RecordDataPanel implements IPanel {
               resolveName(
                 context,
                 UxTextReference.single('panel.changeMode', 'Change mode'),
+              ),
+            ),
+          ),
+        if (changeLayout != null)
+          MenuItemButton(
+            key: ValueKey('${view.key}-layout'),
+            autofocus: !canSwitch && !view.canChangeMode,
+            leadingIcon: const Icon(Icons.dashboard_outlined),
+            onPressed: changeLayout,
+            child: Text(
+              resolveName(
+                context,
+                UxTextReference.single('panel.changeLayout', 'Change layout'),
               ),
             ),
           ),
@@ -307,6 +326,7 @@ class _CollectionBody extends AbstractPanelBody {
             panel: panel,
             registry: _registry,
             rows: view.rows,
+            rowSummaries: view.rowSummaries,
             selectedId: view.selectedId,
             onSelectRow: (id) => emit(RowSelected(id)),
             verticalScroll: view.body.verticalScroll,
@@ -351,7 +371,10 @@ Widget _fields(PanelView view, List<Widget> children) {
     ),
   );
   return view.body.verticalScroll
-      ? SingleChildScrollView(child: content)
+      ? SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 88),
+          child: content,
+        )
       : ClipRect(
           child: OverflowBox(
             alignment: Alignment.topCenter,
@@ -408,7 +431,8 @@ class _InspectionBody extends AbstractPanelBody {
         _display(
           context,
           field,
-          view.record![field.key],
+          view.choices[field.key]?[view.record![field.key]] ??
+              view.record![field.key],
           inline: view.body.labels == 'inline',
         ),
     ]);
@@ -416,7 +440,8 @@ class _InspectionBody extends AbstractPanelBody {
 }
 
 class _FormBody extends AbstractPanelBody {
-  const _FormBody();
+  const _FormBody(this.pendingChoices);
+  final Map<String, String> Function(VisitToken, String)? pendingChoices;
   @override
   Widget render(
     BuildContext context,
@@ -510,11 +535,39 @@ class _FormBody extends AbstractPanelBody {
         key: key,
         reveal: view.revealField == field.key,
         builder: (focus) => switch (field.control) {
-          'text' => _EditText(
+          'text' || 'int64' => _EditText(
             focusNode: focus,
             text: value?.toString() ?? '',
+            numeric: field.control == 'int64',
             decoration: decoration,
             onChanged: (text) => emit(FieldChanged(field.key, text)),
+          ),
+          'dimensional_typex_selector' => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DimensionalTypeXSelector.bound(
+                dimensionSet: field.resolvedDimensionSet!,
+                dimensionStyle: field.dimensionStyle,
+                choices: {
+                  for (final e in choices!.entries)
+                    (e.key as BigInt).toInt(): e.value,
+                },
+                pendingChoices: pendingChoices?.call(view.visit!, field.key),
+                label: field.label,
+                value: (value as BigInt?)?.toInt(),
+                enabled: !view.saving,
+                onChanged: (id) {
+                  if (id != null) {
+                    emit(FieldChanged(field.key, BigInt.from(id)));
+                  }
+                },
+              ),
+              if (issue != null)
+                Text(
+                  panelIssueText(context, issue),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
           ),
           'typex_selector' ||
           'datatypex' ||
@@ -592,11 +645,13 @@ class _EditText extends StatefulWidget {
   const _EditText({
     required this.focusNode,
     required this.text,
+    required this.numeric,
     required this.decoration,
     required this.onChanged,
   });
   final FocusNode focusNode;
   final String text;
+  final bool numeric;
   final InputDecoration decoration;
   final ValueChanged<String> onChanged;
   @override
@@ -629,6 +684,9 @@ class _EditTextState extends State<_EditText> {
   @override
   Widget build(BuildContext context) => TextFormField(
     focusNode: widget.focusNode,
+    keyboardType: widget.numeric
+        ? const TextInputType.numberWithOptions(signed: true)
+        : TextInputType.text,
     controller: controller,
     decoration: widget.decoration,
     onChanged: widget.onChanged,

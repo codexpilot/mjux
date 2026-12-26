@@ -138,4 +138,77 @@ void main() {
       60,
     );
   });
+
+  testWidgets('TableX collection cards show all four summary fields', (
+    tester,
+  ) async {
+    final panel = jux.PanelDef.fromJson({
+      'key': 'tablex_collection',
+      'schemaVersion': 3,
+      'title': 'Tables',
+      'uix': 10000,
+      'dataSchemaRef': 'tablex',
+      'fields': [
+        {'key': 'i', 'label': 'ID', 'control': 'display'},
+        {'key': 'n', 'label': 'Name', 'control': 'display'},
+        {'key': 'c', 'label': 'Code', 'control': 'display'},
+        {'key': 'ttx', 'label': 'Type', 'control': 'display'},
+      ],
+      'commands': <Map<String, dynamic>>[],
+      'collectionView': {
+        'modes': [1, 2, 3],
+        'titleField': 'n',
+        'supportingFields': ['c'],
+      },
+    });
+    final selected = <Object>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 420,
+            height: 180,
+            child: CollectionViewBody(
+              panel: panel,
+              rows: const [
+                {'i': 1, 'n': 'Customer', 'c': 't_customer', 'ttx': 100010},
+              ],
+              rowSummaries: const {
+                1: CollectionRowSummary(
+                  topTrailing: '5 columns',
+                  topSemantics: '5 columns',
+                  bottomTrailing: 'BIGINT',
+                  bottomSemantics: 'BIGINT',
+                ),
+              },
+              selectedId: 1,
+              onSelectRow: selected.add,
+              registry: const RendererRegistry.defaults(),
+              resolution: const jux.CollectionLayoutResolver().resolve(
+                visibleWidth: 420,
+                barSpan: 160,
+                allowedModes: [1, 2, 3],
+                preference: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Customer'), findsOneWidget);
+    expect(find.text('5 columns'), findsOneWidget);
+    expect(find.text('t_customer'), findsOneWidget);
+    expect(find.text('BIGINT'), findsOneWidget);
+    final trailing = tester.getTopRight(find.byType(Card)).dx - 12;
+    for (final value in ['5 columns', 'BIGINT']) {
+      expect(tester.getTopRight(find.text(value)).dx, closeTo(trailing, 0.1));
+    }
+    final card = tester.widget<Card>(find.byType(Card));
+    expect(card.shape, isA<RoundedRectangleBorder>());
+    expect((card.shape! as RoundedRectangleBorder).side.width, 2);
+    await tester.tap(find.text('Customer'));
+    expect(selected, [1]);
+    expect(tester.takeException(), isNull);
+  });
 }

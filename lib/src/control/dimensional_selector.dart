@@ -23,7 +23,7 @@ import 'type_catalog_builder.dart';
 class DimensionalTypeXSelector extends StatelessWidget {
   const DimensionalTypeXSelector({
     super.key,
-    required this.client,
+    required ITypeSource this.client,
     required this.group,
     required this.onChanged,
     this.value,
@@ -36,9 +36,31 @@ class DimensionalTypeXSelector extends StatelessWidget {
     this.pinValues,
     this.pendingChoices,
     this.canApply,
-  });
+  }) : _choices = null;
 
-  final ITypeSource client;
+  /// A record panel already has the authorized catalog in its view snapshot.
+  /// Keep the same resolver and apply/cancel behavior without another read.
+  DimensionalTypeXSelector.bound({
+    super.key,
+    required jux.DimensionSet dimensionSet,
+    required Map<int, String> choices,
+    required this.onChanged,
+    this.value,
+    this.label,
+    this.enabled = true,
+    this.dimensionStyle,
+    this.pendingChoices,
+  }) : client = null,
+       group = dimensionSet.typexGroup,
+       dimensionSet = dimensionSet,
+       _choices = Map.unmodifiable(choices),
+       validator = null,
+       dimensionPins = null,
+       pinValues = null,
+       canApply = null;
+
+  final ITypeSource? client;
+  final Map<int, String>? _choices;
 
   /// The currently selected TypeX ID.
   final int? value;
@@ -74,19 +96,28 @@ class DimensionalTypeXSelector extends StatelessWidget {
   final bool Function()? canApply;
 
   @override
-  Widget build(BuildContext context) => TypeCatalogBuilder(
-    source: client,
-    group: group,
-    label: label,
-    dimensional: dimensionSet == null, // Legacy mode uses name filter
-    builder: (entries) => dimensionSet != null
-        ? _DimensionSetSelector(
-            key: ValueKey((entries, dimensionSet)),
-            catalog: entries,
-            field: this,
-          )
-        : _Dimensions(key: ObjectKey(entries), catalog: entries, field: this),
-  );
+  Widget build(BuildContext context) {
+    if (_choices case final choices?) {
+      return _DimensionSetSelector(
+        key: ObjectKey(dimensionSet),
+        catalog: choices,
+        field: this,
+      );
+    }
+    return TypeCatalogBuilder(
+      source: client!,
+      group: group,
+      label: label,
+      dimensional: dimensionSet == null, // Legacy mode uses name filter
+      builder: (entries) => dimensionSet != null
+          ? _DimensionSetSelector(
+              key: ValueKey((entries, dimensionSet)),
+              catalog: {for (final e in entries) e.id: e.name},
+              field: this,
+            )
+          : _Dimensions(key: ObjectKey(entries), catalog: entries, field: this),
+    );
+  }
 }
 
 class _Dimensions extends StatefulWidget {
@@ -417,7 +448,7 @@ class _DimensionSetSelector extends StatefulWidget {
     required this.field,
   });
 
-  final List<TypeXEntry> catalog;
+  final Map<int, String> catalog;
   final DimensionalTypeXSelector field;
 
   @override
@@ -452,7 +483,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
 
   jux.DimensionResolution _resolve() => _resolver.resolve(
     dimensionSet: widget.field.dimensionSet!,
-    activeIds: widget.catalog.map((e) => e.id).toSet(),
+    activeIds: widget.catalog.keys.toSet(),
     draftId: widget.field.value,
     preferences: _preferences,
     pinValues: widget.field.pinValues,
@@ -501,8 +532,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
         .where((pin) => field.pinValues?[pin.key] == null)
         .firstOrNull;
     final unavailable =
-        field.value != null &&
-        !widget.catalog.any((entry) => entry.id == field.value);
+        field.value != null && !widget.catalog.containsKey(field.value);
     final candidate = result.resolvedId;
     final revision = _revision;
     final binding = UxBindingScope.maybeOf(context);
@@ -587,9 +617,7 @@ class _DimensionSetSelectorState extends State<_DimensionSetSelector> {
                   ),
               const SizedBox(height: 8),
               if (candidate != null)
-                Text(
-                  '${widget.catalog.firstWhere((e) => e.id == candidate).name} ($candidate)',
-                )
+                Text('${widget.catalog[candidate]} ($candidate)')
               else
                 Text(
                   JuxLocalizationScope.of(context).formatter.matches(

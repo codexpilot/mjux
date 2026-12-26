@@ -1,5 +1,6 @@
 import '../localization/message_resolver.dart';
 import '../localization/ux_binding.dart';
+import '../renderer/panel_renderer.dart' show CollectionRowSummary;
 
 import 'package:jcore/jux.dart' as jux;
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,7 @@ class CollectionViewBody extends StatefulWidget {
     required this.onSelectRow,
     required this.registry,
     required this.resolution,
+    this.rowSummaries = const {},
     this.legacy = false,
     this.verticalScroll = true,
   });
@@ -33,6 +35,7 @@ class CollectionViewBody extends StatefulWidget {
 
   /// Layout resolution (mode, minimumBodyWidth, gridColumns).
   final jux.CollectionLayoutResolution resolution;
+  final Map<Object, CollectionRowSummary> rowSummaries;
 
   @override
   State<CollectionViewBody> createState() => _CollectionViewBodyState();
@@ -75,11 +78,15 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
   );
   Widget _row(Map<String, dynamic> row, Widget child) {
     final id = row['i'] as Object;
-    final label = [
-      for (final f in widget.panel.fields)
-        if (row[f.key] != null)
-          '${resolveName(context, _ref(f))} ${row[f.key]}',
-    ].join(', ');
+    final summary = widget.rowSummaries[id];
+    final label = summary == null
+        ? [
+            for (final f in widget.panel.fields)
+              if (row[f.key] != null)
+                '${resolveName(context, _ref(f))} ${row[f.key]}',
+          ].join(', ')
+        : '${row['n'] ?? row['name'] ?? id}, ${summary.topSemantics}, '
+              '${row['c'] ?? ''}, ${summary.bottomSemantics}';
     return UxAction(
       key: ValueKey(('row', id)),
       target: _path(id),
@@ -153,6 +160,11 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
       );
     }
 
+    if (widget.resolution.mode == jux.CollectionViewMode.list &&
+        widget.rowSummaries.isNotEmpty) {
+      return _buildTableCards();
+    }
+
     // Render based on resolved mode
     return switch (widget.resolution.mode) {
       jux.CollectionViewMode.list => SingleChildScrollView(
@@ -168,6 +180,112 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
       _ => _buildListView(), // fallback
     };
   }
+
+  Widget _cardValue(String value, String semantics) => Tooltip(
+    message: semantics,
+    child: Semantics(
+      label: semantics,
+      child: Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.end,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ),
+  );
+
+  Widget _buildTableCards() => ListView.builder(
+    physics: _verticalPhysics,
+    padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+    itemCount: widget.rows.length,
+    itemBuilder: (context, index) {
+      final row = widget.rows[index];
+      final id = row['i'] as Object;
+      final name = row['n']?.toString() ?? row['name']?.toString() ?? '$id';
+      final code = row['c']?.toString() ?? '';
+      final summary =
+          widget.rowSummaries[id] ??
+          const CollectionRowSummary(
+            topTrailing: '—',
+            topSemantics: 'Column count unavailable',
+            bottomTrailing: '—',
+            bottomSemantics: 'ID type unknown',
+          );
+      final selected = widget.selectedId == id;
+      final colors = Theme.of(context).colorScheme;
+      return _row(
+        row,
+        Card(
+          key: ValueKey(id),
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          color: selected ? colors.secondaryContainer : colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: selected ? colors.primary : colors.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => widget.onSelectRow(id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _cardValue(
+                          summary.topTrailing,
+                          summary.topSemantics,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          code,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                fontFamily: 'monospace',
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _cardValue(
+                          summary.bottomTrailing,
+                          summary.bottomSemantics,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   Widget _buildListView() {
     final collectionView = widget.legacy ? null : widget.panel.collectionView;

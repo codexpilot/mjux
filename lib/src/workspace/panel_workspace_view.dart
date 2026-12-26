@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:jcore/jux.dart';
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../control/change_password.dart';
 import '../layout/bar_layout.dart';
@@ -16,6 +17,8 @@ import 'dock_geometry.dart';
 import 'dock_placement.dart';
 import 'workspace.dart' show confirmDiscard;
 import 'workspace_layout_preferences.dart';
+
+typedef _WorkspacePresentation = ({String layout, String mode});
 
 /// Signed-in record workspace. A layout change rearranges the retained
 /// placements. Only destination activation and explicit commands request data.
@@ -36,7 +39,12 @@ class PanelWorkspaceView extends StatefulWidget {
 }
 
 class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
+  static const double _statusBarHeight = 44;
   late final AppLifecycleListener _lifecycle;
+  final _presentation = ValueNotifier<_WorkspacePresentation>((
+    layout: 'L1',
+    mode: 'Default',
+  ));
   DomainPanelSession get session => widget.session;
   PanelLayoutPreferences get prefs => widget.preferences.panels;
 
@@ -54,6 +62,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _presentation.dispose();
     super.dispose();
   }
 
@@ -120,6 +129,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
           drawer: _navigation(),
           body: AdaptiveWorkspaceRenderer(
             bar: session.document.workspace.bar,
+            fabBottomInset: _statusBarHeight,
             preferenceController: widget.preferences,
             onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
             onGlobalActionsPressed: () =>
@@ -140,10 +150,16 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
             layout: (geometry, size, settings, _, _) {
               _settings = settings;
               final placement = geometry.resolvedPlacement;
+              final panelBounds = Rect.fromLTRB(
+                geometry.surfaceBounds.left,
+                geometry.surfaceBounds.top,
+                geometry.surfaceBounds.right,
+                geometry.surfaceBounds.bottom - _statusBarHeight,
+              );
               return Stack(
                 children: [
                   Positioned.fromRect(
-                    rect: geometry.surfaceBounds,
+                    rect: panelBounds,
                     child: Padding(
                       padding: geometry.panelInsets,
                       child: Builder(
@@ -180,6 +196,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                                           ConnectionState.waiting,
                                   preferences: prefs,
                                   active: session.active == editor,
+                                  onPresentationChanged: _setPresentation,
                                 ),
                             ],
                           );
@@ -192,6 +209,19 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                       rect: geometry.dockBounds,
                       child: _dock(geometry),
                     ),
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      geometry.surfaceBounds.left,
+                      panelBounds.bottom,
+                      geometry.surfaceBounds.right,
+                      geometry.surfaceBounds.bottom,
+                    ),
+                    child: _WorkspaceStatusBar(
+                      app: widget.app,
+                      session: session,
+                      presentation: _presentation,
+                    ),
+                  ),
                 ],
               );
             },
@@ -254,6 +284,12 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
       ),
     );
   }
+
+  void _setPresentation(_WorkspacePresentation presentation) {
+    if (_presentation.value != presentation) {
+      _presentation.value = presentation;
+    }
+  }
 }
 
 class _Surface extends StatefulWidget {
@@ -266,12 +302,14 @@ class _Surface extends StatefulWidget {
     required this.ready,
     required this.preferences,
     required this.active,
+    required this.onPresentationChanged,
   });
   final RecordPanels editor;
   final int bars;
   final bool keyboard, ready, active;
   final PanelLayoutPreferences preferences;
   final DockGeometry geometry;
+  final ValueChanged<_WorkspacePresentation> onPresentationChanged;
   @override
   State<_Surface> createState() => _SurfaceState();
 }
@@ -307,6 +345,7 @@ class _SurfaceState extends State<_Surface> {
           widget.geometry.resolvedPlacement.isSide &&
               widget.keyboard &&
               widget.geometry.surfaceBounds.height -
+                      _PanelWorkspaceViewState._statusBarHeight -
                       widget.geometry.panelInsets.vertical >=
                   _stack(l)!.minimumHeight);
 
@@ -319,15 +358,27 @@ class _SurfaceState extends State<_Surface> {
           children: [
             const ListTile(title: Text('Layout')),
             for (final code in surface.userLayouts)
-              ListTile(
-                key: ValueKey('choose-$code'),
-                title: Text(code),
-                leading: Icon(
-                  code == 'L4' ? Icons.view_quilt_outlined : Icons.crop_square,
-                ),
-                enabled: _fits(surface.layouts[code]!),
-                selected: _layout.code == code,
-                onTap: () => Navigator.pop(context, code),
+              Builder(
+                builder: (context) {
+                  final available = _fits(surface.layouts[code]!);
+                  return ListTile(
+                    key: ValueKey('choose-$code'),
+                    title: Text(code == 'L4' ? 'Workspace · L4' : 'Focus · L1'),
+                    subtitle: available || code != 'L4'
+                        ? null
+                        : const Text(
+                            'Unavailable at the current window size or dock mode.',
+                          ),
+                    leading: Icon(
+                      code == 'L4'
+                          ? Icons.view_quilt_outlined
+                          : Icons.crop_square,
+                    ),
+                    enabled: available,
+                    selected: _layout.code == code,
+                    onTap: () => Navigator.pop(context, code),
+                  );
+                },
               ),
           ],
         ),
@@ -370,9 +421,27 @@ class _SurfaceState extends State<_Surface> {
         _threshold = threshold;
         _modes.clear();
       }
+      _reportPresentation(layout);
       return _panels(layout);
     },
   );
+
+  void _reportPresentation(PanelArrangement layout) {
+    if (!widget.active) return;
+    final panel =
+        owner.activePanel ?? owner.recentPanels.firstOrNull ?? 'collection';
+    final mode =
+        _modes[panel] ??
+        layout.modes(widget.bars)[panel] ??
+        PanelMode.defaultMode;
+    final presentation = (
+      layout: layout.code,
+      mode: mode == PanelMode.special ? 'Special' : 'Default',
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active) widget.onPresentationChanged(presentation);
+    });
+  }
 
   Widget _panels(PanelArrangement layout) {
     final recent = owner.recentPanels
@@ -397,10 +466,6 @@ class _SurfaceState extends State<_Surface> {
     Widget panel(String slot, String key) {
       final p = defs[key]!;
       final mode = modes[key]!;
-      final options = [
-        for (final option in layout.slots[slot] ?? const <String>[])
-          if (option != 'form' || owner.currentVisit != null) defs[option]!,
-      ];
       final back =
           key == active &&
           caller != null &&
@@ -417,8 +482,10 @@ class _SurfaceState extends State<_Surface> {
             font: geometry.titleFontSize ?? 16,
             toolbar: geometry.toolbarHeight,
           ),
-          options,
+          const [],
           editor.reveal,
+          changeLayout: showLayouts,
+          pendingChoices: owner.typeChoices,
           corners: EdgeInsets.only(
             left: slot == first ? corners.left : 0,
             right: slot == last ? corners.right : 0,
@@ -431,7 +498,7 @@ class _SurfaceState extends State<_Surface> {
           visible[slot],
           mode,
         ),
-        project: (_) => _project(p, mode, back),
+        project: (_) => _project(p, mode, back, layout.code),
         dispatch: (_, action) {
           if (widget.active && visible[slot] == key) {
             unawaited(
@@ -492,7 +559,12 @@ class _SurfaceState extends State<_Surface> {
     );
   }
 
-  PanelView _project(PanelPlacementDef p, PanelMode mode, bool back) {
+  PanelView _project(
+    PanelPlacementDef p,
+    PanelMode mode,
+    bool back,
+    String layout,
+  ) {
     final key = p.key;
     final form = key == 'form';
     final input = editor.inputs(p);
@@ -535,13 +607,133 @@ class _SurfaceState extends State<_Surface> {
       conflicts: form ? owner.conflicts : const {},
       recovery: null,
       rows: rows,
+      rowSummaries: key == 'collection' && editor.model == 'tablex'
+          ? _tableCardSummaries(rows)
+          : const {},
       record: form
           ? input['draft'] as Map<String, dynamic>?
           : key == 'inspection'
           ? owner.selectedRecord
           : null,
-      choices: form ? editor.choices : const {},
-      permitted: (event) => event != 'back' || back,
+      choices: form
+          ? editor.choices
+          : {
+              for (final e in p.content.choices.entries)
+                e.key: editor.session.catalogs[e.value.group]!,
+            },
+      permitted: (event) =>
+          (event != 'back' || back) &&
+          (!surface.transitions.containsKey((key, event)) ||
+              surface.transition(key, event, layout) != null),
+    );
+  }
+
+  Map<Object, CollectionRowSummary> _tableCardSummaries(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final fields = editor.form.definition.fields;
+    final typeSet = fields
+        .where((field) => field.key == 'ttx')
+        .firstOrNull
+        ?.resolvedDimensionSet;
+    final formatAxis = typeSet?.axes
+        .where((axis) => axis.key == 'format')
+        .firstOrNull;
+    final labels = {
+      if (formatAxis != null)
+        for (final option in formatAxis.options) option.key: option.label,
+    };
+    final active = editor.session.catalogs[typeSet?.typexGroup];
+    final formats = <BigInt, String?>{};
+    if (typeSet != null && active != null) {
+      for (final type in typeSet.rows) {
+        final id = BigInt.from(type.i);
+        if (active.containsKey(id)) {
+          formats[id] = labels[type.values['format']];
+        }
+      }
+    }
+    final counts = editor.session.tableColumnCounts;
+    return {
+      for (final row in rows)
+        if (row['i'] case final Object id)
+          id: _tableCardSummary(
+            counts == null ? null : counts[id.toString()] ?? 0,
+            formats[row['ttx']],
+          ),
+    };
+  }
+
+  CollectionRowSummary _tableCardSummary(int? count, String? typeLabel) {
+    final countText = count == null
+        ? '—'
+        : '$count column${count == 1 ? '' : 's'}';
+    final countSemantics = count != null
+        ? countText
+        : editor.session.tableColumnCountsLoading
+        ? 'Column count is loading'
+        : 'Column count is unavailable';
+    return CollectionRowSummary(
+      topTrailing: countText,
+      topSemantics: countSemantics,
+      bottomTrailing: typeLabel ?? '—',
+      bottomSemantics: typeLabel ?? 'ID type unknown',
+    );
+  }
+}
+
+class _WorkspaceStatusBar extends StatelessWidget {
+  const _WorkspaceStatusBar({
+    required this.app,
+    required this.session,
+    required this.presentation,
+  });
+
+  final JuxAppController app;
+  final DomainPanelSession session;
+  final ValueListenable<_WorkspacePresentation> presentation;
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = session.active;
+    return StateRenderer<SurfaceController>(
+      key: ValueKey(editor.owner.handle),
+      router: session.router,
+      handle: editor.owner.handle,
+      builder: (context, owner) => ValueListenableBuilder(
+        valueListenable: presentation,
+        builder: (context, _WorkspacePresentation value, _) {
+          final state = owner.isSaving
+              ? 'Saving'
+              : owner.hasChanges
+              ? 'Unsaved changes'
+              : owner.currentVisit != null
+              ? 'Editing'
+              : 'Saved';
+          final domain = app.selectedDomainName ?? 'Working domain';
+          final layout = value.layout == 'L4' ? 'Workspace · L4' : 'Focus · L1';
+          return Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  identifier: 'workspace-status',
+                  child: Text(
+                    '$state  ·  $domain  ·  $layout  ·  ${value.mode}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

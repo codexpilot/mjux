@@ -3,6 +3,19 @@ import 'package:jcore/jux.dart';
 
 import 'renderer.dart';
 
+/// The two trailing values shown on the TableX collection cards.
+final class CollectionRowSummary {
+  const CollectionRowSummary({
+    required this.topTrailing,
+    required this.topSemantics,
+    required this.bottomTrailing,
+    required this.bottomSemantics,
+  });
+
+  final String topTrailing, topSemantics;
+  final String bottomTrailing, bottomSemantics;
+}
+
 abstract interface class AbstractRenderer<TState> {
   Widget render(
     BuildContext context,
@@ -87,6 +100,7 @@ final class PanelView {
     required Map<String, FieldConflict> conflicts,
     required this.recovery,
     required List<Map<String, dynamic>> rows,
+    Map<Object, CollectionRowSummary> rowSummaries = const {},
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,
     required bool Function(String) permitted,
@@ -110,6 +124,7 @@ final class PanelView {
        rows = List.unmodifiable(
          rows.map((r) => Map<String, dynamic>.unmodifiable(r)),
        ),
+       rowSummaries = Map.unmodifiable(rowSummaries),
        record = record == null ? null : Map.unmodifiable(record),
        choices = Map.unmodifiable({
          for (final e in choices.entries)
@@ -132,6 +147,7 @@ final class PanelView {
   bool canInvoke(String name) =>
       _enabled.contains(name) && actions.any((c) => c.key == name);
   final List<Map<String, dynamic>> rows;
+  final Map<Object, CollectionRowSummary> rowSummaries;
   final Map<String, dynamic>? record;
   final Map<String, Map<Object, String>> choices;
   final Object? selectedId, parentId;

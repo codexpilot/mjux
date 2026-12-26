@@ -23,6 +23,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
     required this.accountButton,
     required this.onGlobalActionsPressed,
     this.showFAB = true,
+    this.fabBottomInset = 0.0,
     this.bar,
     this.loadLayoutDefaults,
     this.layoutPreferences,
@@ -41,6 +42,7 @@ class AdaptiveWorkspaceRenderer extends StatefulWidget {
   final VoidCallback onNavigationPressed;
   final VoidCallback onGlobalActionsPressed;
   final bool showFAB;
+  final double fabBottomInset;
   final WorkspaceBar? bar;
   final WorkspaceLayoutDefaultsLoader? loadLayoutDefaults;
   final Map<String, Object?>? layoutPreferences;
@@ -392,6 +394,7 @@ class _AdaptiveWorkspaceRendererState extends State<AdaptiveWorkspaceRenderer> {
         displayFeatures: displayFeatures,
         keyboardInset: keyboardInset,
         showFAB: widget.showFAB,
+        fabBottomInset: widget.fabBottomInset,
       );
     },
   );

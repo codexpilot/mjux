@@ -58,6 +58,7 @@ class NativeWorkspaceShell extends StatelessWidget {
     this.buttons,
     this.buttonSettings,
     this.keyboardInset = 0.0,
+    this.fabBottomInset = 0.0,
   }) : assert(
          (accountButton == null) != (onAccountPressed == null),
          'Provide an account button or its callback.',
@@ -89,6 +90,9 @@ class NativeWorkspaceShell extends StatelessWidget {
 
   /// Keyboard inset from bottom (viewInsets.bottom).
   final double keyboardInset;
+
+  /// Extra bottom clearance reserved below the FAB inside [surfaceBounds].
+  final double fabBottomInset;
   final WorkspaceButtonBounds? buttons;
   final WorkspaceLayoutDefaults? buttonSettings;
 
@@ -131,7 +135,7 @@ class NativeWorkspaceShell extends StatelessWidget {
         workspace,
         if (showFAB && resolved.fab != null)
           Positioned.fromRect(
-            rect: resolved.fab!,
+            rect: resolved.fab!.shift(Offset(0, -fabBottomInset)),
             child: _GlobalActionButton(
               onPressed: onGlobalActionsPressed,
               visualSize: buttonSettings?.fab.sizeDp ?? 56,

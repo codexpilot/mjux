@@ -305,6 +305,33 @@ void main() {
       expect(find.byType(UniversalFloatingButton), findsNWidgets(2));
     });
 
+    testWidgets('keeps the global action button above a reserved footer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NativeWorkspaceShell(
+            workspace: const SizedBox.expand(),
+            surfaceBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            controlBounds: const Rect.fromLTWH(0, 0, 800, 600),
+            safeInsets: EdgeInsets.zero,
+            onNavigationPressed: () {},
+            onAccountPressed: () {},
+            onGlobalActionsPressed: () {},
+            buttons: (
+              menu: Rect.zero,
+              account: Rect.zero,
+              fab: const Rect.fromLTWH(720, 520, 56, 56),
+            ),
+            fabBottomInset: 44,
+          ),
+        ),
+      );
+
+      expect(tester.getRect(find.bySemanticsLabel('Global actions')).top, 476);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('universal buttons persist across dock changes', (
       tester,
     ) async {
@@ -496,9 +523,7 @@ void main() {
       expect(trailingSizedBox.width, 0);
     });
 
-    testWidgets('auto-sizes toolbar height', (
-      tester,
-    ) async {
+    testWidgets('auto-sizes toolbar height', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: PanelScaffold(

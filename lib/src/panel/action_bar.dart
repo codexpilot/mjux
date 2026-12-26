@@ -8,6 +8,8 @@ import '../renderer/panel_renderer.dart';
 
 IconData _icon(ActionXIcon icon) => switch (icon) {
   ActionXIcon.refresh => Icons.refresh,
+  ActionXIcon.related => Icons.view_list_outlined,
+  ActionXIcon.rules => Icons.rule,
   ActionXIcon.add => Icons.add,
   ActionXIcon.back => Icons.arrow_back,
   ActionXIcon.edit => Icons.edit_outlined,
