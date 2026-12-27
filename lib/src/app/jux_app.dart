@@ -663,6 +663,21 @@ class _SignInPageState extends State<_SignInPage> {
     final ready = widget.stage == JuxAppStage.ready;
     final root = UxBindingScope.of(context).target;
     final failed = widget.stage == JuxAppStage.syncFailed;
+    final serverLabel = resolveSharedMessage(
+      context,
+      'auth.server',
+      fallback: 'Server URL',
+    );
+    final usernameLabel = resolveSharedMessage(
+      context,
+      'auth.username',
+      fallback: 'Username',
+    );
+    final passwordLabel = resolveSharedMessage(
+      context,
+      'auth.password',
+      fallback: 'Password',
+    );
     final label = switch (widget.stage) {
       JuxAppStage.ready => resolveSharedMessage(
         context,
@@ -720,18 +735,16 @@ class _SignInPageState extends State<_SignInPage> {
                   if (widget.server != null) ...[
                     UxNativeControl(
                       target: root.append(['auth', 'server']),
-                      child: TextField(
-                        controller: _serverController,
-                        enabled: ready,
-                        keyboardType: TextInputType.url,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: resolveSharedMessage(
-                            context,
-                            'auth.server',
-                            fallback: 'Server URL',
+                      child: MergeSemantics(
+                        child: TextField(
+                          controller: _serverController,
+                          enabled: ready,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: serverLabel,
+                            border: const OutlineInputBorder(),
                           ),
-                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -739,38 +752,34 @@ class _SignInPageState extends State<_SignInPage> {
                   ],
                   UxNativeControl(
                     target: root.append(['auth', 'username']),
-                    child: TextField(
-                      controller: _usernameController,
-                      autofillHints: const [AutofillHints.username],
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: resolveSharedMessage(
-                          context,
-                          'auth.username',
-                          fallback: 'Username',
+                    child: MergeSemantics(
+                      child: TextField(
+                        controller: _usernameController,
+                        autofillHints: const [AutofillHints.username],
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: usernameLabel,
+                          border: const OutlineInputBorder(),
                         ),
-                        border: const OutlineInputBorder(),
+                        enabled: ready,
                       ),
-                      enabled: ready,
                     ),
                   ),
                   const SizedBox(height: 16),
                   UxNativeControl(
                     target: root.append(['auth', 'password']),
-                    child: TextField(
-                      controller: _passwordController,
-                      autofillHints: const [AutofillHints.password],
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: resolveSharedMessage(
-                          context,
-                          'auth.password',
-                          fallback: 'Password',
+                    child: MergeSemantics(
+                      child: TextField(
+                        controller: _passwordController,
+                        autofillHints: const [AutofillHints.password],
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: passwordLabel,
+                          border: const OutlineInputBorder(),
                         ),
-                        border: const OutlineInputBorder(),
+                        enabled: ready,
+                        onSubmitted: ready ? (_) => _submit() : null,
                       ),
-                      enabled: ready,
-                      onSubmitted: ready ? (_) => _submit() : null,
                     ),
                   ),
                   if (widget.error case final error?)
