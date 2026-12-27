@@ -1,6 +1,7 @@
-import 'dart:convert';
+import 'dart:convert' show base64Url, utf8;
 
 import 'package:flutter/foundation.dart';
+import 'package:jcore/processing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'workspace_layout_defaults.dart';
@@ -19,7 +20,7 @@ extension WorkspacePreferenceKeys on WorkspacePreferenceScope {
   };
 
   String get storageKey =>
-      'mjux.workspace.v1.${base64Url.encode(utf8.encode(jsonEncode(metadata)))}';
+      'mjux.workspace.v1.${base64Url.encode(utf8.encode(encodeJson(metadata)))}';
 }
 
 typedef WorkspaceOverrides = Map<String, Map<String, Object?>>;
@@ -189,7 +190,7 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
           try {
             if (stored is String) {
               loaded =
-                  _decode(jsonDecode(stored), requireScope: true) ?? loaded;
+                  _decode(decodeJson(stored), requireScope: true) ?? loaded;
             }
           } on FormatException {
             // Keep the initial fallback until the next explicit save.
@@ -238,7 +239,7 @@ class WorkspaceLayoutPreferences extends ChangeNotifier {
       await _writeLegacy(prefs, values);
       return;
     }
-    final json = jsonEncode({
+    final json = encodeJson({
       'schemaVersion': 1,
       'scope': scope!.metadata,
       'legacyMigrated': true,
@@ -377,7 +378,7 @@ class PanelLayoutPreferences extends ChangeNotifier {
         if (stored is! String) {
           throw const FormatException('Invalid Panel sizes');
         }
-        final decoded = jsonDecode(stored);
+        final decoded = decodeJson(stored);
         if (decoded is! Map<String, dynamic> ||
             decoded['schemaVersion'] != 1 ||
             decoded['scope'] is! Map<String, dynamic> ||
@@ -462,7 +463,7 @@ class PanelLayoutPreferences extends ChangeNotifier {
   Future<void> _save() async {
     final key = _storageKey;
     if (key == null) return;
-    final document = jsonEncode({
+    final document = encodeJson({
       'schemaVersion': 1,
       'scope': scope!.metadata,
       'surfaces': _weights,

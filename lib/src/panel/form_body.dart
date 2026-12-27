@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:jcore/jux.dart' as jux;
 import 'package:jcore/data.dart' show DataTypeRegistry, Numeric;
 import 'package:jcore/metax.dart';
+import 'package:jcore/processing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../layout/bar_layout.dart';
@@ -446,15 +445,6 @@ int? _selectorInt(Object? value) => switch (value) {
   _ => null,
 };
 
-String _encodeJsonValue(Object? value) {
-  if (value is BigInt) return value.toString();
-  if (value is List) return '[${value.map(_encodeJsonValue).join(',')}]';
-  if (value is Map<String, dynamic>) {
-    return '{${value.entries.map((entry) => '${jsonEncode(entry.key)}:${_encodeJsonValue(entry.value)}').join(',')}}';
-  }
-  return jsonEncode(value);
-}
-
 class _Input extends StatefulWidget {
   const _Input({
     required this.field,
@@ -477,7 +467,7 @@ class _InputState extends State<_Input> {
     if (value == null) return '';
     if (widget.field.control == 'json_array' ||
         widget.field.control == 'json_object') {
-      return _encodeJsonValue(value);
+      return encodeJson(value);
     }
     return value.toString();
   }
@@ -521,7 +511,7 @@ class _InputState extends State<_Input> {
               ? (value: null, error: null)
               : (value: null, error: 'validation.enterValidJson');
         }
-        final value = jsonDecode(input);
+        final value = decodeJson(input);
         if (widget.field.control == 'json_array' &&
             (value is! List ||
                 value.any((item) => item is! int || item <= 0))) {

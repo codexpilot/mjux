@@ -1,7 +1,7 @@
 import 'dart:collection';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:jcore/processing.dart';
 
 /// Requested Surface layouts, keyed by inclusive whole-Bar minimums.
 ///
@@ -51,7 +51,7 @@ final class SurfaceLayoutDefaults {
     } else {
       for (final name in const ['compact', 'medium', 'full', 'ultra']) {
         final path = 'packages/mjux/assets/layouts/$name.json';
-        final json = jsonDecode(await (bundle ?? rootBundle).loadString(path));
+        final json = decodeJson(await (bundle ?? rootBundle).loadString(path));
         if (json
             case {
               'schemaVersion': 1,
