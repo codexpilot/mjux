@@ -1,6 +1,7 @@
 import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../control/data_type_field.dart';
 import '../control/dimensional_selector.dart';
 import '../layout/bar_layout.dart';
 import '../localization/message_resolver.dart';
@@ -613,8 +614,16 @@ class _FormBody extends AbstractPanelBody {
                 ),
             ],
           ),
+          'datatypex' => DataTypeField(
+            choices: choices!,
+            value: value,
+            focusNode: focus,
+            decoration: decoration,
+            onChanged: view.saving
+                ? null
+                : (id) => emit(FieldChanged(field.key, id)),
+          ),
           'typex_selector' ||
-          'datatypex' ||
           'parent_table' ||
           'parent_model' => DropdownButtonFormField<Object>(
             focusNode: focus,
