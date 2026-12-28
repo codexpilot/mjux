@@ -26,6 +26,8 @@ void main() {
     required String surfaceKey,
     required Map<String, Widget> panels,
     String? activeSlot,
+    String? activePanelIdentity,
+    ValueChanged<String>? onPanelActivated,
     bool majorOnLeading = true,
     Map<String, int> minimumColumns = const {},
     Map<String, SurfaceColumnWidth> columnWidths = const {},
@@ -42,6 +44,8 @@ void main() {
       surfaceKey: surfaceKey,
       panels: panels,
       activeSlot: activeSlot,
+      activePanelIdentity: activePanelIdentity,
+      onPanelActivated: onPanelActivated,
       majorOnLeading: majorOnLeading,
       minimumColumns: minimumColumns,
       columnWidths: columnWidths,
@@ -152,6 +156,101 @@ void main() {
     expect(tester.getSize(panel('first')).width, 450);
     expect(tester.getSize(panel('second')).width, 450);
     expect(tester.getTopLeft(panel('second')).dx, 450);
+  });
+
+  testWidgets('the focused editor survives adding and removing an outline', (
+    tester,
+  ) async {
+    Future<void> show({required bool single}) async {
+      final slot = single ? 'primary' : 'second';
+      await tester.pumpWidget(
+        host(
+          800,
+          500,
+          surfaceLayout(
+            layout: single
+                ? SurfaceLayoutKind.single
+                : SurfaceLayoutKind.dualEqual,
+            surfaceKey: 'editor',
+            panels: {
+              if (!single) 'first': const SizedBox.expand(),
+              slot: const TextField(),
+            },
+            panelIdentities: {if (!single) 'first': 'list', slot: 'form'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(single: false);
+    final editor = find.byType(EditableText);
+    await tester.enterText(editor, 'unsaved');
+    final state = tester.state<EditableTextState>(editor);
+    for (final single in [true, false]) {
+      await show(single: single);
+      expect(tester.state(editor), same(state));
+      expect(state.widget.focusNode.hasFocus, isTrue);
+      expect(state.widget.controller.text, 'unsaved');
+    }
+  });
+
+  testWidgets('focused Panel stays active and wins compact fallback', (
+    tester,
+  ) async {
+    final secondFocus = FocusNode();
+    addTearDown(secondFocus.dispose);
+    const fieldKey = ValueKey('active-panel-field');
+    var width = 900.0;
+    var active = 'first';
+    late StateSetter update;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return SizedBox(
+                width: width,
+                height: 500,
+                child: surfaceLayout(
+                  layout: SurfaceLayoutKind.dualEqual,
+                  surfaceKey: 'active-fallback',
+                  activeSlot: active == 'second' ? 'second' : 'first',
+                  activePanelIdentity: active,
+                  onPanelActivated: (identity) =>
+                      setState(() => active = identity),
+                  panelIdentities: const {'first': 'first', 'second': 'second'},
+                  panels: {
+                    'first': const SizedBox.expand(
+                      key: ValueKey('panel-first'),
+                    ),
+                    'second': TextField(key: fieldKey, focusNode: secondFocus),
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(fieldKey));
+    await tester.pumpAndSettle();
+    expect(active, 'second');
+    expect(secondFocus.hasFocus, isTrue);
+
+    update(() => width = 300);
+    await tester.pumpAndSettle();
+    expect(find.byKey(fieldKey), findsOneWidget);
+    expect(find.byKey(const ValueKey('panel-first')), findsNothing);
+    expect(secondFocus.hasFocus, isTrue);
+
+    update(() => width = 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(fieldKey), findsOneWidget);
+    expect(secondFocus.hasFocus, isTrue);
+    expect(active, 'second');
   });
 
   testWidgets('every multi-Panel layout has a two dp shared boundary', (

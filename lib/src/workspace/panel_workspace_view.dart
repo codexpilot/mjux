@@ -451,9 +451,18 @@ class _SurfaceState extends State<_Surface> {
   }
 
   Widget _panels(PanelArrangement layout) {
-    final recent = owner.recentPanels
-        .where((key) => key != 'form' || owner.currentVisit != null)
-        .toList();
+    final defs = surface.placements;
+    bool available(String key) =>
+        defs.containsKey(key) && (key != 'form' || owner.currentVisit != null);
+    final navigationRecent = owner.recentPanels.where(available).toList();
+    final current = owner.activePanel;
+    final active = current != null && available(current)
+        ? current
+        : navigationRecent.firstOrNull;
+    final recent = [
+      ?active,
+      ...navigationRecent.where((key) => key != active),
+    ];
     final visible = layout.visible(recent);
     final geometry = widget.geometry;
     final columns = layout.geometry.columns;
@@ -462,15 +471,17 @@ class _SurfaceState extends State<_Surface> {
     final first = (rtl ? columns.last : columns.first).slots.first.key;
     final last = (rtl ? columns.first : columns.last).slots.first.key;
     final corners = geometry.cornerReservations;
-    final defs = surface.placements;
     final slots = {
       ...visible,
       for (final key in defs.keys)
         if (!visible.containsValue(key)) 'parked-$key': key,
     };
+    final activeSlot = visible.entries
+        .where((entry) => entry.value == active)
+        .map((entry) => entry.key)
+        .firstOrNull;
     final modes = {...layout.modes(widget.bars), ..._modes};
-    final active = recent.firstOrNull;
-    final caller = recent.skip(1).firstOrNull;
+    final caller = navigationRecent.where((key) => key != active).firstOrNull;
     Widget panel(String slot, String key) {
       final p = defs[key]!;
       final mode = modes[key]!;
@@ -559,6 +570,14 @@ class _SurfaceState extends State<_Surface> {
     return JuxSurfaceLayout(
       surfaceKey: surface.key,
       layout: layout.geometry.kind,
+      activeSlot: activeSlot,
+      activePanelIdentity: active,
+      allowPanelFocus: widget.active,
+      onPanelActivated: (key) {
+        if (widget.active && visible.containsValue(key)) {
+          owner.activatePanel(key);
+        }
+      },
       splitScope: '${surface.key}.${layout.code}',
       allowColumnResize: layout.resizeColumns,
       columnWidths: {

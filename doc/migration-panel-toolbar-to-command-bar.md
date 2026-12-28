@@ -1,390 +1,111 @@
 # PanelToolbar to PanelCommandBar Migration Guide
 
-**Last Updated:** 2026-12-22  
-**Target:** mjux 1.x → D17A responsive architecture
+**Last updated:** 2026-12-27
+**Target:** MJUX 1.x
 
----
+## Migration
 
-## Overview
-
-PanelToolbar has been removed and replaced with `PanelCommandBar.fromCommands()` factory method. This guide explains the migration path, behavioral changes, and when to use each pattern.
-
-## Quick Migration
-
-### Before (PanelToolbar)
-```dart
-PanelToolbar(
-  panelKey: key,
-  height: 50,              // ❌ Removed - auto-sized responsively
-  sections: sections,      // ❌ Removed - auto-layout
-  commands: commands,      // ✅ Maps directly
-  onCommand: handler,      // ✅ Maps directly
-  showBack: true,          // ✅ Maps directly
-  onBack: backHandler,     // ✅ Maps directly
-  isEnabled: enabledFn,    // ✅ Maps directly
-)
-```
-
-### After (PanelCommandBar.fromCommands)
-```dart
-PanelCommandBar.fromCommands(
-  panelKey: key,
-  commands: commands,
-  onCommand: handler,
-  showBack: true,
-  onBack: backHandler,
-  isEnabled: enabledFn,
-)
-```
-
-## Parameter Mapping
-
-| PanelToolbar | PanelCommandBar.fromCommands | Notes |
-|--------------|------------------------------|-------|
-| `panelKey` | `panelKey` | ✅ Direct mapping |
-| `height` | ❌ Removed | Auto-sized responsively |
-| `sections` | ❌ Removed | Auto-layout via ResponsiveCommandBar |
-| `commands` | `commands` | ✅ Direct mapping |
-| `onCommand` | `onCommand` | ✅ Direct mapping |
-| `showBack` | `showBack` | ✅ Direct mapping |
-| `onBack` | `onBack` | ✅ Direct mapping |
-| `isEnabled` | `isEnabled` | ✅ Direct mapping |
-| `viewSelector` | `viewSelector` | ✅ Direct mapping |
-| `selectedView` | `selectedView` | ✅ Direct mapping |
-| `onViewChange` | `onViewChange` | ✅ Direct mapping |
-| `enabled` | `enabled` | ✅ Direct mapping |
-
-## Behavioral Changes
-
-### 1. Height Behavior
-
-**Old (PanelToolbar):**
-- Fixed `height: 50` parameter
-- Always reserves 50px even when empty
-- Requires explicit height specification
-
-**New (PanelCommandBar.fromCommands):**
-- Responsive auto-sizing via `LayoutBuilder`
-- Returns `SizedBox.shrink()` (0px) when empty
-- Adapts to available width with priority-based overflow
-
-### 2. Layout System
-
-**Old (PanelToolbar):**
-- Manual sections layout via `sections` parameter
-- Static left/center/right positioning
-- No automatic overflow handling
-
-**New (PanelCommandBar.fromCommands):**
-- D17A responsive layout via `ResponsiveCommandBar`
-- Priority-based command placement (primary/overflow)
-- Automatic overflow menu for narrow widths
-
-### 3. Collection View Selector
-
-**Both support collection view selectors:**
-```dart
-PanelCommandBar.fromCommands(
-  // ... other params ...
-  viewSelector: CollectionViewSelector(/* ... */),
-  selectedView: 'table',
-  onViewChange: (view) => print('Selected: $view'),
-)
-```
-
-## Architecture: Dual-Mode PanelCommandBar
-
-PanelCommandBar now supports TWO distinct patterns:
-
-### Pattern 1: Direct Commands (New - fromCommands factory)
-**Use when:** You have a command list and simple callback logic
+`PanelToolbar` has been removed. Use `PanelCommandBar.fromCommands` when the
+host owns a list of commands and dispatches them by key:
 
 ```dart
 PanelCommandBar.fromCommands(
-  commands: [
-    CommandDef(id: 'save', label: 'Save'),
-    CommandDef(id: 'delete', label: 'Delete'),
+  panelKey: 'tablex_form',
+  commands: const [
+    CommandDef(command: 'save', label: 'Save'),
+    CommandDef(command: 'cancel', label: 'Cancel'),
   ],
-  onCommand: (command) => _handleCommand(command),
+  onCommand: handleCommand,
+  isEnabled: canInvoke,
 )
 ```
 
-**Examples:** RecordPanel, simple toolbars, action bars
+The direct constructor requires a panel key and command list. It accepts an
+optional Back button, an enabled predicate, and collection view state.
+Collection controls use `collectionView`, `resolution`,
+`currentPreference`, and `onViewPreferenceChanged`. The old
+`viewSelector`, `selectedView`, and `onViewChange` fields are not part of
+the current API.
 
-### Pattern 2: Renderer-Based (Original constructor)
-**Use when:** You need complex view state and custom rendering
+The `PanelCommandBar(view:, emit:)` constructor renders the ActionX commands
+already resolved by a `PanelView`. It lets RecordPanel apply its current
+permissions, validation, save state and event dispatcher. Use this constructor
+when the host already works with that renderer view. Otherwise use
+`fromCommands`.
 
-```dart
-PanelCommandBar(
-  view: PanelView(
-    placement: placement,
-    mode: mode,
-    canRetry: true,
-    enabled: (cmd) => _isEnabled(cmd),
-    conflicts: validationErrors,
-    // ... complex state ...
-  ),
-)
-```
+| Removed PanelToolbar option | Current approach |
+| --- | --- |
+| `height` | The command row reserves 48 dp when it has commands or a collection selector. |
+| `sections` | The command bar measures labels and arranges commands for available width. |
+| `commands` | Supply `CommandDef(command:, label:)` values to `fromCommands`. |
+| `onCommand` | Continue to dispatch using the command string. |
+| `showBack` and `onBack` | Use the optional Back parameters on `fromCommands`. |
+| `enabled` | Supply `isEnabled` and keep authorization checks in the host dispatcher. |
+| Old view selector arguments | Supply `collectionView`, `resolution`, `currentPreference`, and `onViewPreferenceChanged`. |
 
-**Examples:** TableController, complex panels with validation/state
+## Width and command behavior
 
-## Migration Examples
+The row measures resolved labels with `TextPainter`, using current text scale,
+locale and available height. It moves other commands into More first. Back and
+Save stay visible while they fit. Back can use an icon-only button. If the row
+is still too narrow, Save can move into More as well.
 
-### Example 1: RecordPanel (Two Toolbars)
+Direct buttons and overflow items use the same localized text reference and
+Panel command accessibility path. A menu selection checks the supplied enabled
+predicate again before dispatch. Hosts must also enforce authorization in their
+own command handler.
 
-**Before:**
-```dart
-// Form toolbar
-PanelToolbar(
-  panelKey: panelKey,
-  height: 50,
-  sections: sections,
-  commands: formCommands,
-  onCommand: onCommand,
-  viewSelector: viewSelector,
-  selectedView: selectedView,
-  onViewChange: onViewChange,
-)
+When there are no commands and no collection selector, the widget shrinks to
+zero height. With either present, it reserves its 48 dp row. Keep that behavior
+in mind when placing an optional bar inside another layout.
 
-// Collection toolbar  
-PanelToolbar(
-  panelKey: panelKey,
-  height: 50,
-  sections: sections,
-  commands: collectionCommands,
-  onCommand: onCommand,
-  showBack: true,
-  onBack: onBack,
-)
-```
+## Collection mode selector
 
-**After:**
-```dart
-// Form toolbar
-PanelCommandBar.fromCommands(
-  panelKey: panelKey,
-  commands: formCommands,
-  onCommand: onCommand,
-  viewSelector: viewSelector,
-  selectedView: selectedView,
-  onViewChange: onViewChange,
-)
+Provide the view definition, its current layout resolution, the current
+preference and an update callback:
 
-// Collection toolbar
-PanelCommandBar.fromCommands(
-  panelKey: panelKey,
-  commands: collectionCommands,
-  onCommand: onCommand,
-  showBack: true,
-  onBack: onBack,
-)
-```
-
-### Example 2: Custom Toolbar with View Selector
-
-**Before:**
-```dart
-PanelToolbar(
-  panelKey: PageKey.inventory,
-  height: 50,
-  sections: [
-    PanelSection.left,
-    PanelSection.center,
-    PanelSection.right,
-  ],
-  commands: [
-    CommandDef(id: 'add', label: 'Add Item'),
-    CommandDef(id: 'export', label: 'Export'),
-  ],
-  onCommand: (cmd) => _handleCommand(cmd),
-  viewSelector: CollectionViewSelector(
-    views: ['table', 'grid', 'calendar'],
-  ),
-  selectedView: _currentView,
-  onViewChange: (view) => setState(() => _currentView = view),
-)
-```
-
-**After:**
 ```dart
 PanelCommandBar.fromCommands(
-  panelKey: PageKey.inventory,
-  commands: [
-    CommandDef(id: 'add', label: 'Add Item'),
-    CommandDef(id: 'export', label: 'Export'),
-  ],
-  onCommand: (cmd) => _handleCommand(cmd),
-  viewSelector: CollectionViewSelector(
-    views: ['table', 'grid', 'calendar'],
-  ),
-  selectedView: _currentView,
-  onViewChange: (view) => setState(() => _currentView = view),
-)
-```
-
-## Testing Considerations
-
-### Update Test Expectations
-
-Tests expecting fixed 50px height need updates:
-
-**Before:**
-```dart
-expect(find.byType(PanelToolbar), findsOneWidget);
-expect(toolbarSize.height, equals(50.0));
-```
-
-**After:**
-```dart
-expect(find.byType(PanelCommandBar), findsOneWidget);
-// Height is now responsive - either > 0 when has content, or 0 when empty
-expect(toolbarSize.height, greaterThanOrEqualTo(0.0));
-```
-
-### Empty State Behavior
-
-```dart
-// PanelCommandBar with no commands returns SizedBox.shrink()
-final toolbar = PanelCommandBar.fromCommands(
+  panelKey: 'tablex_list',
   commands: const [],
-  onCommand: (_) {},
-);
-
-// Renders as 0px height
-expect(toolbar, isA<SizedBox>());
-expect((toolbar as SizedBox).constraints?.maxHeight, equals(0.0));
-```
-
-## Import Changes
-
-```dart
-// Remove:
-import 'package:mjux/src/panel/panel_toolbar.dart'; // ❌ Deleted
-
-// Use:
-import 'package:mjux/mjux.dart'; // ✅ Exports PanelCommandBar
-// or
-import 'package:mjux/src/panel/panel_command_bar.dart'; // ✅ Direct import
-```
-
-## Decision Tree: Which Pattern to Use?
-
-```
-Do you have a simple command list + callback?
-├─ YES → Use PanelCommandBar.fromCommands()
-│         • RecordPanel
-│         • Simple toolbars
-│         • Action bars
-│
-└─ NO → Need complex view state?
-    ├─ YES → Use PanelCommandBar(view: PanelView(...))
-    │         • TableController
-    │         • Complex panels with validation
-    │         • State-dependent rendering
-    │
-    └─ NO → Start with .fromCommands() and refactor if needed
-```
-
-## Responsive Behavior
-
-PanelCommandBar.fromCommands() uses ResponsiveCommandBar for D17A layout:
-
-### Priority System
-- **Primary commands:** Always visible, left-aligned
-- **Secondary commands:** Move to overflow menu when width constrained
-- **Overflow menu:** Appears automatically when needed
-
-### Width Breakpoints
-The system dynamically calculates available space and shows/hides commands based on:
-- Available width from `LayoutBuilder`
-- Command button widths (measured via `GlobalKey`)
-- View selector width (if present)
-- Back button width (if present)
-
-### Visual Behavior
-```
-Wide screen (>800px):
-[←] [Primary 1] [Primary 2] [Secondary 1] [Secondary 2] [View: ⚡] 
-
-Narrow screen (<500px):
-[←] [Primary 1] [⋮] [View: ⚡]
-     └─ Menu: Secondary commands
-```
-
-## Common Issues
-
-### Issue 1: Layout Overflow
-**Problem:** "RenderFlex overflowed by X pixels"
-
-**Solution:** Wrap in `Flexible` or `Expanded`:
-```dart
-Row(
-  children: [
-    Expanded(
-      child: PanelCommandBar.fromCommands(/* ... */),
-    ),
-  ],
+  onCommand: handleCommand,
+  collectionView: panel.collectionView,
+  resolution: resolution,
+  currentPreference: preference,
+  onViewPreferenceChanged: updatePreference,
 )
 ```
 
-### Issue 2: Empty Toolbar Height
-**Problem:** Toolbar disappears (0px) when commands list is empty
+The selector uses a popup when its slot is narrower than 64 dp for Auto and
+each available collection mode. This keeps every mode reachable on narrow
+screens. At 320 dp with three modes and no commands, the segmented control has
+room to appear.
 
-**Solution:** This is intended behavior. Add a placeholder command or minimum height wrapper:
-```dart
-SizedBox(
-  height: commands.isEmpty ? 50.0 : null,
-  child: PanelCommandBar.fromCommands(
-    commands: commands,
-    onCommand: onCommand,
-  ),
-)
+## Surface layout retention
+
+`JuxSurfaceLayout` wraps a retained Panel with its outline only in multi-Panel
+layouts. The outline stays outside the keyed retained subtree. When a layout
+switches between a single Panel and multiple Panels, the same editor element
+keeps its focus and unsaved text.
+
+## Verification
+
+Run these tests from the MJUX checkout:
+
+```sh
+flutter test --no-pub --reporter expanded test/panel/panel_command_bar_test.dart
+flutter test --no-pub --reporter expanded test/surface_panel_layout_test.dart
+flutter analyze --no-pub
 ```
 
-### Issue 3: View Selector Not Showing
-**Problem:** Collection view selector not visible
-
-**Checklist:**
-1. ✅ `viewSelector` parameter provided?
-2. ✅ `selectedView` matches one of `viewSelector.views`?
-3. ✅ `onViewChange` callback provided?
-
-## Performance Notes
-
-### LayoutBuilder Usage
-- PanelCommandBar.fromCommands() uses `LayoutBuilder` to measure width
-- Rebuilds when width changes
-- Minimal performance impact (layout phase only)
-
-### Command Button Measurement
-- Uses `GlobalKey` to measure rendered button widths
-- Measurement happens once per command set change
-- Results cached for responsive calculations
-
-## Migration Checklist
-
-- [ ] Replace `PanelToolbar` import with `PanelCommandBar`
-- [ ] Remove `height` parameter (now auto-sized)
-- [ ] Remove `sections` parameter (now auto-layout)
-- [ ] Update to `PanelCommandBar.fromCommands()` factory
-- [ ] Remove explicit height from parent widgets if applicable
-- [ ] Update tests to expect responsive heights (not fixed 50px)
-- [ ] Verify empty state behavior (SizedBox.shrink() when no commands)
-- [ ] Test responsive overflow at narrow widths
-- [ ] Verify collection view selector still works
-- [ ] Run `flutter analyze` and fix any warnings
-- [ ] Run `flutter test` and update expectations
-- [ ] Visual verification at multiple screen widths
+TestApp additionally exercises the collection selector and command targets in
+[`semantics_collection_test.dart`](../../aix/testapp/test/semantics_collection_test.dart),
+[`semantics_binding_test.dart`](../../aix/testapp/test/semantics_binding_test.dart),
+and [`semantics_controls_test.dart`](../../aix/testapp/test/semantics_controls_test.dart).
 
 ## References
 
-- **D17A Architecture:** [ResponsiveCommandBar pattern](../lib/src/panel/responsive_command_bar.dart)
-- **PanelCommandBar:** [Implementation](../lib/src/panel/panel_command_bar.dart)
-- **RecordPanel Migration:** See git commit `693529a` for complete example
-
----
-
-**Version:** 1.0  
-**Status:** ✅ Complete migration (PanelToolbar deleted)  
-**Compatibility:** mjux 1.x with D17A responsive architecture
+- [PanelCommandBar implementation](../lib/src/panel/panel_command_bar.dart)
+- [Surface layout implementation](../lib/src/layout/surface_panel_layout.dart)
+- [PanelCommandBar regression test](../test/panel/panel_command_bar_test.dart)
+- [Retained editor regression test](../test/surface_panel_layout_test.dart)

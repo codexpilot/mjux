@@ -7,12 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- Apps can set `JuxApp.signInLogo` to show their own logo above the sign-in title. The blue grid remains the default.
 - Completed the shared JUX message packs for English (`en`), Burmese (`my`), Chinese (`zh`), and Thai (`th`), including the remaining validation, selector, workspace, password, and related-record strings.
 - Added `JuxSurfaceLayout`, which renders all six JCore Surface arrangements and persists independent horizontal and center-stack split weights.
 - Added minimum-fit fallback that shows the active Panel alone while retaining other Panel widget state offstage through width and height changes.
 - Added required, unique host-owned logical identities for Panel and column splitters, preserved local column weights across fallback, retained parked viewport dimensions, and excluded parked Panel controls from focus.
 
 ### Fixed
+- Preserved editor focus and unsaved text when switching between single-Panel and multi-Panel layouts.
+- Restored localized command names, hints and accessibility identifiers on direct buttons and overflow items. Open menus recheck command availability before dispatch.
+- Kept collection mode icons available when the row has room for each option, including at 320 dp with no other commands.
 - Allowed Tab and Shift+Tab to cross visible Panel boundaries and excluded parked controls from keyboard traversal.
 - Cleared stale accessibility geometry when a retained Panel moves to another parent during layout changes.
 - Preserved the last visible viewport, scroll offset and editor state when a parent changes constraints without rebuilding the Surface.

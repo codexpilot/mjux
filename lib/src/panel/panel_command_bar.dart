@@ -2,6 +2,7 @@ import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
+import '../localization/ux_binding.dart';
 import '../renderer/panel_renderer.dart';
 import 'action_bar.dart';
 
@@ -15,12 +16,12 @@ class PanelCommandBar extends StatelessWidget {
     this.resolution,
     this.currentPreference,
     this.onViewPreferenceChanged,
-  })  : _commands = null,
-        _panelKey = null,
-        _onCommand = null,
-        _isEnabled = null,
-        _showBack = false,
-        _onBack = null;
+  }) : _commands = null,
+       _panelKey = null,
+       _onCommand = null,
+       _isEnabled = null,
+       _showBack = false,
+       _onBack = null;
 
   /// Factory for direct command usage (RecordPanel pattern).
   const PanelCommandBar.fromCommands({
@@ -35,12 +36,12 @@ class PanelCommandBar extends StatelessWidget {
     this.resolution,
     this.currentPreference,
     this.onViewPreferenceChanged,
-  })  : view = null,
-        emit = null;
+  }) : view = null,
+       emit = null;
 
   final PanelView? view;
   final ValueChanged<RendererEvent>? emit;
-  
+
   // Direct command mode fields
   final String? _panelKey;
   final List<CommandDef>? _commands;
@@ -48,16 +49,16 @@ class PanelCommandBar extends StatelessWidget {
   final bool Function(String)? _isEnabled;
   final bool _showBack;
   final VoidCallback? _onBack;
-  
+
   /// Optional collection view configuration for view mode selector.
   final CollectionView? collectionView;
-  
+
   /// Current layout resolution for auto mode display.
   final CollectionLayoutResolution? resolution;
-  
+
   /// Current view preference ('auto' or mode integer).
   final Object? currentPreference;
-  
+
   /// Callback when user changes view preference.
   final ValueChanged<Object>? onViewPreferenceChanged;
 
@@ -66,7 +67,7 @@ class PanelCommandBar extends StatelessWidget {
       resolution != null &&
       collectionView!.modes.length > 1 &&
       onViewPreferenceChanged != null;
-  
+
   bool get _isDirectMode => view == null;
 
   String _modeName(BuildContext context, int mode) {
@@ -100,7 +101,7 @@ class PanelCommandBar extends StatelessWidget {
     final useIconsOnly = availableWidth < 480 * scale;
 
     // Popup menu for very narrow widths (or when constrained by commands)
-    if (availableWidth < 500) {
+    if (availableWidth < (cv.modes.length + 1) * 64.0) {
       return PopupMenuButton<Object>(
         key: const ValueKey('collection.mode'),
         tooltip: resolveSharedMessage(
@@ -129,7 +130,7 @@ class PanelCommandBar extends StatelessWidget {
 
     // Segmented button for wider layouts
     final segments = <ButtonSegment<Object>>[];
-    
+
     segments.add(
       ButtonSegment<Object>(
         value: 'auto',
@@ -175,196 +176,206 @@ class PanelCommandBar extends StatelessWidget {
 
   // Build from raw commands (RecordPanel pattern)
   Widget _buildDirect(BuildContext context) {
-    final commands = _commands!;
-    final hasCommands = commands.isNotEmpty || _showBack;
+    const back = CommandDef(
+      command: 'back',
+      textKey: 'command.back',
+      label: 'Back',
+    );
+    final commands = [if (_showBack) back, ..._commands!];
     final hasViewSelector = _shouldShowViewSelector;
-    
-    if (!hasCommands && !hasViewSelector) return const SizedBox.shrink();
-    
-    final style = Theme.of(context).textTheme.labelLarge!;
+    if (commands.isEmpty && !hasViewSelector) return const SizedBox.shrink();
+
+    final parent = UxBindingScope.maybeOf(context)?.target;
+    UxTargetPath? path(CommandDef c) => parent?.append(['command', c.command]);
     final labels = {
       for (final c in commands)
-        c: resolveName(
-          context,
-          c.textReference(panelKey: _panelKey!),
-        ),
+        c: resolveText(context, c.textReference(panelKey: _panelKey!)),
     };
-    const target = 48.0, padding = 12.0, icon = 20.0, gap = 6.0;
-    final widths = <CommandDef, double>{};
-    var labelHeight = 0.0;
-    
-    final backCommand = CommandDef(command: 'back', textKey: 'command.back', label: 'Back');
-    if (_showBack) {
-      final backLabel = resolveSharedMessage(context, 'command.back', fallback: 'Back');
-      final painter = TextPainter(
-        text: TextSpan(text: backLabel, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-        maxLines: 1,
-      )..layout();
-      widths[backCommand] =
-          padding * 2 + icon + gap + painter.width.ceilToDouble();
-      if (painter.height > labelHeight) labelHeight = painter.height;
-      painter.dispose();
+    bool enabled(String code) => _isEnabled?.call(code) ?? true;
+    void invoke(String code) {
+      // A popup can stay open while the host changes permissions or starts a save.
+      if (!commands.any((c) => c.command == code) || !enabled(code)) return;
+      if (code == 'back' && _onBack != null) {
+        _onBack();
+      } else {
+        _onCommand!(code);
+      }
     }
-    
+
+    const target = 48.0, padding = 12.0, icon = 20.0, gap = 6.0;
+    final style = Theme.of(context).textTheme.labelLarge!;
+    final sizes = <CommandDef, Size>{};
     for (final c in commands) {
       final painter = TextPainter(
-        text: TextSpan(text: labels[c], style: style),
+        text: TextSpan(text: labels[c]!.name, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         locale: Localizations.maybeLocaleOf(context),
         maxLines: 1,
       )..layout();
-      widths[c] = padding * 2 + icon + gap + painter.width.ceilToDouble();
-      if (painter.height > labelHeight) labelHeight = painter.height;
+      sizes[c] = Size(
+        padding * 2 + icon + gap + painter.width.ceilToDouble(),
+        painter.height,
+      );
       painter.dispose();
     }
 
-    void invoke(String command) => _onCommand!(command);
-    bool enabled(String command) => _isEnabled?.call(command) ?? true;
-    
     return SizedBox(
-      height: 48.0,
+      height: target,
       child: LayoutBuilder(
         builder: (context, box) {
-        var availableForCommands = box.maxWidth;
-        const viewSelectorWidth = 200.0;
-        if (hasViewSelector) {
-          availableForCommands -= viewSelectorWidth;
-        }
-        
-        final allCommands = [
-          if (_showBack) backCommand,
-          ...commands,
-        ];
-        final direct = allCommands.toList();
-        final more = <CommandDef>[];
-        
-        bool fits() {
-          var width = more.isEmpty ? 0.0 : target;
-          for (final c in direct) {
-            width += widths[c]! + 8.0;
+          final available = box.maxWidth - (hasViewSelector ? target : 0);
+          final direct = commands.toList();
+          var compactBack = false;
+          bool fits() {
+            var width = direct.length == commands.length ? 0.0 : target;
+            for (final c in direct) {
+              if (compactBack && c.command == 'back') {
+                width += target;
+              } else {
+                if (sizes[c]!.height > box.maxHeight) return false;
+                width += sizes[c]!.width;
+              }
+            }
+            return width <= available;
           }
-          return width <= availableForCommands && labelHeight <= box.maxHeight;
-        }
 
-        // Simple overflow: move non-primary commands to More menu
-        while (!fits() && direct.length > 1) {
-          final last = direct.removeLast();
-          if (last.command != 'save' && last.command != 'back') {
-            more.insert(0, last);
-          } else {
-            direct.add(last);
-            break;
+          // Keep Back and Save visible first, then preserve declaration order
+          // within both the bar and the menu.
+          while (direct.isNotEmpty && !fits()) {
+            final index = direct.lastIndexWhere(
+              (c) => c.command != 'back' && c.command != 'save',
+            );
+            if (index != -1) {
+              direct.removeAt(index);
+            } else if (!compactBack && direct.any((c) => c.command == 'back')) {
+              compactBack = true;
+            } else {
+              final save = direct.lastIndexWhere((c) => c.command == 'save');
+              direct.removeAt(save < 0 ? direct.length - 1 : save);
+            }
           }
-        }
-        
-        final compact = !fits();
-        
-        Widget button(CommandDef c) {
-          final isBack = c.command == 'back';
-          final action = enabled(c.command) 
-              ? () => isBack ? _onBack?.call() : invoke(c.command)
-              : null;
-          final label = isBack 
-              ? resolveSharedMessage(context, 'command.back', fallback: 'Back')
-              : labels[c]!;
-          final symbol = Icon(
-            isBack ? Icons.arrow_back : Icons.check, 
-            size: icon,
-          );
-          
-          if (compact) {
-            return SizedBox(
-              width: target,
-              child: IconButton(
-                key: ValueKey('$_panelKey-${c.command}'),
-                tooltip: label,
-                onPressed: action,
-                icon: symbol,
+          final more = commands.where((c) => !direct.contains(c)).toList();
+
+          Widget button(CommandDef c) {
+            final isBack = c.command == 'back';
+            final action = enabled(c.command) ? () => invoke(c.command) : null;
+            final text = labels[c]!;
+            final key = ValueKey('$_panelKey-${c.command}');
+            final symbol = Icon(
+              isBack ? Icons.arrow_back : Icons.check,
+              size: icon,
+            );
+            final compact = isBack && compactBack;
+            return UxAction(
+              target: path(c),
+              text: text,
+              onTap: action,
+              child: Tooltip(
+                message: text.tooltip ?? text.name,
+                excludeFromSemantics: true,
+                child: SizedBox(
+                  width: compact ? target : sizes[c]!.width,
+                  child: compact
+                      ? IconButton(key: key, onPressed: action, icon: symbol)
+                      : TextButton(
+                          key: key,
+                          onPressed: action,
+                          style: TextButton.styleFrom(
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: padding,
+                            ),
+                            textStyle: style,
+                          ),
+                          child: Row(
+                            children: [
+                              symbol,
+                              const SizedBox(width: gap),
+                              Flexible(
+                                child: Text(
+                                  text.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
               ),
             );
           }
-          return Tooltip(
-            message: label,
-            excludeFromSemantics: true,
-            child: SizedBox(
-              width: widths[c],
-              child: TextButton(
-                key: ValueKey('$_panelKey-${c.command}'),
-                onPressed: action,
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero,
-                  padding: const EdgeInsets.symmetric(horizontal: padding),
-                  textStyle: style,
-                ),
-                child: Row(
-                  children: [
-                    symbol,
-                    const SizedBox(width: gap),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
 
-        return Row(
-          children: [
-            if (hasCommands) ...[
+          return Row(
+            children: [
               for (final c in direct) button(c),
               if (more.isNotEmpty)
                 SizedBox(
                   width: target,
-                  child: PopupMenuButton<VoidCallback>(
+                  child: PopupMenuButton<String>(
                     key: ValueKey('$_panelKey-more'),
                     tooltip: resolveSharedMessage(
                       context,
                       'command.more',
                       fallback: 'More commands',
                     ),
-                    icon: const Icon(Icons.more_horiz),
-                    onSelected: (invoke) => invoke(),
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: invoke,
                     itemBuilder: (context) => [
                       for (final c in more)
-                        PopupMenuItem(
+                        _CommandItem(
                           key: ValueKey('$_panelKey-${c.command}'),
-                          value: () => invoke(c.command),
+                          value: c.command,
                           enabled: enabled(c.command),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check, size: icon),
-                              const SizedBox(width: gap),
-                              Flexible(child: Text(labels[c]!)),
-                            ],
-                          ),
+                          target: path(c),
+                          text: labels[c]!,
                         ),
                     ],
                   ),
                 ),
-            ],
-            if (hasViewSelector) ...[
-              if (hasCommands && box.maxWidth >= 480) const Spacer(),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, slot) =>
-                      _buildViewSelector(context, slot.maxWidth),
+              if (hasViewSelector)
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, slot) =>
+                        _buildViewSelector(context, slot.maxWidth),
+                  ),
                 ),
-              ),
             ],
-          ],
-        );
-      },
+          );
+        },
       ),
     );
   }
+}
+
+/// Expose the same action as the visible button on the menu route. Let the
+/// menu handle selection and dismissal for both pointer and semantic taps.
+class _CommandItem extends PopupMenuItem<String> {
+  const _CommandItem({
+    super.key,
+    required super.value,
+    required super.enabled,
+    required this.target,
+    required this.text,
+  }) : super(child: null);
+
+  final UxTargetPath? target;
+  final ResolvedText text;
+
+  @override
+  PopupMenuItemState<String, _CommandItem> createState() => _CommandItemState();
+}
+
+class _CommandItemState extends PopupMenuItemState<String, _CommandItem> {
+  @override
+  Widget buildChild() => Text(widget.text.name);
+
+  @override
+  Widget build(BuildContext context) => UxAction(
+    target: widget.target,
+    text: widget.text,
+    onTap: widget.enabled ? handleTap : null,
+    child: super.build(context),
+  );
 }

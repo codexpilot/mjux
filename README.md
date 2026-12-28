@@ -86,6 +86,31 @@ the retained Panel identities. A focused divider resets with Home or a
 double-click. `CollectionViewBody.verticalScroll` controls vertical scrolling
 independently of the table's horizontal scroll setting.
 
+### Retained Panel state and command bars
+
+`JuxSurfaceLayout` keeps each Panel under a stable logical identity while it
+moves between layout slots. The one dp outline around a visible Panel is outside
+that retained subtree. Changing to the single-Panel layout therefore preserves
+the editor element, its focus and its unsaved text.
+
+`PanelCommandBar.fromCommands` resolves command names, spoken names, hints and
+tooltips from each command's text reference. Its direct buttons and open-menu
+items share the Panel's accessibility command path and guarded handler. When a
+row runs short, other commands move into the More menu first. Back and Save stay
+visible while they fit, with Back reduced to an icon when needed. Save can also
+move into the menu if the remaining row is too small. A menu selection checks
+the supplied enabled predicate again before dispatch.
+
+The collection mode selector uses a popup while its slot is too narrow for the
+Auto and mode options at 64 dp each. At 320 dp with three modes, the segmented
+selector fits when there are no other commands. Below the threshold, the popup
+keeps every mode reachable.
+
+Regression checks live in [`surface_panel_layout_test.dart`](test/surface_panel_layout_test.dart)
+and [`panel_command_bar_test.dart`](test/panel/panel_command_bar_test.dart).
+TestApp also checks collection mode and command accessibility in its
+[Semantics Lab tests](../aix/testapp/test/semantics_collection_test.dart).
+
 ## Example
 
 Run the Hello World example:

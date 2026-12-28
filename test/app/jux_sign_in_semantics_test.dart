@@ -46,6 +46,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await mount(tester);
+      expect(find.byIcon(Icons.dataset), findsOneWidget);
       final labels = ['Server URL', 'Username', 'Password'];
       final nodes = <SemanticsNode>[];
       for (final (index, label) in labels.indexed) {

@@ -104,6 +104,9 @@ class JuxSurfaceLayout extends StatefulWidget {
     required this.columnIdentities,
     required this.panelIdentities,
     this.activeSlot,
+    this.activePanelIdentity,
+    this.onPanelActivated,
+    this.allowPanelFocus = true,
     this.panelLabels = const {},
     this.panelTextReferences = const {},
     this.minimumColumns = const {},
@@ -127,6 +130,15 @@ class JuxSurfaceLayout extends StatefulWidget {
   /// The currently selected Panel, used when the full arrangement cannot fit.
   /// The layout's first slot is selected when this is omitted or unavailable.
   final String? activeSlot;
+
+  /// Logical identity of the active Panel.
+  final String? activePanelIdentity;
+
+  /// Called when focus enters a Panel or the user presses inside it.
+  final ValueChanged<String>? onPanelActivated;
+
+  /// Hosts with retained, inactive Surfaces can disable their focus scopes.
+  final bool allowPanelFocus;
 
   final Map<String, String> panelLabels;
 
@@ -187,29 +199,29 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
   }
 
   Widget _panel(String slot, {bool parked = false}) {
-    final panel = widget.panels[slot]!;
-    if (widget.layout == SurfaceLayoutKind.single) {
-      return _RetainedSurfacePanel(
-        key: _keyFor(slot),
-        parked: parked,
-        child: panel,
-      );
-    }
-    final colors = Theme.of(context).colorScheme;
-    return _RetainedSurfacePanel(
+    final identity = _panelIdentity(slot);
+    // The outline belongs to the layout. Keep it outside the keyed subtree
+    // so moving to a single Panel preserves the editor and its focus node.
+    final panel = _RetainedSurfacePanel(
       key: _keyFor(slot),
+      identity: identity,
+      active: identity == widget.activePanelIdentity,
+      allowFocus: widget.allowPanelFocus,
       parked: parked,
-      child: DecoratedBox(
-        key: ValueKey('$_interPanelOutlineKey-${_panelIdentity(slot)}'),
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: colors.outlineVariant,
-            width: _interPanelOutlineWidth,
-          ),
+      onActivated: widget.allowPanelFocus ? widget.onPanelActivated : null,
+      child: widget.panels[slot]!,
+    );
+    if (parked || widget.layout == SurfaceLayoutKind.single) return panel;
+    return DecoratedBox(
+      key: ValueKey('$_interPanelOutlineKey-${_panelIdentity(slot)}'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outlineVariant,
+          width: _interPanelOutlineWidth,
         ),
-        child: panel,
       ),
+      child: panel,
     );
   }
 
@@ -546,11 +558,19 @@ class _ColumnWidth {
 class _RetainedSurfacePanel extends StatefulWidget {
   const _RetainedSurfacePanel({
     super.key,
+    required this.identity,
+    required this.active,
+    required this.allowFocus,
     required this.parked,
+    required this.onActivated,
     required this.child,
   });
 
+  final String identity;
+  final bool active;
+  final bool allowFocus;
   final bool parked;
+  final ValueChanged<String>? onActivated;
   final Widget child;
 
   @override
@@ -560,6 +580,30 @@ class _RetainedSurfacePanel extends StatefulWidget {
 class _RetainedSurfacePanelState extends State<_RetainedSurfacePanel> {
   BoxConstraints? _visibleConstraints;
   late FocusNode _group;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode(debugLabel: 'surface-panel-${widget.identity}');
+    if (widget.active && widget.allowFocus && !widget.parked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.active &&
+            widget.allowFocus &&
+            !widget.parked &&
+            !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   void activate() {
@@ -577,33 +621,77 @@ class _RetainedSurfacePanelState extends State<_RetainedSurfacePanel> {
   void didUpdateWidget(covariant _RetainedSurfacePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Release the old focus chain before reparenting a focused editor.
-    if (!oldWidget.parked && widget.parked) _group.unfocus();
+    if ((!oldWidget.parked && widget.parked) ||
+        (oldWidget.allowFocus && !widget.allowFocus)) {
+      _focusNode.unfocus();
+      _group.unfocus();
+    }
+    if ((!oldWidget.active || !oldWidget.allowFocus) &&
+        widget.active &&
+        widget.allowFocus &&
+        !widget.parked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.active &&
+            widget.allowFocus &&
+            !widget.parked &&
+            !_focusNode.hasFocus) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) => FocusTraversalGroup(
-    // Group each Panel in reading order without introducing a closed Tab loop.
-    onFocusNodeCreated: (node) => _group = node,
-    descendantsAreFocusable: !widget.parked,
-    descendantsAreTraversable: !widget.parked,
-    child: Offstage(
-      offstage: widget.parked,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // The parent Surface need not rebuild when only its bounds change.
-          // Keep the last visible viewport with the logical Panel itself.
-          if (!widget.parked) _visibleConstraints = constraints;
-          final viewport = _visibleConstraints ?? constraints;
-          return OverflowBox(
-            fit: OverflowBoxFit.deferToChild,
-            alignment: Alignment.topLeft,
-            minWidth: viewport.minWidth,
-            maxWidth: viewport.maxWidth,
-            minHeight: viewport.minHeight,
-            maxHeight: viewport.maxHeight,
-            child: widget.child,
-          );
-        },
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: widget.parked || !widget.allowFocus
+        ? null
+        : (_) {
+            widget.onActivated?.call(widget.identity);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted &&
+                  widget.allowFocus &&
+                  !widget.parked &&
+                  !_focusNode.hasFocus) {
+                _focusNode.requestFocus();
+              }
+            });
+          },
+    child: Focus(
+      focusNode: _focusNode,
+      canRequestFocus: !widget.parked && widget.allowFocus,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused && !widget.parked && widget.allowFocus) {
+          widget.onActivated?.call(widget.identity);
+        }
+      },
+      child: FocusTraversalGroup(
+        // Group each Panel in reading order without introducing a closed Tab loop.
+        onFocusNodeCreated: (node) => _group = node,
+        descendantsAreFocusable: !widget.parked,
+        descendantsAreTraversable: !widget.parked,
+        child: Offstage(
+          offstage: widget.parked,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // The parent Surface need not rebuild when only its bounds change.
+              // Keep the last visible viewport with the logical Panel itself.
+              if (!widget.parked) _visibleConstraints = constraints;
+              final viewport = _visibleConstraints ?? constraints;
+              return OverflowBox(
+                fit: OverflowBoxFit.deferToChild,
+                alignment: Alignment.topLeft,
+                minWidth: viewport.minWidth,
+                maxWidth: viewport.maxWidth,
+                minHeight: viewport.minHeight,
+                maxHeight: viewport.maxHeight,
+                child: widget.child,
+              );
+            },
+          ),
+        ),
       ),
     ),
   );

@@ -26,6 +26,7 @@ class JuxApp extends StatefulWidget {
     required this.appId,
     required this.title,
     required this.gateway,
+    this.signInLogo = const Icon(Icons.dataset, size: 64, color: Colors.blue),
     this.scope = WorkspaceScope.channel,
     this.panelLoader,
     this.physicalKeyboard,
@@ -42,6 +43,10 @@ class JuxApp extends StatefulWidget {
   final String appId;
   final String title;
   final ApiGateway gateway;
+
+  /// Centered above the app title on the sign-in screen.
+  final Widget signInLogo;
+
   final WorkspaceScope scope;
   final DomainPanelLoader? panelLoader;
   final Stream<bool>? physicalKeyboard;
@@ -273,6 +278,7 @@ class _JuxAppState extends State<JuxApp> {
       server: widget.editableServer ? app.client.baseUri.toString() : null,
       error: app.error,
       title: resolveName(context, _binding.textRef),
+      logo: widget.signInLogo,
       username: widget.username,
       password: widget.password,
       onSignIn: app.signIn,
@@ -615,6 +621,7 @@ class _SignInPage extends StatefulWidget {
     required this.stage,
     required this.server,
     required this.title,
+    required this.logo,
     required this.username,
     required this.password,
     required this.error,
@@ -626,6 +633,7 @@ class _SignInPage extends StatefulWidget {
   final JuxAppStage stage;
   final String? server;
   final String title;
+  final Widget logo;
   final String username;
   final String password;
   final String? error;
@@ -724,7 +732,7 @@ class _SignInPageState extends State<_SignInPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.dataset, size: 64, color: Colors.blue),
+                  Center(child: widget.logo),
                   const SizedBox(height: 16),
                   Text(
                     widget.title,

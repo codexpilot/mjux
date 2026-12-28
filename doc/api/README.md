@@ -70,14 +70,19 @@ map each slot to a widget in `panels`, and provide unique logical IDs in
 `centerColumn` column contains the `center` and `subpanel` slots. Its height
 divider works independently of the column dividers.
 
-Let users choose an `activeSlot` when the full layout cannot fit. If width
-runs short, that Panel fills the Surface. If only the center stack is too
-short, the side Panels stay visible. Hidden Panels stay mounted and release
-keyboard focus. Tab and Shift+Tab cross the visible Panel groups and reach
-the dividers and host controls. Each retained Panel reuses its last visible
-layout constraints while parked, even when the Surface widget stays unchanged.
-In the major/minor layout, `majorOnLeading` controls the order and the minor
-Panel keeps its minimum width.
+Pass `activePanelIdentity` and `onPanelActivated` to keep the host's active
+Panel aligned with focus. Focus entering a visible Panel or a pointer press
+inside it reports that Panel's logical identity. When the active identity
+changes, the visible Panel receives focus unless one of its descendants already
+has it. Set `allowPanelFocus` to false for retained, inactive Surfaces. Keep the
+active Panel in the visible arrangement, and set `activeSlot` to its current
+slot so it also wins when the full layout cannot fit. If width runs short, that
+Panel fills the Surface. If only the center stack is too short, the side Panels
+stay visible. Hidden Panels stay mounted and release keyboard focus. Tab and
+Shift+Tab cross the visible Panel groups and reach the dividers and host
+controls. Each retained Panel reuses its last visible layout constraints while
+parked, even when the Surface widget stays unchanged. In the major/minor layout,
+`majorOnLeading` controls the order and the minor Panel keeps its minimum width.
 
 The Surface holds column and center weights separately for its lifetime when
 no preference controller is supplied. Use a new `surfaceKey` for a different
