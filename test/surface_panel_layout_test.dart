@@ -8,6 +8,7 @@ import 'package:jcore/jux.dart'
     show SurfaceLayoutDefinition, SurfaceLayoutKind, WorkspaceBar;
 import 'package:material_ui/material_ui.dart';
 import 'package:mjux/mjux.dart';
+import 'package:mjux/src/layout/stacked_panels.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -725,6 +726,14 @@ void main() {
             ),
           ),
         );
+        expect(find.byType(StackedPanelScope), findsNWidgets(2));
+        expect(
+          find.ancestor(
+            of: panel('left'),
+            matching: find.byType(StackedPanelScope),
+          ),
+          findsNothing,
+        );
         final left = width * leftShare / 5;
         expect(tester.getRect(panel('left')), Rect.fromLTRB(0, 0, left, 731));
         expect(
@@ -760,6 +769,7 @@ void main() {
             ),
           );
       await show(640, 320);
+      expect(find.byType(StackedPanelScope), findsNWidgets(4));
       for (final slot in slots) {
         expect(tester.getSize(panel(slot)), const Size(320, 160));
       }
@@ -767,6 +777,7 @@ void main() {
       expect(tester.getSize(panel('rightBottom')), const Size(959, 600));
       expect(panel('leftTop'), findsNothing);
       await show(1100, 319);
+      expect(find.byType(StackedPanelScope), findsNothing);
       expect(tester.getSize(panel('rightBottom')), const Size(1100, 319));
       await show(1100, 720, min: 3);
       expect(find.byType(UxResizeHandle), findsNothing);

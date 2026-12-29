@@ -21,6 +21,29 @@ IconData _icon(ActionXIcon icon) => switch (icon) {
   ActionXIcon.last => Icons.last_page,
 };
 
+/// Uses the same action identity and authorization in either panel bar.
+Widget actionIconButton(
+  BuildContext context,
+  PanelView view,
+  ActionX action,
+  ValueChanged<RendererEvent> emit, {
+  Color? color,
+}) => SizedBox(
+  width: 48,
+  child: IconButton(
+    key: ValueKey('${view.key}-${action.key}'),
+    tooltip: resolveName(
+      context,
+      action.textReference(panelKey: view.definition.key),
+    ),
+    color: color,
+    icon: Icon(_icon(action.icon), size: 20),
+    onPressed: view.canInvoke(action.key)
+        ? () => emit(ActionXInvoked(action.key))
+        : null,
+  ),
+);
+
 /// Shared second row of a Panel. Only the middle buttons can scroll.
 class ActionBar extends StatelessWidget {
   const ActionBar({
@@ -93,24 +116,16 @@ class ActionBar extends StatelessWidget {
           Widget button(ActionX action, {bool fixed = false}) {
             final label = labels[action]!;
             final size = sizes[action]!;
+            if (fixed
+                ? compact
+                : size.height > box.maxHeight || size.width > middleWidth) {
+              return actionIconButton(context, view, action, emit);
+            }
             final key = ValueKey('${view.key}-${action.key}');
             final onPressed = view.canInvoke(action.key)
                 ? () => emit(ActionXInvoked(action.key))
                 : null;
             final symbol = Icon(_icon(action.icon), size: icon);
-            if (fixed
-                ? compact
-                : size.height > box.maxHeight || size.width > middleWidth) {
-              return SizedBox(
-                width: target,
-                child: IconButton(
-                  key: key,
-                  tooltip: label,
-                  onPressed: onPressed,
-                  icon: symbol,
-                ),
-              );
-            }
             return Tooltip(
               message: label,
               excludeFromSemantics: true,

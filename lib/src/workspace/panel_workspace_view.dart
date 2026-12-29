@@ -459,10 +459,7 @@ class _SurfaceState extends State<_Surface> {
     final active = current != null && available(current)
         ? current
         : navigationRecent.firstOrNull;
-    final recent = [
-      ?active,
-      ...navigationRecent.where((key) => key != active),
-    ];
+    final recent = [?active, ...navigationRecent.where((key) => key != active)];
     final visible = layout.visible(recent);
     final geometry = widget.geometry;
     final columns = layout.geometry.columns;
@@ -651,7 +648,6 @@ class _SurfaceState extends State<_Surface> {
       recovery: null,
       rows: rows,
       collectionPage: page,
-      showFirstLastPageButtons: tables,
       rowSummaries: tables ? _tableCardSummaries(rows) : const {},
       record: form
           ? input['draft'] as Map<String, dynamic>?

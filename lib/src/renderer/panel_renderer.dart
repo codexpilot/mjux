@@ -108,7 +108,7 @@ final class PanelView {
     required this.recovery,
     required List<Map<String, dynamic>> rows,
     this.collectionPage,
-    this.showFirstLastPageButtons = false,
+    this.showFirstLastPageButtons = true,
     Map<Object, CollectionRowSummary> rowSummaries = const {},
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,

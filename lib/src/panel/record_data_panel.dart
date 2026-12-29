@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../control/data_type_field.dart';
 import '../control/dimensional_selector.dart';
 import '../layout/bar_layout.dart';
+import '../layout/stacked_panels.dart';
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
 import '../renderer/renderer_registry.dart';
@@ -26,7 +27,8 @@ class PanelFrame extends StatelessWidget {
   });
 
   final PanelBarSizes bars;
-  final Widget title, toolbar, body;
+  final Widget title, body;
+  final Widget? toolbar;
   final Color? titleColor;
   final double toolbarEndInset;
 
@@ -47,10 +49,11 @@ class PanelFrame extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row('title-bar', bars.title, title, titleColor),
-        Padding(
-          padding: EdgeInsets.only(right: toolbarEndInset),
-          child: row('toolbar', bars.toolbar, toolbar),
-        ),
+        if (toolbar case final actions?)
+          Padding(
+            padding: EdgeInsets.only(right: toolbarEndInset),
+            child: row('toolbar', bars.toolbar, actions),
+          ),
         Expanded(child: body),
       ],
     );
@@ -120,6 +123,40 @@ class RecordDataPanel implements IPanel {
         fontWeight: FontWeight.w600,
       ),
     );
+    final stack = def.uix == UIX.collectionPanel && view.collectionPage != null
+        ? StackedPanelScope.maybeOf(context)
+        : null;
+    final heading = Row(
+      children: [
+        if (back != null)
+          IconButton(
+            key: ValueKey('${view.key}-${back.key}'),
+            tooltip: resolveName(
+              context,
+              back.textReference(panelKey: def.key),
+            ),
+            icon: const Icon(Icons.arrow_back),
+            onPressed: view.canInvoke(back.key)
+                ? () => emit(ActionXInvoked(back.key))
+                : null,
+          ),
+        Expanded(
+          child: _titleMenu(
+            context,
+            view,
+            emit,
+            title,
+            showCount: stack != null,
+          ),
+        ),
+        if (view.alert case final reason?)
+          Tooltip(
+            key: ValueKey('${view.key}-alert'),
+            message: panelIssueText(context, reason),
+            child: Icon(Icons.error_outline, color: colors.error, size: 20),
+          ),
+      ],
+    );
     return _registry.render(
       RendererRole.panel,
       def.uix.i,
@@ -136,38 +173,23 @@ class RecordDataPanel implements IPanel {
                   start: back == null ? 14 : 4,
                   end: 14,
                 ).resolve(Directionality.of(context)),
-            child: Row(
-              children: [
-                if (back != null)
-                  IconButton(
-                    key: ValueKey('${view.key}-${back.key}'),
-                    tooltip: resolveName(
-                      context,
-                      back.textReference(panelKey: def.key),
-                    ),
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: view.canInvoke(back.key)
-                        ? () => emit(ActionXInvoked(back.key))
-                        : null,
+            child: stack == null
+                ? heading
+                : CompactCollectionTitle(
+                    key: ValueKey((view.key, view.parentId)),
+                    view: view,
+                    emit: emit,
+                    stack: stack,
+                    title: heading,
                   ),
-                Expanded(child: _titleMenu(context, view, emit, title)),
-                if (view.alert case final reason?)
-                  Tooltip(
-                    key: ValueKey('${view.key}-alert'),
-                    message: panelIssueText(context, reason),
-                    child: Icon(
-                      Icons.error_outline,
-                      color: colors.error,
-                      size: 20,
-                    ),
-                  ),
-              ],
-            ),
           ),
-          toolbar: ActionBar(view: view, emit: emit, backInTitle: true),
+          toolbar: stack == null
+              ? ActionBar(view: view, emit: emit, backInTitle: true)
+              : null,
           body: CollectionControls(
             view: view,
             emit: emit,
+            compact: stack != null,
             rightInset: paginationRightInset,
             child: LayoutBuilder(
               builder: (context, box) => Column(
@@ -243,13 +265,37 @@ class RecordDataPanel implements IPanel {
     BuildContext context,
     PanelView view,
     ValueChanged<RendererEvent> emit,
-    Widget title,
-  ) {
+    Widget title, {
+    required bool showCount,
+  }) {
     final switchPlacement = activate;
     final canSwitch = switchPlacement != null && options.length > 1;
     final close = switchPlacement == null ? null : view.close;
     final hasActions = view.canChangeMode || close != null;
-    if (!canSwitch && !hasActions) return title;
+    final hasMenu = canSwitch || hasActions;
+    if (!hasMenu && !showCount) return title;
+    final label = Row(
+      children: [
+        Flexible(flex: 2, child: title),
+        if (hasMenu) const Icon(Icons.expand_more),
+        if (showCount) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              MaterialLocalizations.of(context)
+                  .formatDecimal(view.collectionPage!.total),
+              key: ValueKey('${view.key}-count'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    if (!hasMenu) return label;
 
     return MenuAnchor(
       key: ValueKey((
@@ -306,14 +352,7 @@ class RecordDataPanel implements IPanel {
           onTap: menu.isOpen ? menu.close : menu.open,
           onLongPress: menu.open,
           onSecondaryTap: menu.open,
-          child: SizedBox.expand(
-            child: Row(
-              children: [
-                Flexible(child: title),
-                const Icon(Icons.expand_more),
-              ],
-            ),
-          ),
+          child: SizedBox.expand(child: label),
         ),
       ),
     );

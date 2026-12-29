@@ -21,6 +21,7 @@ import '../localization/message_resolver.dart';
 import '../localization/ux_binding.dart';
 import '../workspace/workspace_layout_preferences.dart';
 import 'bar_layout.dart';
+import 'stacked_panels.dart';
 
 /// A Surface column's content minimum and permitted compression in whole Bars.
 /// Stacked slots share this width. Their Bodies decide how to handle overflow.
@@ -469,15 +470,14 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
   ) {
     if (column.slots.length == 1) return _panel(column.slots.single.key);
     if (SurfaceLayoutDefinition.forKind(widget.layout).fixedEqualRows) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final slot in column.slots)
-            if (widget.lockedRowHeight != null)
-              SizedBox(height: widget.lockedRowHeight, child: _panel(slot.key))
-            else
-              Expanded(child: _panel(slot.key)),
-        ],
+      final top = column.slots.first.key;
+      final bottom = column.slots.last.key;
+      return StackedPanels(
+        key: ValueKey((_panelIdentity(top), _panelIdentity(bottom))),
+        top: _panel(top),
+        bottom: _panel(bottom),
+        topHeight: widget.lockedRowHeight,
+        bottomHeight: widget.lockedRowHeight,
       );
     }
     assert(
@@ -904,44 +904,43 @@ class _VerticalSurfaceStackState extends State<_VerticalSurfaceStack> {
           .clamp(range.low, range.high)
           .toDouble();
       if (_dragging) _dragOffset = 0;
-      return Column(
-        children: [
-          SizedBox(height: position, child: widget.top),
-          if (sizing.adjustable)
-            UxResizeHandle(
-              key:
-                  widget.dividerKey ??
-                  ValueKey('surface-layout-divider-${widget.preferenceKey}'),
-              target: widget.target.append([
-                'split',
-                widget.topIdentity,
-                widget.bottomIdentity,
-              ]),
-              first: widget.topLabel,
-              second: widget.bottomLabel,
-              position: position,
-              minimum: range.low,
-              maximum: range.high,
-              extent: available,
-              axis: Axis.vertical,
-              // A compressed stack has no room to move. A drag here must
-              // not overwrite the preferred split for a taller window.
-              enabled: _ready && range.high > range.low,
-              canReset: _ready,
-              step: 16,
-              onStart: _beginDrag,
-              onDelta: (delta) => _dragBy(delta, available, position),
-              onCommit: _commit,
-              onAdjust: (delta) => _adjust(delta, available, position),
-              onReset: _reset,
-            ),
-          SizedBox(
-            height: sizing.bottom.locked
-                ? sizing.bottom.minimum
-                : math.max(0, available - position),
-            child: widget.bottom,
-          ),
-        ],
+      return StackedPanels(
+        key: ValueKey((widget.topIdentity, widget.bottomIdentity)),
+        top: widget.top,
+        bottom: widget.bottom,
+        topHeight: position,
+        bottomHeight: sizing.bottom.locked
+            ? sizing.bottom.minimum
+            : math.max(0, available - position),
+        divider: sizing.adjustable
+            ? UxResizeHandle(
+                key:
+                    widget.dividerKey ??
+                    ValueKey('surface-layout-divider-${widget.preferenceKey}'),
+                target: widget.target.append([
+                  'split',
+                  widget.topIdentity,
+                  widget.bottomIdentity,
+                ]),
+                first: widget.topLabel,
+                second: widget.bottomLabel,
+                position: position,
+                minimum: range.low,
+                maximum: range.high,
+                extent: available,
+                axis: Axis.vertical,
+                // A compressed stack has no room to move. A drag here must
+                // not overwrite the preferred split for a taller window.
+                enabled: _ready && range.high > range.low,
+                canReset: _ready,
+                step: 16,
+                onStart: _beginDrag,
+                onDelta: (delta) => _dragBy(delta, available, position),
+                onCommit: _commit,
+                onAdjust: (delta) => _adjust(delta, available, position),
+                onReset: _reset,
+              )
+            : null,
       );
     },
   );

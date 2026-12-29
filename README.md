@@ -86,6 +86,21 @@ the retained Panel identities. A focused divider resets with Home or a
 double-click. `CollectionViewBody.verticalScroll` controls vertical scrolling
 independently of the table's horizontal scroll setting.
 
+### Collection controls
+
+`RecordDataPanel` uses one title row for a paged collection sharing its
+column vertically. This applies to stacked slots in L3D, L3E, L4 and L4A.
+The row contains the filtered count, Filter, Sort, authorized ActionX buttons
+and Expand. Expand temporarily fills that column. Restore returns to the
+same split without changing divider preferences or unmounting the other panel.
+Full-height collections keep the Action Bar and separate query row.
+Paged collections default to a fixed bottom row with First, Previous, the
+centered range and total, Next and Last. Every workspace collection uses
+this default and keeps its own page. A custom host can explicitly set
+`PanelView.showFirstLastPageButtons` to false for a two-button pager.
+The standard footer keeps all four buttons visible and disabled for empty
+or single-page results.
+
 ### Retained Panel state and command bars
 
 `JuxSurfaceLayout` keeps each Panel under a stable logical identity while it
