@@ -93,6 +93,8 @@ final class RetryRead extends PanelRequest {
 final class PanelView {
   PanelView({
     required PanelPlacementDef placement,
+    String? keyOverride,
+    String? labelOverride,
     required this.mode,
     required this.visit,
     required this.selectedId,
@@ -113,10 +115,10 @@ final class PanelView {
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,
     required bool Function(String) permitted,
-  }) : key = placement.key,
+  }) : key = keyOverride ?? placement.key,
        canChangeMode = placement.canChangeMode && permitted('changeMode'),
        conflicts = Map.unmodifiable(conflicts),
-       label = placement.label,
+       label = labelOverride ?? placement.label,
        definition = placement.content.definition,
        body = placement.content.body(mode),
        fieldIssues = Map.unmodifiable(fieldIssues),

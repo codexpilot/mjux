@@ -319,6 +319,10 @@ class _SurfaceState extends State<_Surface> {
   PanelSurface get surface => editor.surface;
   SurfaceController get owner => editor.owner;
   final _modes = <String, PanelMode>{};
+  bool get _comparing =>
+      widget.preferences.layoutFor(surface.key) == 'L4A-compare';
+  String? get _preferredLayout =>
+      _comparing ? 'L4A' : widget.preferences.layoutFor(surface.key);
   (String, int)? _threshold;
 
   SurfaceStackSizing? _stack(PanelArrangement layout) {
@@ -341,6 +345,11 @@ class _SurfaceState extends State<_Surface> {
 
   bool _fits(PanelArrangement l) =>
       widget.bars >= l.minimumBars &&
+      (!l.geometry.fixedEqualRows ||
+          widget.geometry.surfaceBounds.height -
+                  _PanelWorkspaceViewState._statusBarHeight -
+                  widget.geometry.panelInsets.vertical >=
+              320) &&
       (l.code != 'L4' ||
           widget.geometry.resolvedPlacement.isSide &&
               widget.keyboard &&
@@ -369,42 +378,77 @@ class _SurfaceState extends State<_Surface> {
                   final available = _fits(surface.layouts[code]!);
                   return ListTile(
                     key: ValueKey('choose-$code'),
-                    title: Text(code == 'L4' ? 'Workspace · L4' : 'Focus · L1'),
-                    subtitle: available || code != 'L4'
+                    title: Text(
+                      code == 'L1' ? 'Focus · L1' : 'Workspace · $code',
+                    ),
+                    subtitle: available
                         ? null
                         : const Text(
                             'Unavailable at the current window size or dock mode.',
                           ),
-                    leading: Icon(
-                      code == 'L4'
-                          ? Icons.view_quilt_outlined
-                          : Icons.crop_square,
-                    ),
+                    leading: Icon(switch (code) {
+                      'L1' => Icons.crop_square,
+                      'L2' => Icons.view_column_outlined,
+                      'L3' => Icons.view_week_outlined,
+                      _ => Icons.view_quilt_outlined,
+                    }),
                     enabled: available,
-                    selected: _layout.code == code,
+                    selected:
+                        _layout.code == code && (code != 'L4A' || !_comparing),
                     onTap: () => Navigator.pop(context, code),
                   );
                 },
+              ),
+            if (surface.userLayouts.contains('L4A'))
+              ListTile(
+                key: const ValueKey('choose-L4A-compare'),
+                title: const Text('Compare · L4A'),
+                subtitle: _fits(surface.layouts['L4A']!)
+                    ? null
+                    : const Text('Unavailable at the current window size.'),
+                leading: const Icon(Icons.compare_arrows),
+                enabled: _fits(surface.layouts['L4A']!),
+                selected: _layout.code == 'L4A' && _comparing,
+                onTap: () => Navigator.pop(context, 'L4A-compare'),
               ),
           ],
         ),
       ),
     );
+    final compare = selected == 'L4A-compare';
+    final layoutCode = compare ? 'L4A' : selected;
     if (!mounted ||
         !widget.active ||
         !editor.active ||
-        selected == null ||
-        !_fits(surface.layouts[selected]!)) {
+        layoutCode == null ||
+        !_fits(surface.layouts[layoutCode]!)) {
       return;
     }
-    await widget.preferences.chooseLayout(surface.key, selected);
+    if (compare) {
+      await editor.comparison.ready;
+      if (!mounted || !widget.active || !editor.active) return;
+      editor.comparison.owner.resume();
+      final primaryQuery = owner.collectionQuery('collection');
+      final otherQuery = editor.comparison.owner.collectionQuery('collection');
+      if (primaryQuery.sortBy != otherQuery.sortBy ||
+          primaryQuery.descending != otherQuery.descending) {
+        editor.comparison.changeCollection(
+          'collection',
+          otherQuery.withSort(
+            primaryQuery.sortBy,
+            descending: primaryQuery.descending,
+          ),
+        );
+      }
+    }
+    await widget.preferences.chooseLayout(
+      surface.key,
+      compare ? 'L4A-compare' : layoutCode,
+    );
   }
 
-  PanelArrangement get _layout => surface.resolve(
-    widget.bars,
-    _fits,
-    preferred: widget.preferences.layoutFor(surface.key),
-  );
+  PanelArrangement get _layout =>
+      surface.resolve(widget.bars, _fits, preferred: _preferredLayout);
 
   @override
   Widget build(BuildContext context) => StateRenderer<SurfaceController>(
@@ -412,12 +456,13 @@ class _SurfaceState extends State<_Surface> {
     handle: owner.handle,
     builder: (context, _) {
       final prefs = widget.preferences;
-      final preferred = prefs.layoutFor(surface.key);
+      final storedPreferred = prefs.layoutFor(surface.key);
+      final preferred = _preferredLayout;
       final layout = _layout;
       if (preferred != null && layout.code != preferred && widget.ready) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
-              prefs.layoutFor(surface.key) == preferred &&
+              prefs.layoutFor(surface.key) == storedPreferred &&
               _layout.code != preferred) {
             unawaited(prefs.chooseLayout(surface.key, null));
           }
@@ -443,7 +488,11 @@ class _SurfaceState extends State<_Surface> {
         PanelMode.defaultMode;
     final presentation = (
       layout: layout.code,
-      mode: mode == PanelMode.special ? 'Special' : 'Default',
+      mode: _comparing && layout.code == 'L4A'
+          ? 'Compare'
+          : mode == PanelMode.special
+          ? 'Special'
+          : 'Default',
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.active) widget.onPresentationChanged(presentation);
@@ -451,7 +500,13 @@ class _SurfaceState extends State<_Surface> {
   }
 
   Widget _panels(PanelArrangement layout) {
-    final defs = surface.placements;
+    final compare = _comparing && layout.code == 'L4A';
+    final comparison = compare ? editor.comparison : null;
+    final defs = {
+      ...surface.placements,
+      if (compare) 'collectionB': surface.placements['collection']!,
+      if (compare) 'relatedB': surface.placements['related']!,
+    };
     bool available(String key) =>
         defs.containsKey(key) && (key != 'form' || owner.currentVisit != null);
     final navigationRecent = owner.recentPanels.where(available).toList();
@@ -460,17 +515,25 @@ class _SurfaceState extends State<_Surface> {
         ? current
         : navigationRecent.firstOrNull;
     final recent = [?active, ...navigationRecent.where((key) => key != active)];
-    final visible = layout.visible(recent);
+    final visible = compare
+        ? {
+            'leftTop': 'collection',
+            'leftBottom': 'related',
+            'rightTop': 'collectionB',
+            'rightBottom': 'relatedB',
+          }
+        : layout.visible(recent);
     final geometry = widget.geometry;
     final columns = layout.geometry.columns;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final fab = geometry.buttons?.fab;
     final first = (rtl ? columns.last : columns.first).slots.first.key;
     final last = (rtl ? columns.first : columns.last).slots.first.key;
+    final lastBottom = (rtl ? columns.first : columns.last).slots.last.key;
     final corners = geometry.cornerReservations;
     final slots = {
       ...visible,
-      for (final key in defs.keys)
+      for (final key in surface.placements.keys)
         if (!visible.containsValue(key)) 'parked-$key': key,
     };
     final activeSlot = visible.entries
@@ -481,7 +544,11 @@ class _SurfaceState extends State<_Surface> {
     final caller = navigationRecent.where((key) => key != active).firstOrNull;
     Widget panel(String slot, String key) {
       final p = defs[key]!;
-      final mode = modes[key]!;
+      final second = compare && key.endsWith('B');
+      final panelEditor = second ? comparison! : editor;
+      final panelOwner = panelEditor.owner;
+      final placementKey = p.key;
+      final mode = compare ? _modes[key] ?? PanelMode.special : modes[key]!;
       final back =
           key == active &&
           caller != null &&
@@ -489,8 +556,8 @@ class _SurfaceState extends State<_Surface> {
           surface.transition(key, 'back', layout.code) != null;
       return BoundPanel<SurfaceController>(
         key: ValueKey('panel-$key'),
-        router: editor.session.router,
-        handle: owner.handle,
+        router: panelEditor.session.router,
+        handle: panelOwner.handle,
         placement: p,
         renderer: RecordDataPanel.workspace(
           (
@@ -498,15 +565,15 @@ class _SurfaceState extends State<_Surface> {
             font: geometry.titleFontSize ?? 16,
             toolbar: geometry.toolbarHeight,
           ),
-          pendingChoices: owner.typeChoices,
-          // Let the last input scroll clear of Global actions in L1.
+          pendingChoices: panelOwner.typeChoices,
+          // Let the last input scroll clear of Global actions in its slot.
           formBottomInset:
-              layout.code == 'L1' &&
+              slot == lastBottom &&
                   fab != null &&
                   geometry.surfaceBounds.overlaps(fab)
               ? fab.height
               : 0,
-          paginationRightInset: slot == last && fab != null
+          paginationRightInset: slot == lastBottom && fab != null
               ? (geometry.surfaceBounds.right - fab.left + 8)
                     .clamp(0.0, geometry.surfaceBounds.width)
                     .toDouble()
@@ -523,11 +590,20 @@ class _SurfaceState extends State<_Surface> {
           visible[slot],
           mode,
         ),
-        project: (_) => _project(p, mode, back, layout.code),
+        project: (_) => _project(
+          p,
+          mode,
+          back,
+          layout.code,
+          panelEditor: panelEditor,
+          keyOverride: compare ? key : null,
+          labelOverride: compare ? '${second ? 'B' : 'A'} · ${p.label}' : null,
+          readOnly: compare,
+        ),
         dispatch: (_, action) {
           if (widget.active && visible[slot] == key) {
             unawaited(
-              editor.dispatch(
+              panelEditor.dispatch(
                 action,
                 layout.code,
                 () => confirmDiscard(context),
@@ -539,18 +615,34 @@ class _SurfaceState extends State<_Surface> {
           if (!widget.active || visible[slot] != key) return;
           switch (event) {
             case ChangeCollection(:final query):
-              editor.changeCollection(key, query);
+              if (compare && placementKey == 'collection') {
+                final prior = panelOwner.collectionQuery(placementKey);
+                if (prior.sortBy != query.sortBy ||
+                    prior.descending != query.descending) {
+                  final other = second ? editor : comparison!;
+                  final otherQuery = other.owner.collectionQuery(placementKey);
+                  other.changeCollection(
+                    placementKey,
+                    otherQuery.withSort(
+                      query.sortBy,
+                      descending: query.descending,
+                    ),
+                  );
+                }
+              }
+              panelEditor.changeCollection(placementKey, query);
             case ChangeMode():
               setState(
-                () => _modes[key] = mode == PanelMode.special
+                () => _modes[compare ? key : placementKey] =
+                    mode == PanelMode.special
                     ? PanelMode.defaultMode
                     : PanelMode.special,
               );
             case RetryRead():
               if (p.relationship != null) {
-                unawaited(owner.loadRelated(force: true));
+                unawaited(panelOwner.loadRelated(force: true));
               } else {
-                unawaited(owner.load(force: true));
+                unawaited(panelOwner.load(force: true));
               }
             case ResolveConflict(:final field, :final useRemote):
               owner.resolveConflict(
@@ -572,7 +664,11 @@ class _SurfaceState extends State<_Surface> {
       allowPanelFocus: widget.active,
       onPanelActivated: (key) {
         if (widget.active && visible.containsValue(key)) {
-          owner.activatePanel(key);
+          if (compare && key.endsWith('B')) {
+            comparison!.owner.activatePanel(defs[key]!.key);
+          } else {
+            owner.activatePanel(key);
+          }
         }
       },
       splitScope: '${surface.key}.${layout.code}',
@@ -598,8 +694,14 @@ class _SurfaceState extends State<_Surface> {
     PanelPlacementDef p,
     PanelMode mode,
     bool back,
-    String layout,
-  ) {
+    String layout, {
+    RecordPanels? panelEditor,
+    String? keyOverride,
+    String? labelOverride,
+    bool readOnly = false,
+  }) {
+    final editor = panelEditor ?? this.editor;
+    final owner = editor.owner;
     final key = p.key;
     final form = key == 'form';
     final input = editor.inputs(p);
@@ -624,6 +726,8 @@ class _SurfaceState extends State<_Surface> {
     };
     return PanelView(
       placement: p,
+      keyOverride: keyOverride,
+      labelOverride: labelOverride,
       mode: mode,
       visit: owner.currentVisit,
       selectedId: input['selectedId'] ?? input['recordId'],
@@ -661,6 +765,8 @@ class _SurfaceState extends State<_Surface> {
                 e.key: editor.session.catalogs[e.value.group]!,
             },
       permitted: (event) =>
+          (!readOnly ||
+              !const {'create', 'edit', 'save', 'cancel'}.contains(event)) &&
           (event != 'back' || back) &&
           editor.permittedInLayout(key, event, layout),
     );
@@ -749,7 +855,9 @@ class _WorkspaceStatusBar extends StatelessWidget {
               ? 'Editing'
               : 'Saved';
           final domain = app.selectedDomainName ?? 'Working domain';
-          final layout = value.layout == 'L4' ? 'Workspace · L4' : 'Focus · L1';
+          final layout = value.layout == 'L1'
+              ? 'Focus · L1'
+              : 'Workspace · ${value.layout}';
           return Material(
             color: Theme.of(context).colorScheme.surfaceContainerLow,
             child: Padding(
