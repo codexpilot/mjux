@@ -422,7 +422,11 @@ class _CollectionBody extends AbstractPanelBody {
                   .toNum()
                   .toDouble(),
               allowedModes: config.modes,
-              preference: view.viewPreference ?? config.defaultMode,
+              // The owner already applied the initial default. Choosing Auto
+              // explicitly must also work when that default was a fixed mode.
+              preference: view.canChangeView
+                  ? view.viewPreference ?? 'auto'
+                  : config.defaultMode,
             ),
           ),
         ),

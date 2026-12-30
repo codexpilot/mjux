@@ -154,10 +154,7 @@ final class PanelView {
     final manual = placement.allowModeChange && permitted('changeMode');
     canChangeMode = !collection && manual && content.special != null;
     availableViews = collection && manual
-        ? Set.unmodifiable({
-            ...content.standard.panel.collectionView!.modes,
-            ...?content.special?.panel.collectionView?.modes,
-          })
+        ? placement.collectionViews
         : const {};
     this.viewPreference = canSelectView(viewPreference) ? viewPreference : null;
 

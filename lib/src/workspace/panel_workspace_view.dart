@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import '../control/change_password.dart';
 import '../layout/bar_layout.dart';
 import '../layout/surface_panel_layout.dart';
+import '../localization/message_resolver.dart';
 import '../panel/record_data_panel.dart';
 import '../renderer/panel_renderer.dart';
 import '../renderer/renderer.dart';
@@ -80,8 +81,24 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
   final _drawers = WorkspaceDrawers();
   UxTargetPath get _path =>
       UxTargetPath.build([widget.app.appId, session.document.workspace.key]);
-  final _keys = <RecordPanels, GlobalKey<_SurfaceState>>{};
+  final _keys = Expando<GlobalKey<_SurfaceState>>();
   VoidCallback? _settings;
+
+  void _activate(String id) {
+    if (!session.activate(id) && session.live) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            resolveSharedMessage(
+              context,
+              'workspace.activationFailed',
+              fallback: 'Could not open this editor. Try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => StateRenderer<DomainPanelSession>(
@@ -116,7 +133,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                 selected: session.destination == d.id,
                 onTap: () {
                   _drawers.closeNavigation();
-                  session.activate(d.id);
+                  _activate(d.id);
                 },
               ),
           ],
@@ -161,10 +178,8 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                             children: [
                               for (final editor in session.opened)
                                 _Surface(
-                                  key: _keys.putIfAbsent(
-                                    editor,
-                                    () => GlobalKey<_SurfaceState>(),
-                                  ),
+                                  key: _keys[editor] ??=
+                                      GlobalKey<_SurfaceState>(),
                                   editor: editor,
                                   actionOptions: widget.actionOptions,
                                   bars: bars,
@@ -256,7 +271,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                             ].elementAtOrNull(i) ??
                             Icons.grid_view,
                       ),
-                      onPressed: () => session.activate(d.id),
+                      onPressed: () => _activate(d.id),
                     ),
                 ],
               ),
@@ -303,7 +318,6 @@ class _SurfaceState extends State<_Surface> {
   PanelSurface get surface => editor.surface;
   SurfaceController get owner => editor.owner;
   final _modes = <String, PanelMode>{};
-  final _views = <String, int>{};
   bool get _comparing =>
       widget.preferences.layoutFor(surface.key) == 'L4A-compare';
   String? get _preferredLayout =>
@@ -457,7 +471,6 @@ class _SurfaceState extends State<_Surface> {
       if (threshold != _threshold) {
         _threshold = threshold;
         _modes.clear();
-        _views.clear();
       }
       _reportPresentation(layout);
       return _panels(layout);
@@ -576,7 +589,7 @@ class _SurfaceState extends State<_Surface> {
           widget.active,
           visible[slot],
           mode,
-          _views[key],
+          o.getCollectionViewPreference(placementKey),
         ),
         project: (_) => _project(
           p,
@@ -620,13 +633,7 @@ class _SurfaceState extends State<_Surface> {
               }
               panelEditor.changeCollection(placementKey, query);
             case ChangeCollectionView(:final preference):
-              setState(() {
-                if (preference == null) {
-                  _views.remove(key);
-                } else {
-                  _views[key] = preference;
-                }
-              });
+              panelEditor.changeCollectionView(placementKey, preference);
             case ChangeMode():
               setState(
                 () => _modes[compare ? key : placementKey] =
@@ -725,7 +732,7 @@ class _SurfaceState extends State<_Surface> {
       keyOverride: keyOverride,
       labelOverride: labelOverride,
       mode: mode,
-      viewPreference: _views[keyOverride ?? key],
+      viewPreference: editor.collectionViewPreference(key),
       visit: owner.currentVisit,
       selectedId: input['selectedId'] ?? input['recordId'],
       parentId: input['parentId'],
