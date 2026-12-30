@@ -1,9 +1,12 @@
 /// Shared Flutter widgets for JCore-managed record workspaces.
 library;
 
+export 'package:jcore/jux.dart' show ActionBarPlacement, PanelActionBarConfig;
+
 export 'src/app/jux_app.dart';
 export 'src/layout/bar_layout.dart';
 export 'src/layout/surface_panel_layout.dart';
+export 'src/layout/stacked_panels.dart' show StackedPanels;
 export 'src/workspace/adaptive_workspace_renderer.dart';
 export 'src/workspace/dock_geometry.dart';
 export 'src/workspace/dock_placement.dart';
@@ -22,7 +25,7 @@ export 'src/panel/form_body.dart';
 export 'src/panel/collection_view_body.dart';
 export 'src/panel/panel_scaffold.dart';
 
-export 'src/panel/action_bar.dart';
+export 'src/panel/action_bar.dart' hide ActionStripScope, collectionViewControl;
 export 'src/panel/record_data_panel.dart';
 export 'src/panel/collection_viewport.dart';
 export 'src/panel/panel_command_bar.dart';

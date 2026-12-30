@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:jcore/jux.dart' show ActionBarPlacement, PanelActionBarConfig;
 import 'package:mjux/src/layout/bar_layout.dart';
 import 'package:mjux/src/workspace/native_workspace_shell.dart';
 import 'package:mjux/src/panel/panel_scaffold.dart';
@@ -403,6 +404,82 @@ void main() {
   });
 
   group('PanelScaffold', () {
+    testWidgets(
+      'inline respects both corners and Back, keeps tabs and scroll position',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        Future<void> mount(double width, ActionBarPlacement mode) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  height: 360,
+                  child: PanelScaffold(
+                    title: 'Notes',
+                    actionBar: PanelActionBarConfig(placement: mode),
+                    leading: const Icon(Icons.arrow_back),
+                    actions: const [Icon(Icons.close), Icon(Icons.check)],
+                    bottom: const PreferredSize(
+                      preferredSize: Size.fromHeight(30),
+                      child: SizedBox(height: 30, child: Text('Tabs')),
+                    ),
+                    body: ListView.builder(
+                      controller: controller,
+                      itemCount: 40,
+                      itemExtent: 48,
+                      itemBuilder: (_, i) => Text('Item $i'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        final save = find.byIcon(Icons.check);
+        final list = find.byType(ListView);
+        await mount(628, ActionBarPlacement.defaultPlacement);
+        expect(tester.getCenter(save).dy, 75);
+        await tester.drag(list, const Offset(0, -120));
+        await tester.pumpAndSettle();
+        final offset = controller.offset;
+        expect(offset, greaterThan(0));
+        for (final (width, inline) in [
+          (628.0, true),
+          (627.0, false),
+          (700.0, true),
+        ]) {
+          await mount(width, ActionBarPlacement.inline);
+          expect(tester.getCenter(save).dy, inline ? 25 : 75);
+          expect(tester.getRect(list).top, inline ? 80 : 130);
+          expect(tester.getCenter(find.byIcon(Icons.arrow_back)).dy, 25);
+          expect(controller.offset, offset);
+          if (inline) {
+            expect(tester.getRect(save).right, lessThanOrEqualTo(width - 50));
+            expect(
+              tester.getRect(save).left,
+              greaterThan(tester.getRect(find.text('Notes')).right),
+            );
+          }
+        }
+        await mount(700, ActionBarPlacement.autoHide);
+        expect(tester.getCenter(save).dy, 75);
+        await tester.drag(list, const Offset(0, -100));
+        await tester.pumpAndSettle();
+        expect(save, findsNothing);
+        expect(tester.getRect(list).top, 80);
+        expect(find.text('Tabs'), findsOneWidget);
+        await tester.drag(list, const Offset(0, 100));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(save).dy, 75);
+        expect(tester.getRect(list).top, 130);
+      },
+    );
+
     testWidgets('Renders with geometry and reserves safe insets', (
       tester,
     ) async {

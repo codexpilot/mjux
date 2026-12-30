@@ -102,7 +102,20 @@ Set `actionBar` on the Panel definition or override it on a Surface placement.
 - `autoHide` starts below the title, hides when scrolling down through the body
   and reappears when scrolling up or returning to the top.
 
-The first five controls stay fixed. Additional actions scroll horizontally.
+A host can override one placement in `JuxApp`. The callback receives the
+workspace placement key or the panel key for direct commands. Return `null`
+to use the metadata for every other panel.
+
+```dart
+actionOptions: (key) => key == 'collection'
+    ? const PanelActionBarConfig(placement: ActionBarPlacement.autoHide)
+    : null,
+```
+
+Collections keep the first five controls fixed, including Create when available.
+For Inspection and Form, the primary action takes one of those five slots.
+A separate row pins Edit or Save at the trailing edge when space permits.
+Additional actions scroll horizontally.
 With less than 288 dp for six targets, reserve a scrollable slot and pin as
 many controls as fit. Optional labels appear under icons on separate rows.
 For custom panels, pass a `PanelActionBarConfig` to `PanelScaffold.actionBar`.
@@ -117,7 +130,9 @@ multiple allowed views. A vertically stacked paged collection adds Filter
 and Sort to the actions and keeps its count and Expand on the title row.
 Expand temporarily fills that column. Restore returns to the same split
 without changing divider preferences or unmounting the other panel.
-Full-height collections keep their separate query row.
+Full-height collections keep their separate query row. Auto-hide preserves
+filter focus and scroll position when the available height changes. A view
+selection is checked against current permissions when the menu closes.
 
 Paged collections default to a fixed bottom row with First, Previous, the
 centered range and total, Next and Last. Every workspace collection uses

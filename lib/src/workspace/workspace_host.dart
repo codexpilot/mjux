@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:jcore/jux.dart' show SessionContext, ActionContext, DimensionSet;
+import 'package:jcore/jux.dart'
+    show PanelActionBarConfig, SessionContext, ActionContext, DimensionSet;
 
 import 'workspace_layout_defaults.dart';
 import 'workspace_layout_preferences.dart';
@@ -30,6 +31,7 @@ class WorkspaceHost {
     required this.onRequestSignOut,
     required this.onRequestChangePassword,
     this.onBack,
+    this.actionOptions,
     this.onChangeDomain,
     required this.authorizedDestinationIds,
     this.destinationPermissions = const {},
@@ -55,6 +57,7 @@ class WorkspaceHost {
 
   /// Called when back navigation should delegate to parent (optional).
   final VoidCallback? onBack;
+  final PanelActionBarConfig? Function(String panelKey)? actionOptions;
   final VoidCallback? onChangeDomain;
 
   /// List of authorized destination IDs for this user.

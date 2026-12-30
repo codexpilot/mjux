@@ -286,6 +286,11 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
           if (allowed) {
             binding.router.dispatch<T>(binding.handle, (live) {
               if (identical(owner, live) && visit == binding.visit(live)) {
+                // A menu can remain open after the available views change.
+                if (event is ChangeCollectionView &&
+                    !widget.project(live).canSelectView(event.preference)) {
+                  return;
+                }
                 binding.request(live, view, event);
               }
             });

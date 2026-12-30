@@ -30,7 +30,11 @@ class PanelWorkspaceView extends StatefulWidget {
     required this.session,
     required this.preferences,
     this.physicalKeyboard,
+    this.actionOptions,
   });
+
+  /// Return null to keep the placement or panel settings from metadata.
+  final PanelActionBarConfig? Function(String placement)? actionOptions;
   final JuxAppController app;
   final DomainPanelSession session;
   final WorkspaceLayoutPreferences preferences;
@@ -186,6 +190,7 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
                                     () => GlobalKey<_SurfaceState>(),
                                   ),
                                   editor: editor,
+                                  actionOptions: widget.actionOptions,
                                   bars: bars,
                                   geometry: geometry,
                                   keyboard:
@@ -297,6 +302,7 @@ class _Surface extends StatefulWidget {
   const _Surface({
     super.key,
     required this.editor,
+    required this.actionOptions,
     required this.bars,
     required this.geometry,
     required this.keyboard,
@@ -306,6 +312,7 @@ class _Surface extends StatefulWidget {
     required this.onPresentationChanged,
   });
   final RecordPanels editor;
+  final PanelActionBarConfig? Function(String placement)? actionOptions;
   final int bars;
   final bool keyboard, ready, active;
   final PanelLayoutPreferences preferences;
@@ -574,6 +581,7 @@ class _SurfaceState extends State<_Surface> {
             font: geometry.titleFontSize ?? 16,
             toolbar: geometry.toolbarHeight,
           ),
+          actionOptions: widget.actionOptions?.call(key),
           pendingChoices: panelOwner.typeChoices,
           // Let the last input scroll clear of Global actions in its slot.
           formBottomInset:

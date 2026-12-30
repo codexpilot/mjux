@@ -28,6 +28,7 @@ class RecordDataPanel implements IPanel {
     this.options,
     this.activate, {
     this.pendingChoices,
+    this.actionOptions,
     this.paginationRightInset = 0,
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
@@ -38,6 +39,7 @@ class RecordDataPanel implements IPanel {
   const RecordDataPanel.workspace(
     this.bars, {
     this.pendingChoices,
+    this.actionOptions,
     this.paginationRightInset = 0,
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
@@ -45,6 +47,7 @@ class RecordDataPanel implements IPanel {
   }) : options = const [],
        activate = null;
 
+  final PanelActionBarConfig? actionOptions;
   final double formBottomInset;
   final EdgeInsets corners;
   final double toolbarEndInset;
@@ -160,7 +163,7 @@ class RecordDataPanel implements IPanel {
           trailing: stack == null
               ? null
               : CollectionExpandButton(stack: stack, panel: view.key),
-          config: view.actionBarConfig,
+          config: actionOptions ?? view.actionBarConfig,
           scrollIdentity: (
             view.key,
             view.parentId,

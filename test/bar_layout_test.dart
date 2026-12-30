@@ -374,16 +374,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        // PanelTopBar auto-sizes to content (~28px in test mode, ~48-56px normally)
-        final topBarHeight = tester.getSize(find.byType(PanelTopBar)).height;
-        expect(topBarHeight, greaterThan(24));
-        expect(topBarHeight, lessThan(80));
-        // PanelCommandBar sizes itself responsively
-        // Body position depends on both bars' responsive heights
-        expect(tester.getTopLeft(byId('body')).dy, greaterThanOrEqualTo(topBarHeight));
-        // PanelCommandBar shrinks when empty (0px vs PanelToolbar's 50px)
-        // Body gains height from smaller auto-sized TopBar (28px vs old 50px)
-        expect(tester.getSize(byId('body')).height, width == 375 ? 522 : 572);
+        // Empty and disabled states retain the same two rows as loaded panels.
+        expect(tester.getSize(find.byType(PanelTopBar)).height, 50);
+        expect(tester.getSize(find.byType(PanelCommandBar)).height, 50);
+        expect(tester.getTopLeft(byId('body')).dy, 100);
+        expect(tester.getSize(byId('body')).height, width == 375 ? 450 : 500);
         expect(tester.getCenter(find.byIcon(Icons.menu)), const Offset(25, 25));
         expect(
           tester.getCenter(find.byIcon(Icons.account_circle)),

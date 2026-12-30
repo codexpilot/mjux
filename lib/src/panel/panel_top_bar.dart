@@ -1,6 +1,6 @@
 /// Panel Top Bar component for MJUX native workspace pattern.
 ///
-/// Auto-sized title row with title, optional alert badge, and optional trailing button.
+/// Title row with a 50 dp minimum with title, optional alert badge, and optional trailing button.
 /// Applies corner offsets to keep clear of universal buttons (Navigation and Account).
 library;
 
@@ -26,13 +26,15 @@ enum PanelTopBarAction {
 /// - Trailing button (optional: Close XOR Change mode, never both)
 ///
 /// Corner offsets reserve space for universal buttons (Navigation/Account).
-/// Height is determined by content (typically ~50dp with default typography).
+/// The row can grow beyond 50 dp for larger text.
 class PanelTopBar extends StatelessWidget {
   /// Creates a Panel Top Bar.
   const PanelTopBar({
     super.key,
     required this.title,
     this.alertBadge,
+    this.leading,
+    this.inlineActions,
     this.closeTooltip = 'Close',
     this.trailingAction,
     this.onTrailingAction,
@@ -42,6 +44,8 @@ class PanelTopBar extends StatelessWidget {
 
   /// Panel title - always displayed.
   final String title;
+  final Widget? leading;
+  final Widget? inlineActions;
 
   final String closeTooltip;
 
@@ -65,7 +69,7 @@ class PanelTopBar extends StatelessWidget {
   /// Typically 50dp left for Navigation, 50dp right for Account.
   /// Applied to the Row content padding.
   final EdgeInsets cornerOffsets;
-  
+
   /// Optional custom font size for title.
   final double? fontSize;
 
@@ -88,10 +92,11 @@ class PanelTopBar extends StatelessWidget {
         maxLines: 1,
       ),
     );
-    
+
     final hasAction = trailingAction != null && onTrailingAction != null;
 
     return Container(
+      constraints: const BoxConstraints(minHeight: 50),
       color: theme.colorScheme.surface,
       foregroundDecoration: BoxDecoration(
         border: Border(
@@ -102,14 +107,16 @@ class PanelTopBar extends StatelessWidget {
         padding: cornerOffsets,
         child: Row(
           children: [
+            ?leading,
             Expanded(child: label),
-            if (alertBadge != null) ...[
-              const SizedBox(width: 8),
-              alertBadge!,
-            ],
+            if (alertBadge != null) ...[const SizedBox(width: 8), alertBadge!],
+            ?inlineActions,
             if (hasAction) ...[
               const SizedBox(width: 16),
-              _buildTrailingButton(context),
+              SizedBox.square(
+                dimension: 48,
+                child: _buildTrailingButton(context),
+              ),
             ],
           ],
         ),

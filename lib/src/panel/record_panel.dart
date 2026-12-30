@@ -301,7 +301,9 @@ class _RecordPanelState extends State<RecordPanel> {
                       body = BarLayout.active(bar: bar, child: body);
                     }
                   }
-                  final config = shown.actionBar;
+                  final config =
+                      widget.host.actionOptions?.call(shown.key) ??
+                      shown.actionBar;
                   final explicitBack = commands
                       .where((c) => c.command == 'back')
                       .firstOrNull;

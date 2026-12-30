@@ -186,7 +186,7 @@ class PanelCommandBar extends StatelessWidget {
     );
     final commands = [if (_showBack) back, ..._commands!];
     final hasViewSelector = _shouldShowViewSelector;
-    if (commands.isEmpty && !hasViewSelector) return const SizedBox.shrink();
+    if (commands.isEmpty && !hasViewSelector) return const SizedBox(height: 50);
 
     final parent = UxBindingScope.maybeOf(context)?.target;
     UxTargetPath? path(CommandDef c) => parent?.append(['command', c.command]);
@@ -236,23 +236,30 @@ class PanelCommandBar extends StatelessWidget {
         );
       }
 
+      final primary = commands
+          .where((c) => c.command == 'save' || c.command == 'edit')
+          .firstOrNull;
+      final preference = currentPreference ?? collectionView?.defaultMode;
       return ActionStrip(
         panel: _panelKey!,
         showLabels: policy.showLabels,
+        pinPrimary: primary != null,
         controls: [
           for (final c in commands)
             if (c.command == 'refresh') control(c),
           if (hasViewSelector)
-            (
-              label: resolveSharedMessage(
-                context,
-                'collection.changeView',
-                fallback: 'Change view',
-              ),
-              button: _buildViewSelector(context, ActionStrip.target),
+            collectionViewControl<Object>(
+              context,
+              panel: _panelKey,
+              key: const ValueKey('collection.mode'),
+              modes: collectionView!.modes,
+              preference: preference is int ? preference : null,
+              value: (mode) => mode ?? 'auto',
+              onSelected: onViewPreferenceChanged!,
             ),
           for (final c in commands)
-            if (c.command != 'refresh') control(c),
+            if (c.command != 'refresh' && c != primary) control(c),
+          if (primary != null) control(primary),
         ],
       );
     }

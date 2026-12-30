@@ -117,7 +117,8 @@ class _PanelFrameState extends State<PanelFrame> {
 
   bool _inline(double width) {
     final heading = widget.titleSize;
-    if (widget.config.placement != ActionBarPlacement.inline ||
+    if (!width.isFinite ||
+        widget.config.placement != ActionBarPlacement.inline ||
         widget.toolbar == null ||
         heading == null ||
         widget.bars.title < math.max(48, heading.height)) {
@@ -153,7 +154,11 @@ class _PanelFrameState extends State<PanelFrame> {
           );
       final actions = KeyedSubtree(
         key: _strip,
-        child: widget.toolbar ?? const SizedBox.shrink(),
+        child: ActionStripScope(
+          inline: inline,
+          config: widget.config,
+          child: widget.toolbar ?? const SizedBox.shrink(),
+        ),
       );
       final heading = Padding(
         padding:

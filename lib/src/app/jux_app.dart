@@ -3,7 +3,8 @@ import '../localization/jux_localization_scope.dart';
 import '../localization/message_resolver.dart';
 
 import 'package:jcore/jux.dart' show UxTextReference, UxTargetPath;
-import 'package:jcore/jux.dart' show SessionContext, DimensionSet;
+import 'package:jcore/jux.dart'
+    show PanelActionBarConfig, SessionContext, DimensionSet;
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +31,7 @@ class JuxApp extends StatefulWidget {
     this.scope = WorkspaceScope.channel,
     this.panelLoader,
     this.physicalKeyboard,
+    this.actionOptions,
     this.editableServer = false,
     this.username = '',
     this.password = '',
@@ -50,6 +52,7 @@ class JuxApp extends StatefulWidget {
   final WorkspaceScope scope;
   final DomainPanelLoader? panelLoader;
   final Stream<bool>? physicalKeyboard;
+  final PanelActionBarConfig? Function(String placement)? actionOptions;
   final bool editableServer;
   final String username;
   final String password;
@@ -201,6 +204,7 @@ class _JuxAppState extends State<JuxApp> {
         session: session,
         preferences: _preferencesFor(app, session.document.workspace.key),
         physicalKeyboard: widget.physicalKeyboard,
+        actionOptions: widget.actionOptions,
       );
     }
     final window = app.window();
@@ -213,6 +217,7 @@ class _JuxAppState extends State<JuxApp> {
         Map<String, DimensionSet> dimensionSets,
       ) {
         final host = WorkspaceHost(
+          actionOptions: widget.actionOptions,
           session: SessionContext(
             userId: app.client.userId ?? 0,
             channelId: window.channelId,

@@ -138,7 +138,7 @@ class CollectionExpandButton extends StatelessWidget {
 }
 
 /// Keep both controls outside the rows' vertical and horizontal viewports.
-class CollectionControls extends StatelessWidget {
+class CollectionControls extends StatefulWidget {
   const CollectionControls({
     super.key,
     required this.view,
@@ -155,7 +155,18 @@ class CollectionControls extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CollectionControls> createState() => _CollectionControlsState();
+}
+
+class _CollectionControlsState extends State<CollectionControls> {
+  // Showing or hiding a row can cross the short-panel threshold. Reparent
+  // the query and viewport together so their focus and offset survive.
+  final _contentKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
+    final CollectionControls(:view, :child, :emit, :compact, :rightInset) =
+        widget;
     final page = view.collectionPage;
     if (page == null) return child;
     final query = page.query;
@@ -169,6 +180,7 @@ class CollectionControls extends StatelessWidget {
     );
     final line = BorderSide(color: colors.outlineVariant);
     final content = Column(
+      key: _contentKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!compact)
