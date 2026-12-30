@@ -29,7 +29,7 @@ final class SurfaceLayoutDefaults {
         final minimum = switch (code) {
           'L1' => 2,
           'L2' || 'L4A' => 4,
-          'L2A' || 'L2B' || 'L3D' || 'L3E' => 5,
+          'L2A' || 'L2B' || 'L3D' || 'L3E' || 'L3F' || 'L3G' => 5,
           'L3' => 6,
           'L3A' || 'L3B' || 'L3C' || 'L4' => 7,
           _ => throw FormatException('$source: Unknown layout "$code"'),

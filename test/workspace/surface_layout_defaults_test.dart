@@ -47,7 +47,13 @@ void main() {
   });
 
   test('comparison layouts count each stacked column once', () async {
-    for (final (code, minimum) in [('L3D', 5), ('L3E', 5), ('L4A', 4)]) {
+    for (final (code, minimum) in [
+      ('L3D', 5),
+      ('L3E', 5),
+      ('L3F', 5),
+      ('L3G', 5),
+      ('L4A', 4),
+    ]) {
       final layouts = await SurfaceLayoutDefaults.load(
         layoutByBars: {'$minimum': code},
       );
@@ -68,7 +74,7 @@ void main() {
       {'3': 'L2'},
       {'4': 'L2B'},
       {'6': 'L4'},
-      {'7': 'L3F'},
+      {'7': 'L3H'},
       {'7': 'L4B'},
       {'7+': 'L3A'},
       {'07': 'L3A'},

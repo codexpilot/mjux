@@ -705,15 +705,20 @@ void main() {
     expect(tester.getSize(panel('rightBottom')).width, 640);
   });
 
-  testWidgets('right stacks have equal heights on either side of a 3:2 split', (
+  testWidgets('mirrored triples keep the full panel width and equal rows', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final (layout, leftShare) in [
-      (SurfaceLayoutKind.tripleThreeTwoStack, 3),
-      (SurfaceLayoutKind.tripleTwoThreeStack, 2),
+    for (final (layout, full, fullShare) in [
+      (SurfaceLayoutKind.tripleThreeTwoStack, 'left', 3),
+      (SurfaceLayoutKind.tripleTwoThreeStack, 'left', 2),
+      (SurfaceLayoutKind.tripleStackTwoThree, 'right', 3),
+      (SurfaceLayoutKind.tripleStackThreeTwo, 'right', 2),
     ]) {
+      final stack = full == 'left' ? 'right' : 'left';
+      final top = '${stack}Top';
+      final bottom = '${stack}Bottom';
       for (final width in [800.0, 1180.0]) {
         await tester.pumpWidget(
           host(
@@ -722,27 +727,32 @@ void main() {
             surfaceLayout(
               layout: layout,
               surfaceKey: 'compare',
-              panels: panels(['left', 'rightTop', 'rightBottom']),
+              panels: panels([full, top, bottom]),
             ),
           ),
         );
         expect(find.byType(StackedPanelScope), findsNWidgets(2));
         expect(
           find.ancestor(
-            of: panel('left'),
+            of: panel(full),
             matching: find.byType(StackedPanelScope),
           ),
           findsNothing,
         );
-        final left = width * leftShare / 5;
-        expect(tester.getRect(panel('left')), Rect.fromLTRB(0, 0, left, 731));
+        final fullWidth = width * fullShare / 5;
+        final stackWidth = width - fullWidth;
+        final x = stack == 'left' ? 0.0 : fullWidth;
         expect(
-          tester.getRect(panel('rightTop')),
-          Rect.fromLTRB(left, 0, width, 365.5),
+          tester.getRect(panel(full)),
+          Rect.fromLTWH(full == 'left' ? 0 : stackWidth, 0, fullWidth, 731),
         );
         expect(
-          tester.getRect(panel('rightBottom')),
-          Rect.fromLTRB(left, 365.5, width, 731),
+          tester.getRect(panel(top)),
+          Rect.fromLTWH(x, 0, stackWidth, 365.5),
+        );
+        expect(
+          tester.getRect(panel(bottom)),
+          Rect.fromLTWH(x, 365.5, stackWidth, 365.5),
         );
       }
     }

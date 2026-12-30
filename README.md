@@ -44,7 +44,7 @@ Pass a Surface's `layoutByBars` map to `load` to replace the bundled defaults. K
 
 At seven or more Bars, `L3A` puts the major column on the left (3:2:2), `L3B` in the center (2:3:2) and `L3C` on the right (2:2:3). The bundled Ultra layout uses `L3B`. Update older custom mappings that used `L3A` for the center to `L3B`.
 
-Both `L2A` and `L2B` require five Bars, three for the major Panel and two for the minor Panel. At five Bars, `L3D` (3:2) and `L3E` (2:3) can place two equal-height Panels to the right of one full-height Panel. `L4A` is a grid of four equal cells starting at four Bars. All three stacked arrangements are opt-in and need enough height for both rows.
+Both `L2A` and `L2B` require five Bars, three for the major Panel and two for the minor Panel. At five Bars, `L3D` (3:2) and `L3E` (2:3) stack two equal-height Panels on the right. Their mirrors `L3F` (2:3) and `L3G` (3:2) stack them on the left. `L4A` is a grid of four equal cells starting at four Bars. All five arrangements are opt-in and need enough height for both rows.
 
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
@@ -76,7 +76,7 @@ For L4 pass a `SurfaceStackSizing` to `JuxSurfaceLayout.stackSizing`. Its
 `top` and `bottom` rules use total Panel heights in dp. Use `minimumHeight`
 when checking eligibility. It accounts for both tolerances and the 28 dp
 divider when available. The divider requires two variable rows and
-`allowResize`. Use `lockedRowHeight` for a fixed shared height in L3D, L3E
+`allowResize`. Use `lockedRowHeight` for a fixed shared height in L3D through L3G
 or L4A. The host checks full-height Panels and chooses the fallback order.
 
 Set `allowColumnResize` independently to control manual column adjustments.
@@ -89,7 +89,7 @@ independently of the table's horizontal scroll setting.
 ### Collection controls
 
 `RecordDataPanel` uses one title row for a paged collection sharing its
-column vertically. This applies to stacked slots in L3D, L3E, L4 and L4A.
+column vertically. This applies to stacked slots in L3D through L3G, L4 and L4A.
 The row contains the filtered count, Filter, Sort, authorized ActionX buttons
 and Expand. Expand temporarily fills that column. Restore returns to the
 same split without changing divider preferences or unmounting the other panel.

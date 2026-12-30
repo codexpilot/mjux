@@ -64,7 +64,7 @@ can supply catalog data without implementing an account operation.
 ## Surface layouts
 
 [`JuxSurfaceLayout`](../../lib/src/layout/surface_panel_layout.dart) renders
-the eleven JCore `SurfaceLayoutKind` arrangements. Supply a stable `surfaceKey`,
+the thirteen JCore `SurfaceLayoutKind` arrangements. Supply a stable `surfaceKey`,
 map each slot to a widget in `panels`, and provide unique logical IDs in
 `panelIdentities` and `columnIdentities`. In L4, the
 `centerColumn` column contains the `center` and `subpanel` slots. Its height
@@ -94,8 +94,9 @@ L4 uses `centerColumn` for its stacked pair.
 
 The two-column comparison layouts use `left` and `right` column keys.
 L3D and L3E bind `left`, `rightTop` and `rightBottom` and start at 3:2
-or 2:3. L4A binds `leftTop`, `leftBottom`, `rightTop` and `rightBottom`.
-Its widest configured cell sets both column minimums. All three divide
+or 2:3. L3F and L3G bind `leftTop`, `leftBottom` and `right` and start
+at 2:3 and 3:2 respectively. L4A binds `leftTop`, `leftBottom`, `rightTop`
+and `rightBottom`. Its widest cell sets both column minimums. All five divide
 stacked rows equally without a divider. If two rows of
 `minimumStackPaneExtent` cannot fit, the active Panel fills the Surface.
 
