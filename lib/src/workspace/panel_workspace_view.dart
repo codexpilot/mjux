@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../control/change_password.dart';
 import '../layout/bar_layout.dart';
+import '../layout/stacked_panels.dart';
 import '../layout/surface_panel_layout.dart';
 import '../panel/record_data_panel.dart';
 import '../renderer/panel_renderer.dart';
@@ -529,7 +530,8 @@ class _SurfaceState extends State<_Surface> {
     final columns = layout.geometry.columns;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final fab = geometry.buttons?.fab;
-    final first = (rtl ? columns.last : columns.first).slots.first.key;
+    final firstColumn = rtl ? columns.last : columns.first;
+    final first = firstColumn.slots.first.key;
     final last = (rtl ? columns.first : columns.last).slots.first.key;
     final lastBottom = (rtl ? columns.first : columns.last).slots.last.key;
     final corners = geometry.cornerReservations;
@@ -544,7 +546,12 @@ class _SurfaceState extends State<_Surface> {
         .firstOrNull;
     final modes = {...layout.modes(widget.bars), ..._modes};
     final caller = navigationRecent.where((key) => key != active).firstOrNull;
-    Widget panel(String slot, String key) {
+    Widget panel(String slot, String key, bool expanded) {
+      // An expanded slot touches both edges of its column.
+      final atLeft =
+          slot == first || expanded && slot == firstColumn.slots.last.key;
+      final atRight = slot == last || expanded && slot == lastBottom;
+      final atFab = slot == lastBottom || expanded && slot == last;
       final p = defs[key]!;
       final second = compare && key.endsWith('B');
       final panelEditor = second ? comparison! : editor;
@@ -575,14 +582,14 @@ class _SurfaceState extends State<_Surface> {
                   geometry.surfaceBounds.overlaps(fab)
               ? fab.height
               : 0,
-          paginationRightInset: slot == lastBottom && fab != null
+          paginationRightInset: atFab && fab != null
               ? (geometry.surfaceBounds.right - fab.left + 8)
                     .clamp(0.0, geometry.surfaceBounds.width)
                     .toDouble()
               : 0,
           corners: EdgeInsets.only(
-            left: slot == first ? corners.left : 0,
-            right: slot == last ? corners.right : 0,
+            left: atLeft ? corners.left : 0,
+            right: atRight ? corners.right : 0,
           ),
         ),
         visit: (o) => (
@@ -697,7 +704,16 @@ class _SurfaceState extends State<_Surface> {
       columnIdentities: {for (final c in layout.geometry.columns) c.key: c.key},
       panelIdentities: slots,
       panelLabels: {for (final e in slots.entries) e.key: defs[e.value]!.label},
-      panels: {for (final e in slots.entries) e.key: panel(e.key, e.value)},
+      panels: {
+        for (final e in slots.entries)
+          e.key: Builder(
+            builder: (context) => panel(
+              e.key,
+              e.value,
+              StackedPanelScope.maybeOf(context)?.expanded ?? false,
+            ),
+          ),
+      },
     );
   }
 

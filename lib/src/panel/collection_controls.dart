@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jcore/jux.dart';
@@ -10,27 +9,24 @@ import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
 import 'action_bar.dart';
 
-/// A stacked collection uses its title row for the query and panel actions.
-/// Editing the filter replaces the row without moving the data or footer.
-class CompactCollectionTitle extends StatefulWidget {
-  const CompactCollectionTitle({
+/// A stacked collection keeps its query controls in the action strip in
+/// every placement. The filter editor replaces just that strip.
+class StackedCollectionActions extends StatefulWidget {
+  const StackedCollectionActions({
     super.key,
     required this.view,
     required this.emit,
-    required this.stack,
-    required this.title,
   });
 
   final PanelView view;
   final ValueChanged<RendererEvent> emit;
-  final StackedPanelScope stack;
-  final Widget title;
 
   @override
-  State<CompactCollectionTitle> createState() => _CompactCollectionTitleState();
+  State<StackedCollectionActions> createState() =>
+      _StackedCollectionActionsState();
 }
 
-class _CompactCollectionTitleState extends State<CompactCollectionTitle> {
+class _StackedCollectionActionsState extends State<StackedCollectionActions> {
   bool _filtering = false;
 
   void _closeFilter() => setState(() => _filtering = false);
@@ -67,105 +63,78 @@ class _CompactCollectionTitleState extends State<CompactCollectionTitle> {
     }
 
     final color = Theme.of(context).colorScheme.primary;
-    final expanded = widget.stack.expanded;
     final filter = resolveSharedMessage(
       context,
       'collection.filter',
       fallback: 'Filter',
     );
     final filtered = query.filter.trim().isNotEmpty;
-    final leading = collectionLeadingActions(context, view, widget.emit);
-    final refresh = view.collectionRefresh;
-    final fixedWidth = 48.0 * (leading.length + 1); // Includes Expand.
-    final behavior = ScrollConfiguration.of(context);
-    return LayoutBuilder(
-      builder: (context, box) => Row(
-        children: [
-          Expanded(child: widget.title),
-          ...leading,
-          // Preserve the title and at least one scrollable target at narrow widths.
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.min(
-                math.max(0, box.maxWidth - fixedWidth),
-                math.max(48, box.maxWidth - fixedWidth - 100),
-              ),
+    return ActionBar(
+      view: view,
+      emit: widget.emit,
+      backInTitle: true,
+      queryControls: [
+        (
+          label: filter,
+          button: IconButton(
+            key: ValueKey('${view.key}-open-filter'),
+            tooltip: filtered ? '$filter · ${query.filter}' : filter,
+            color: color,
+            icon: Badge(
+              isLabelVisible: filtered,
+              child: const Icon(Icons.filter_list, size: 20),
             ),
-            child: ScrollConfiguration(
-              behavior: behavior.copyWith(
-                dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
-              ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                primary: false,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 48,
-                      child: IconButton(
-                        key: ValueKey('${view.key}-open-filter'),
-                        tooltip: filtered
-                            ? '$filter · ${query.filter}'
-                            : filter,
-                        color: color,
-                        icon: Badge(
-                          isLabelVisible: filtered,
-                          child: const Icon(Icons.filter_list, size: 20),
-                        ),
-                        onPressed: () => setState(() => _filtering = true),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 48,
-                      child: _Sort(
-                        view: view,
-                        query: query,
-                        emit: widget.emit,
-                        compact: true,
-                      ),
-                    ),
-                    for (final action in view.actionBar)
-                      if (action != view.back && action != refresh)
-                        actionIconButton(
-                          context,
-                          view,
-                          action,
-                          widget.emit,
-                          color: color,
-                        ),
-                  ],
-                ),
-              ),
-            ),
+            onPressed: () => setState(() => _filtering = true),
           ),
-          SizedBox(
-            width: 48,
-            child: IconButton(
-              key: ValueKey('${view.key}-expand'),
-              tooltip: expanded
-                  ? resolveSharedMessage(
-                      context,
-                      'collection.restore',
-                      fallback: 'Restore split',
-                    )
-                  : resolveSharedMessage(
-                      context,
-                      'collection.expand',
-                      fallback: 'Expand collection',
-                    ),
-              onPressed: widget.stack.toggle,
-              color: color,
-              icon: Icon(
-                expanded ? Icons.close_fullscreen : Icons.open_in_full,
-                size: 20,
-              ),
-            ),
+        ),
+        (
+          label: resolveSharedMessage(
+            context,
+            'collection.sort',
+            fallback: 'Sort',
           ),
-        ],
-      ),
+          button: _Sort(
+            view: view,
+            query: query,
+            emit: widget.emit,
+            compact: true,
+          ),
+        ),
+      ],
     );
   }
+}
+
+class CollectionExpandButton extends StatelessWidget {
+  const CollectionExpandButton({
+    super.key,
+    required this.stack,
+    required this.panel,
+  });
+  final StackedPanelScope stack;
+  final String panel;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: ValueKey('$panel-expand'),
+    tooltip: stack.expanded
+        ? resolveSharedMessage(
+            context,
+            'collection.restore',
+            fallback: 'Restore split',
+          )
+        : resolveSharedMessage(
+            context,
+            'collection.expand',
+            fallback: 'Expand collection',
+          ),
+    onPressed: stack.toggle,
+    color: Theme.of(context).colorScheme.primary,
+    icon: Icon(
+      stack.expanded ? Icons.close_fullscreen : Icons.open_in_full,
+      size: 20,
+    ),
+  );
 }
 
 /// Keep both controls outside the rows' vertical and horizontal viewports.

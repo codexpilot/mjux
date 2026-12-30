@@ -17,6 +17,7 @@ import '../workspace/workspace_size_class.dart';
 import 'collection_view_body.dart';
 import 'form_body.dart';
 import 'panel_command_bar.dart';
+import 'panel_frame.dart';
 import 'panel_top_bar.dart';
 
 /// Renders one retained JCore surface. The form key belongs to this editor.
@@ -250,276 +251,133 @@ class _RecordPanelState extends State<RecordPanel> {
 
             return LayoutBuilder(
               builder: (context, constraints) {
-                // For Collection panels with adaptive views, wrap toolbar+body in
-                // StateRenderer to rebuild only when collectionView preference changes.
-                // This prevents unnecessary rebuilds of Detail and Related panel headers.
-                if (shown.uix == jux.UIX.collectionPanel &&
+                final adaptive =
+                    shown.uix == jux.UIX.collectionPanel &&
                     shown.collectionView != null &&
-                    !fromRelated) {
-                  return widget.registry.render(
-                    RendererRole.panel,
-                    shown.uix.i,
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        PanelTopBar(
-                          title: resolveName(context, shown.textReference()),
-                          fontSize: geometry.titleFontSize,
-                          trailingAction: PanelTopBarAction.close,
-                          closeTooltip: 'Close surface',
-                          onTrailingAction: () {
-                            if (state == _owner.active &&
-                                state.currentVisit == visit) {
-                              _owner.close(widget.confirmDiscard);
-                            }
-                          },
-                        ),
-                        Expanded(
-                          child: StateRenderer<jux.SurfaceController>(
-                            router: _owner.router,
-                            handle: state.handle,
-                            interests: const {'collectionView'},
-                            builder: (context, _) {
-                              // Recalculate layout resolution when preference changes
-                              final visibleWidth = constraints.maxWidth;
-                              final effectiveBar =
-                                  workspace?.panelBar(shown.bar) ?? shown.bar;
-                              final barSpan = effectiveBar.span
-                                  .toNum()
-                                  .toDouble();
-                              final inheritedCapacity = workspace?.capacity;
-                              final preference =
-                                  _owner.getCollectionViewPreference(
-                                    shown.key,
-                                  ) ??
-                                  shown.collectionView!.defaultMode;
-                              final resolver =
-                                  const jux.CollectionLayoutResolver();
-                              final layoutResolution = resolver.resolve(
-                                visibleWidth: visibleWidth,
-                                barSpan: barSpan,
-                                allowedModes: shown.collectionView!.modes,
-                                preference: preference,
-                                inheritedCapacity: inheritedCapacity,
-                              );
+                    !fromRelated;
+                Widget renderPane(BuildContext context) {
+                  jux.CollectionLayoutResolution? layoutResolution;
+                  if (adaptive) {
+                    final visibleWidth = constraints.maxWidth;
+                    final effectiveBar =
+                        workspace?.panelBar(shown.bar) ?? shown.bar;
+                    final barSpan = effectiveBar.span.toNum().toDouble();
 
-                              // Recreate body with new layout resolution
-                              final body = _body(
-                                state,
-                                shown,
-                                fromCollection: fromCollection,
-                                fromRelated: false,
-                                collectionAsTable:
-                                    Theme.of(context).platform ==
-                                        TargetPlatform.macOS &&
-                                    slots?.collectionRole == 'major',
-                                layoutResolution: layoutResolution,
-                              );
+                    // Get inherited capacity from workspace if available
+                    final inheritedCapacity = workspace?.capacity;
 
-                              return Column(
-                                children: [
-                                  StateRenderer<jux.SurfaceController>(
-                                    router: _owner.router,
-                                    handle: state.handle,
-                                    visit: fromCollection ? null : visit,
-                                    interests: const {'hasChanges', 'isSaving'},
-                                    builder: (context, current) => PanelCommandBar.fromCommands(
-                                      panelKey: shown.key,
-                                      commands: commands,
-                                      onCommand: run,
-                                      showBack:
-                                          !fromCollection &&
-                                          _owner.canGoBack &&
-                                          _permitted('back') &&
-                                          !commands.any(
-                                            (c) => c.command == 'back',
-                                          ),
-                                      onBack: () => run('back'),
-                                      isEnabled: (command) => switch (command) {
-                                        'save' =>
-                                          !current.isSaving &&
-                                              current.hasChanges &&
-                                              current.draftRecord != null &&
-                                              FormBody.canSave(
-                                                shown,
-                                                current.draftRecord!,
-                                              ),
-                                        'back' ||
-                                        'cancel' ||
-                                        'create' => !current.isSaving,
-                                        _ => true,
-                                      },
-                                      collectionView: shown.collectionView,
-                                      resolution: layoutResolution,
-                                      currentPreference: preference,
-                                      onViewPreferenceChanged: (pref) {
-                                        _owner.setCollectionViewPreference(
-                                          state,
-                                          shown.key,
-                                          pref,
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                  if (state.isLoading || state.isSaving)
-                                    const LinearProgressIndicator(),
-                                  if (!fromCollection &&
-                                      (state.saveError ??
-                                              state.refreshWarning) !=
-                                          null)
-                                    Text(
-                                      (state.saveError ??
-                                          state.refreshWarning)!,
-                                    ),
-                                  if (shown.uix == jux.UIX.collectionPanel &&
-                                      state.loadError != null)
-                                    ListTile(
-                                      title: Text(state.loadError!),
-                                      trailing: TextButton(
-                                        onPressed: () => run('refresh'),
-                                        child: Text(
-                                          resolveSharedMessage(
-                                            context,
-                                            'field.retry',
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  Expanded(
-                                    child: KeyedSubtree(
-                                      key: PageStorageKey((
-                                        state.handle,
-                                        shown.key,
-                                        fromCollection ? null : visit,
-                                      )),
-                                      child: body,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    binding: placement(shown, fromRelated),
-                  );
-                }
+                    // Get preference from WorkspaceController, fallback to defaultMode
+                    final preference =
+                        _owner.getCollectionViewPreference(shown.key) ??
+                        shown.collectionView!.defaultMode;
 
-                // Calculate collection layout resolution if needed
-                jux.CollectionLayoutResolution? layoutResolution;
-                if (shown.uix == jux.UIX.collectionPanel &&
-                    shown.collectionView != null &&
-                    !fromRelated) {
-                  final visibleWidth = constraints.maxWidth;
-                  final effectiveBar =
-                      workspace?.panelBar(shown.bar) ?? shown.bar;
-                  final barSpan = effectiveBar.span.toNum().toDouble();
-
-                  // Get inherited capacity from workspace if available
-                  final inheritedCapacity = workspace?.capacity;
-
-                  // Get preference from WorkspaceController, fallback to defaultMode
-                  final preference =
-                      _owner.getCollectionViewPreference(shown.key) ??
-                      shown.collectionView!.defaultMode;
-
-                  final resolver = const jux.CollectionLayoutResolver();
-                  layoutResolution = resolver.resolve(
-                    visibleWidth: visibleWidth,
-                    barSpan: barSpan,
-                    allowedModes: shown.collectionView!.modes,
-                    preference: preference,
-                    inheritedCapacity: inheritedCapacity,
-                  );
-                }
-
-                Widget body = _body(
-                  state,
-                  shown,
-                  fromCollection: fromCollection,
-                  fromRelated: fromRelated,
-                  collectionAsTable:
-                      Theme.of(context).platform == TargetPlatform.macOS &&
-                      !fromRelated &&
-                      slots?.collectionRole == 'major',
-                  layoutResolution: layoutResolution,
-                );
-                if (layoutResolution == null) {
-                  body = BarLayout.active(
-                    bar: workspace?.panelBar(shown.bar) ?? shown.bar,
-                    child: body,
-                  );
-                  if (definition.bar case final bar?) {
-                    body = BarLayout.active(bar: bar, child: body);
+                    final resolver = const jux.CollectionLayoutResolver();
+                    layoutResolution = resolver.resolve(
+                      visibleWidth: visibleWidth,
+                      barSpan: barSpan,
+                      allowedModes: shown.collectionView!.modes,
+                      preference: preference,
+                      inheritedCapacity: inheritedCapacity,
+                    );
                   }
-                }
-                return widget.registry.render(
-                  RendererRole.panel,
-                  shown.uix.i,
-                  Column(
+
+                  Widget body = _body(
+                    state,
+                    shown,
+                    fromCollection: fromCollection,
+                    fromRelated: fromRelated,
+                    collectionAsTable:
+                        Theme.of(context).platform == TargetPlatform.macOS &&
+                        !fromRelated &&
+                        slots?.collectionRole == 'major',
+                    layoutResolution: layoutResolution,
+                  );
+                  if (layoutResolution == null) {
+                    body = BarLayout.active(
+                      bar: workspace?.panelBar(shown.bar) ?? shown.bar,
+                      child: body,
+                    );
+                    if (definition.bar case final bar?) {
+                      body = BarLayout.active(bar: bar, child: body);
+                    }
+                  }
+                  final config = shown.actionBar;
+                  final explicitBack = commands
+                      .where((c) => c.command == 'back')
+                      .firstOrNull;
+                  final canGoBack =
+                      !fromCollection &&
+                      (!fromRelated || state.canReturnFromRelated) &&
+                      _owner.canGoBack &&
+                      _permitted('back');
+                  final titleBack =
+                      config != null && (explicitBack != null || canGoBack);
+                  final stripCommands = titleBack
+                      ? commands.where((c) => c.command != 'back').toList()
+                      : commands;
+                  void goBack() =>
+                      fromRelated ? _command(state, 'back') : run('back');
+                  void close() {
+                    if (state == _owner.active && state.currentVisit == visit) {
+                      _owner.close(widget.confirmDiscard);
+                    }
+                  }
+
+                  final label = resolveName(context, shown.textReference());
+                  final title = PanelTopBar(
+                    title: label,
+                    fontSize: geometry.titleFontSize,
+                    trailingAction: config == null
+                        ? PanelTopBarAction.close
+                        : null,
+                    closeTooltip: 'Close surface',
+                    onTrailingAction: close,
+                  );
+                  final toolbar = StateRenderer<jux.SurfaceController>(
+                    router: _owner.router,
+                    handle: state.handle,
+                    visit: fromCollection ? null : visit,
+                    interests: const {'hasChanges', 'isSaving'},
+                    builder: (context, current) => PanelCommandBar.fromCommands(
+                      panelKey: shown.key,
+                      commands: stripCommands,
+                      config: config,
+                      onCommand: run,
+                      showBack: !titleBack && canGoBack && explicitBack == null,
+                      onBack: goBack,
+                      isEnabled: (command) => switch (command) {
+                        'save' =>
+                          !current.isSaving &&
+                              current.hasChanges &&
+                              current.draftRecord != null &&
+                              FormBody.canSave(shown, current.draftRecord!),
+                        'back' || 'cancel' || 'create' => !current.isSaving,
+                        _ => true,
+                      },
+                      // View selector for adaptive collection views
+                      collectionView: !fromRelated
+                          ? shown.collectionView
+                          : null,
+                      resolution: !fromRelated ? layoutResolution : null,
+                      currentPreference:
+                          !fromRelated && shown.collectionView != null
+                          ? _owner.getCollectionViewPreference(shown.key)
+                          : null,
+                      onViewPreferenceChanged:
+                          !fromRelated && shown.collectionView != null
+                          ? (preference) {
+                              _owner.setCollectionViewPreference(
+                                state,
+                                shown.key,
+                                preference,
+                              );
+                            }
+                          : null,
+                    ),
+                  );
+                  final content = Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      PanelTopBar(
-                        title: resolveName(context, shown.textReference()),
-                        fontSize: geometry.titleFontSize,
-                        trailingAction: PanelTopBarAction.close,
-                        closeTooltip: 'Close surface',
-                        onTrailingAction: () {
-                          if (state == _owner.active &&
-                              state.currentVisit == visit) {
-                            _owner.close(widget.confirmDiscard);
-                          }
-                        },
-                      ),
-                      StateRenderer<jux.SurfaceController>(
-                        router: _owner.router,
-                        handle: state.handle,
-                        visit: fromCollection ? null : visit,
-                        interests: const {'hasChanges', 'isSaving'},
-                        builder: (context, current) => PanelCommandBar.fromCommands(
-                          panelKey: shown.key,
-                          commands: commands,
-                          onCommand: run,
-                          showBack:
-                              !fromCollection &&
-                              (!fromRelated || state.canReturnFromRelated) &&
-                              _owner.canGoBack &&
-                              _permitted('back') &&
-                              !commands.any((c) => c.command == 'back'),
-                          onBack: () => fromRelated
-                              ? _command(state, 'back')
-                              : run('back'),
-                          isEnabled: (command) => switch (command) {
-                            'save' =>
-                              !current.isSaving &&
-                                  current.hasChanges &&
-                                  current.draftRecord != null &&
-                                  FormBody.canSave(shown, current.draftRecord!),
-                            'back' || 'cancel' || 'create' => !current.isSaving,
-                            _ => true,
-                          },
-                          // View selector for adaptive collection views
-                          collectionView: !fromRelated
-                              ? shown.collectionView
-                              : null,
-                          resolution: !fromRelated ? layoutResolution : null,
-                          currentPreference:
-                              !fromRelated && shown.collectionView != null
-                              ? _owner.getCollectionViewPreference(shown.key)
-                              : null,
-                          onViewPreferenceChanged:
-                              !fromRelated && shown.collectionView != null
-                              ? (preference) {
-                                  _owner.setCollectionViewPreference(
-                                    state,
-                                    shown.key,
-                                    preference,
-                                  );
-                                }
-                              : null,
-                        ),
-                      ),
                       if (fromRelated &&
                           (slots?.relatedMapModelId != null ||
                               slots?.relatedQueryId != null ||
@@ -610,7 +468,106 @@ class _RecordPanelState extends State<RecordPanel> {
                         ),
                       ),
                     ],
-                  ),
+                  );
+                  if (config == null) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        title,
+                        toolbar,
+                        Expanded(child: content),
+                      ],
+                    );
+                  }
+
+                  // Only the outermost visible titles intersect the workspace buttons.
+                  final order = [
+                    if (showCollection && collectionFirst) collection,
+                    if (showItem) panel,
+                    if (showCollection && !collectionFirst) collection,
+                    if (showRelated) related,
+                  ];
+                  final rtl = Directionality.of(context) == TextDirection.rtl;
+                  final corners = geometry.cornerReservations;
+                  final font =
+                      geometry.titleFontSize ??
+                      Theme.of(context).textTheme.titleLarge!.fontSize!;
+                  final style = Theme.of(context).textTheme.titleLarge!
+                      .copyWith(fontSize: font);
+                  final target = UxBindingScope.maybeOf(context)?.target;
+                  final backText = resolveName(
+                    context,
+                    (explicitBack ??
+                            const jux.CommandDef(
+                              command: 'back',
+                              textKey: 'command.back',
+                              label: 'Back',
+                            ))
+                        .textReference(panelKey: shown.key),
+                  );
+                  return PanelFrame(
+                    config: config,
+                    bars: (
+                      title: geometry.titleBarHeight,
+                      font: font,
+                      toolbar: geometry.toolbarHeight,
+                    ),
+                    title: title,
+                    titleSize: PanelFrame.measure(context, label, style),
+                    titlePadding: const EdgeInsets.symmetric(horizontal: 14),
+                    corners: EdgeInsets.only(
+                      left: shown == (rtl ? order.last : order.first)
+                          ? corners.left
+                          : 0,
+                      right: shown == (rtl ? order.first : order.last)
+                          ? corners.right
+                          : 0,
+                    ),
+                    leading: titleBack
+                        ? UxNativeControl(
+                            target: target?.append(['command', 'back']),
+                            child: IconButton(
+                              key: ValueKey('${shown.key}-back'),
+                              tooltip: backText,
+                              onPressed: state.isSaving ? null : goBack,
+                              icon: const Icon(Icons.arrow_back),
+                            ),
+                          )
+                        : null,
+                    trailing: UxNativeControl(
+                      target: target?.append(['command', 'close']),
+                      child: IconButton(
+                        tooltip: resolveSharedMessage(
+                          context,
+                          'panel.close',
+                          fallback: 'Close surface',
+                        ),
+                        icon: const Icon(Icons.close),
+                        onPressed: close,
+                      ),
+                    ),
+                    actionCount:
+                        stripCommands.length +
+                        (adaptive && shown.collectionView!.modes.length > 1
+                            ? 1
+                            : 0),
+                    scrollIdentity: (shown.key, visit, state.selectedRecordId),
+                    toolbar: toolbar,
+                    body: content,
+                  );
+                }
+
+                return widget.registry.render(
+                  RendererRole.panel,
+                  shown.uix.i,
+                  adaptive
+                      ? StateRenderer<jux.SurfaceController>(
+                          router: _owner.router,
+                          handle: state.handle,
+                          interests: const {'collectionView'},
+                          builder: (context, _) => renderPane(context),
+                        )
+                      : Builder(builder: renderPane),
                   binding: placement(shown, fromRelated),
                 );
               },

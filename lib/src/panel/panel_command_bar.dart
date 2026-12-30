@@ -16,7 +16,8 @@ class PanelCommandBar extends StatelessWidget {
     this.resolution,
     this.currentPreference,
     this.onViewPreferenceChanged,
-  }) : _commands = null,
+  }) : config = null,
+       _commands = null,
        _panelKey = null,
        _onCommand = null,
        _isEnabled = null,
@@ -27,6 +28,7 @@ class PanelCommandBar extends StatelessWidget {
   const PanelCommandBar.fromCommands({
     super.key,
     required String this._panelKey,
+    this.config,
     required List<CommandDef> this._commands,
     required ValueChanged<String> this._onCommand,
     this._isEnabled,
@@ -39,6 +41,7 @@ class PanelCommandBar extends StatelessWidget {
   }) : view = null,
        emit = null;
 
+  final PanelActionBarConfig? config;
   final PanelView? view;
   final ValueChanged<RendererEvent>? emit;
 
@@ -200,6 +203,58 @@ class PanelCommandBar extends StatelessWidget {
       } else {
         _onCommand!(code);
       }
+    }
+
+    if (config case final policy?) {
+      PanelControl control(CommandDef command) {
+        final name = command.command;
+        final text = labels[command]!;
+        final onTap = enabled(name) ? () => invoke(name) : null;
+        final icon = switch (name) {
+          'back' => Icons.arrow_back,
+          'refresh' => Icons.refresh,
+          'edit' => Icons.edit_outlined,
+          'create' => Icons.add,
+          'related' => Icons.account_tree_outlined,
+          'cancel' => Icons.close,
+          'save' => Icons.check,
+          _ => Icons.play_arrow_outlined,
+        };
+        return (
+          label: text.name,
+          button: UxAction(
+            target: path(command),
+            text: text,
+            onTap: onTap,
+            child: IconButton(
+              key: ValueKey('$_panelKey-$name'),
+              tooltip: text.tooltip ?? text.name,
+              icon: Icon(icon, size: 20),
+              onPressed: onTap,
+            ),
+          ),
+        );
+      }
+
+      return ActionStrip(
+        panel: _panelKey!,
+        showLabels: policy.showLabels,
+        controls: [
+          for (final c in commands)
+            if (c.command == 'refresh') control(c),
+          if (hasViewSelector)
+            (
+              label: resolveSharedMessage(
+                context,
+                'collection.changeView',
+                fallback: 'Change view',
+              ),
+              button: _buildViewSelector(context, ActionStrip.target),
+            ),
+          for (final c in commands)
+            if (c.command != 'refresh') control(c),
+        ],
+      );
     }
 
     const target = 48.0, padding = 12.0, icon = 20.0, gap = 6.0;

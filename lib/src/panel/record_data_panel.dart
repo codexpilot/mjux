@@ -12,53 +12,9 @@ import 'collection_controls.dart';
 import 'collection_view_body.dart';
 import 'collection_viewport.dart';
 import 'action_bar.dart';
+import 'panel_frame.dart';
 
-typedef PanelBarSizes = ({double title, double font, double toolbar});
-
-class PanelFrame extends StatelessWidget {
-  const PanelFrame({
-    super.key,
-    required this.bars,
-    required this.title,
-    required this.toolbar,
-    required this.body,
-    this.titleColor,
-    this.toolbarEndInset = 0,
-  });
-
-  final PanelBarSizes bars;
-  final Widget title, body;
-  final Widget? toolbar;
-  final Color? titleColor;
-  final double toolbarEndInset;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget row(String name, double height, Widget child, [Color? color]) =>
-        Container(
-          key: ValueKey(name),
-          height: height,
-          color: color ?? colors.surface,
-          foregroundDecoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-          ),
-          child: child,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        row('title-bar', bars.title, title, titleColor),
-        if (toolbar case final actions?)
-          Padding(
-            padding: EdgeInsets.only(right: toolbarEndInset),
-            child: row('toolbar', bars.toolbar, actions),
-          ),
-        Expanded(child: body),
-      ],
-    );
-  }
-}
+export 'panel_frame.dart';
 
 const _registry = RendererRegistry.defaults();
 
@@ -114,39 +70,47 @@ class RecordDataPanel implements IPanel {
       UIX.formPanel => _FormBody(pendingChoices, formBottomInset),
       _ => throw StateError('Unknown Panel ${def.key}'),
     };
-    final title = Text(
-      view.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontSize: bars.font,
-        fontWeight: FontWeight.w600,
-      ),
-    );
     final stack = def.uix == UIX.collectionPanel && view.collectionPage != null
         ? StackedPanelScope.maybeOf(context)
         : null;
+    final query = view.collectionPage?.query;
+    final count = stack == null
+        ? null
+        : MaterialLocalizations.of(context)
+              .formatDecimal(view.collectionPage!.total);
+    final titleStyle = theme.textTheme.titleMedium!.copyWith(
+      fontSize: bars.font,
+      fontWeight: FontWeight.w600,
+    );
+    final countStyle = theme.textTheme.bodyMedium!.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final menu =
+        (activate != null && (options.length > 1 || view.close != null)) ||
+        view.canChangeMode;
+    final title = Text(
+      view.label,
+      key: ValueKey('${view.key}-title'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: titleStyle,
+    );
+    final label = PanelFrame.measure(context, view.label, titleStyle);
+    final suffix = count == null
+        ? 0.0
+        : PanelFrame.measure(context, ' · ', countStyle).width +
+              PanelFrame.measure(context, count, countStyle).width;
     final heading = Row(
+      key: ValueKey('${view.key}-heading'),
       children: [
-        if (back != null)
-          IconButton(
-            key: ValueKey('${view.key}-${back.key}'),
-            tooltip: resolveName(
-              context,
-              back.textReference(panelKey: def.key),
-            ),
-            icon: const Icon(Icons.arrow_back),
-            onPressed: view.canInvoke(back.key)
-                ? () => emit(ActionXInvoked(back.key))
-                : null,
-          ),
         Expanded(
           child: _titleMenu(
             context,
             view,
             emit,
             title,
-            showCount: stack != null,
+            count: count,
+            countStyle: countStyle,
           ),
         ),
         if (view.alert case final reason?)
@@ -157,6 +121,7 @@ class RecordDataPanel implements IPanel {
           ),
       ],
     );
+    final bar = ActionBar(view: view, emit: emit, backInTitle: true);
     return _registry.render(
       RendererRole.panel,
       def.uix.i,
@@ -166,26 +131,55 @@ class RecordDataPanel implements IPanel {
           bars: bars,
           titleColor: colors.surfaceContainerLow,
           toolbarEndInset: toolbarEndInset,
-          title: Padding(
-            padding:
-                corners +
-                EdgeInsetsDirectional.only(
-                  start: back == null ? 14 : 4,
-                  end: 14,
-                ).resolve(Directionality.of(context)),
-            child: stack == null
-                ? heading
-                : CompactCollectionTitle(
-                    key: ValueKey((view.key, view.parentId)),
-                    view: view,
-                    emit: emit,
-                    stack: stack,
-                    title: heading,
-                  ),
+          title: heading,
+          titleSize: Size(
+            label.width +
+                suffix +
+                (menu ? 24 : 0) +
+                (view.alert != null ? 20 : 0),
+            label.height,
           ),
+          titlePadding: EdgeInsetsDirectional.only(
+            start: back == null ? 14 : 4,
+            end: 14,
+          ),
+          corners: corners,
+          leading: back == null
+              ? null
+              : IconButton(
+                  key: ValueKey('${view.key}-${back.key}'),
+                  tooltip: resolveName(
+                    context,
+                    back.textReference(panelKey: def.key),
+                  ),
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: view.canInvoke(back.key)
+                      ? () => emit(ActionXInvoked(back.key))
+                      : null,
+                ),
+          trailing: stack == null
+              ? null
+              : CollectionExpandButton(stack: stack, panel: view.key),
+          config: view.actionBarConfig,
+          scrollIdentity: (
+            view.key,
+            view.parentId,
+            view.visit,
+            query?.filter,
+            query?.sortBy,
+            query?.descending,
+            query?.page,
+            view.viewPreference,
+            def.uix == UIX.collectionPanel ? null : view.selectedId,
+          ),
+          actionCount: bar.count + (stack == null ? 0 : 2),
           toolbar: stack == null
-              ? ActionBar(view: view, emit: emit, backInTitle: true)
-              : null,
+              ? bar
+              : StackedCollectionActions(
+                  key: ValueKey((view.key, view.parentId)),
+                  view: view,
+                  emit: emit,
+                ),
           body: CollectionControls(
             view: view,
             emit: emit,
@@ -266,34 +260,46 @@ class RecordDataPanel implements IPanel {
     PanelView view,
     ValueChanged<RendererEvent> emit,
     Widget title, {
-    required bool showCount,
+    required String? count,
+    required TextStyle countStyle,
   }) {
     final switchPlacement = activate;
     final canSwitch = switchPlacement != null && options.length > 1;
     final close = switchPlacement == null ? null : view.close;
     final hasActions = view.canChangeMode || close != null;
     final hasMenu = canSwitch || hasActions;
-    if (!hasMenu && !showCount) return title;
-    final label = Row(
-      children: [
-        Flexible(flex: 2, child: title),
-        if (hasMenu) const Icon(Icons.expand_more),
-        if (showCount) ...[
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              MaterialLocalizations.of(context)
-                  .formatDecimal(view.collectionPage!.total),
-              key: ValueKey('${view.key}-count'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+    if (!hasMenu && count == null) return title;
+    final label = LayoutBuilder(
+      builder: (context, box) {
+        final menuWidth = hasMenu ? 24.0 : 0.0;
+        return Row(
+          children: [
+            Flexible(child: title),
+            if (hasMenu) const Icon(Icons.expand_more, size: 24),
+            if (count != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (box.maxWidth - menuWidth).clamp(0, box.maxWidth),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(' · ', style: countStyle),
+                    Flexible(
+                      child: Text(
+                        count,
+                        key: ValueKey('${view.key}-count'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: countStyle,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     );
     if (!hasMenu) return label;
 

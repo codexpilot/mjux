@@ -86,14 +86,39 @@ the retained Panel identities. A focused divider resets with Home or a
 double-click. `CollectionViewBody.verticalScroll` controls vertical scrolling
 independently of the table's horizontal scroll setting.
 
+### Panel actions
+
+Collection, Inspection and Form use the same [PanelFrame](lib/src/panel/panel_frame.dart).
+Set `actionBar` on the Panel definition or override it on a Surface placement.
+
+```json
+{"actionBar": {"placement": "inline", "showLabels": false}}
+```
+
+- `default` keeps actions below the title. A workspace definition with no setting uses this row.
+- `inline` puts icons after the heading when the usable title row has at least
+  three Bars (480 dp by default) and the measured heading and controls fit.
+  A narrower panel falls back to the separate row until space returns.
+- `autoHide` starts below the title, hides when scrolling down through the body
+  and reappears when scrolling up or returning to the top.
+
+The first five controls stay fixed. Additional actions scroll horizontally.
+With less than 288 dp for six targets, reserve a scrollable slot and pin as
+many controls as fit. Optional labels appear under icons on separate rows.
+For custom panels, pass a `PanelActionBarConfig` to `PanelScaffold.actionBar`.
+Use icon or menu buttons with tooltips for captions. Existing scaffolds and
+direct command panels keep their previous presentation until configured.
+See the [frame tests](test/panel/panel_frame_test.dart) for examples.
+
 ### Collection controls
 
-`RecordDataPanel` uses one title row for a paged collection sharing its
-column vertically. This applies to stacked slots in L3D through L3G, L4 and L4A.
-The row contains the filtered count, Filter, Sort, authorized ActionX buttons
-and Expand. Expand temporarily fills that column. Restore returns to the
-same split without changing divider preferences or unmounting the other panel.
-Full-height collections keep the Action Bar and separate query row.
+Refresh leads the permitted actions, followed by Change view when there are
+multiple allowed views. A vertically stacked paged collection adds Filter
+and Sort to the actions and keeps its count and Expand on the title row.
+Expand temporarily fills that column. Restore returns to the same split
+without changing divider preferences or unmounting the other panel.
+Full-height collections keep their separate query row.
+
 Paged collections default to a fixed bottom row with First, Previous, the
 centered range and total, Next and Last. Every workspace collection uses
 this default and keeps its own page. A custom host can explicitly set
@@ -110,13 +135,14 @@ the editor element, its focus and its unsaved text.
 
 `PanelCommandBar.fromCommands` resolves command names, spoken names, hints and
 tooltips from each command's text reference. Its direct buttons and open-menu
-items share the Panel's accessibility command path and guarded handler. When a
-row runs short, other commands move into the More menu first. Back and Save stay
+items share the Panel's accessibility command path and guarded handler.
+With a placement configured, these commands use the shared icon strip.
+In the legacy presentation, when a row runs short, other commands move into the More menu first. Back and Save stay
 visible while they fit, with Back reduced to an icon when needed. Save can also
 move into the menu if the remaining row is too small. A menu selection checks
 the supplied enabled predicate again before dispatch.
 
-The collection mode selector uses a popup while its slot is too narrow for the
+The legacy collection mode selector uses a popup while its slot is too narrow for the
 Auto and mode options at 64 dp each. At 320 dp with three modes, the segmented
 selector fits when there are no other commands. Below the threshold, the popup
 keeps every mode reachable.

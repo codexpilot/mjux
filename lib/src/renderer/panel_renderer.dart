@@ -128,6 +128,7 @@ final class PanelView {
        conflicts = Map.unmodifiable(conflicts),
        label = labelOverride ?? placement.label,
        definition = placement.content.definition,
+       actionBarConfig = placement.actionBar,
        fieldIssues = Map.unmodifiable(fieldIssues),
        alert = placement.content.showAlert
            ? panelIssue ?? fieldIssues.values.firstOrNull
@@ -174,6 +175,7 @@ final class PanelView {
 
   final String key, label;
   final PanelDef definition;
+  final PanelActionBarConfig actionBarConfig;
   final PanelMode mode;
   late final PanelBody body;
   late final bool canChangeMode;
