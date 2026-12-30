@@ -788,7 +788,7 @@ class _SurfaceState extends State<_Surface> {
   Map<Object, CollectionRowSummary> _tableCardSummaries(
     List<Map<String, dynamic>> rows,
   ) {
-    final fields = editor.form.definition.fields;
+    final fields = editor.form?.definition.fields ?? const [];
     final typeSet = fields
         .where((field) => field.key == 'ttx')
         .firstOrNull
