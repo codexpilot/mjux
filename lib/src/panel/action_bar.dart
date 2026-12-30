@@ -44,6 +44,70 @@ Widget actionIconButton(
   ),
 );
 
+/// Fixed leading icons shared by the action bar and stacked collection header.
+List<Widget> collectionLeadingActions(
+  BuildContext context,
+  PanelView view,
+  ValueChanged<RendererEvent> emit,
+) {
+  final color = Theme.of(context).colorScheme.primary;
+  final refresh = view.collectionRefresh;
+  final preference = view.viewPreference;
+  String label(int? mode) {
+    if (mode == null) {
+      return resolveSharedMessage(
+        context,
+        'collection.autoView',
+        fallback: 'Auto',
+      );
+    }
+    final name = CollectionViewMode.name(mode);
+    return resolveSharedMessage(
+      context,
+      'collection.${name.toLowerCase()}',
+      fallback: name,
+    );
+  }
+
+  return [
+    if (refresh != null)
+      actionIconButton(context, view, refresh, emit, color: color),
+    if (view.canChangeView)
+      SizedBox(
+        width: 48,
+        child: PopupMenuButton<ChangeCollectionView>(
+          key: ValueKey('${view.key}-mode'),
+          position: PopupMenuPosition.under,
+          tooltip: resolveSharedMessage(
+            context,
+            'collection.changeView',
+            fallback: 'Change view',
+          ),
+          icon: Icon(
+            switch (preference) {
+              CollectionViewMode.list => Icons.view_list_outlined,
+              CollectionViewMode.grid => Icons.grid_view_outlined,
+              CollectionViewMode.table => Icons.table_chart_outlined,
+              _ => Icons.view_quilt_outlined,
+            },
+            color: color,
+            size: 20,
+          ),
+          onSelected: emit,
+          itemBuilder: (_) => [
+            for (final mode in <int?>[null, ...view.availableViews])
+              CheckedPopupMenuItem<ChangeCollectionView>(
+                key: ValueKey('${view.key}-view-${mode ?? "auto"}'),
+                value: ChangeCollectionView(mode),
+                checked: mode == preference,
+                child: Text(label(mode)),
+              ),
+          ],
+        ),
+      ),
+  ];
+}
+
 /// Shared second row of a Panel. Only the middle buttons can scroll.
 class ActionBar extends StatelessWidget {
   const ActionBar({
@@ -62,9 +126,11 @@ class ActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleBack = backInTitle ? view.back : null;
-    final actions = view.actionBar.where((a) => a != titleBack);
+    final leading = collectionLeadingActions(context, view, emit);
+    final refresh = view.collectionRefresh;
+    final actions = view.actionBar.where((a) => a != titleBack && a != refresh);
     final middle = actions.toList();
-    if (middle.isEmpty) return const SizedBox(height: 48);
+    if (middle.isEmpty && leading.isEmpty) return const SizedBox(height: 48);
 
     ActionX? take(ActionXPriority priority) {
       final i = middle.indexWhere((a) => a.priority == priority);
@@ -73,7 +139,9 @@ class ActionBar extends StatelessWidget {
 
     final back = take(ActionXPriority.pinned);
     final primary = take(ActionXPriority.primary);
-    final first = back ?? (middle.isEmpty ? null : middle.removeAt(0));
+    final first =
+        back ??
+        (leading.isNotEmpty || middle.isEmpty ? null : middle.removeAt(0));
     final last = primary ?? (middle.isEmpty ? null : middle.removeLast());
     final labels = {
       for (final a in actions)
@@ -106,12 +174,13 @@ class ActionBar extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final edges = [?first, ?last];
+          final available = box.maxWidth - leading.length * target;
           final edgeWidth = edges.fold(0.0, (w, a) => w + sizes[a]!.width);
           final compact =
-              edgeWidth + (middle.isEmpty ? 0 : target) > box.maxWidth ||
+              edgeWidth + (middle.isEmpty ? 0 : target) > available ||
               edges.any((a) => sizes[a]!.height > box.maxHeight);
           final middleWidth =
-              box.maxWidth - (compact ? target * edges.length : edgeWidth);
+              available - (compact ? target * edges.length : edgeWidth);
 
           Widget button(ActionX action, {bool fixed = false}) {
             final label = labels[action]!;
@@ -161,6 +230,7 @@ class ActionBar extends StatelessWidget {
           return Row(
             children: [
               if (first != null) button(first, fixed: true),
+              ...leading,
               Expanded(
                 child: middle.isEmpty
                     ? const SizedBox.shrink()

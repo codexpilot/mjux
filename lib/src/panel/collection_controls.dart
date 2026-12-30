@@ -74,16 +74,22 @@ class _CompactCollectionTitleState extends State<CompactCollectionTitle> {
       fallback: 'Filter',
     );
     final filtered = query.filter.trim().isNotEmpty;
+    final leading = collectionLeadingActions(context, view, widget.emit);
+    final refresh = view.collectionRefresh;
+    final fixedWidth = 48.0 * (leading.length + 1); // Includes Expand.
     final behavior = ScrollConfiguration.of(context);
     return LayoutBuilder(
       builder: (context, box) => Row(
         children: [
           Expanded(child: widget.title),
-          // Leave space for the title and keep Restore reachable at all widths.
+          ...leading,
+          // Preserve the title and at least one scrollable target at narrow widths.
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (box.maxWidth - 48 - math.min(100, box.maxWidth * .4))
-                  .clamp(0, box.maxWidth),
+              maxWidth: math.min(
+                math.max(0, box.maxWidth - fixedWidth),
+                math.max(48, box.maxWidth - fixedWidth - 100),
+              ),
             ),
             child: ScrollConfiguration(
               behavior: behavior.copyWith(
@@ -120,7 +126,7 @@ class _CompactCollectionTitleState extends State<CompactCollectionTitle> {
                       ),
                     ),
                     for (final action in view.actionBar)
-                      if (action != view.back)
+                      if (action != view.back && action != refresh)
                         actionIconButton(
                           context,
                           view,

@@ -67,6 +67,14 @@ final class ChangeMode extends PanelRequest {
   String get name => 'changeMode';
 }
 
+/// A null preference restores the view assigned by the current layout.
+final class ChangeCollectionView extends PanelRequest {
+  const ChangeCollectionView(this.preference);
+  final int? preference;
+  @override
+  String get name => 'changeCollectionView';
+}
+
 final class ChangeCollection extends PanelRequest {
   const ChangeCollection(this.query);
   final CollectionQuery query;
@@ -110,17 +118,16 @@ final class PanelView {
     required this.recovery,
     required List<Map<String, dynamic>> rows,
     this.collectionPage,
+    int? viewPreference,
     this.showFirstLastPageButtons = true,
     Map<Object, CollectionRowSummary> rowSummaries = const {},
     required Map<String, dynamic>? record,
     required Map<String, Map<Object, String>> choices,
     required bool Function(String) permitted,
   }) : key = keyOverride ?? placement.key,
-       canChangeMode = placement.canChangeMode && permitted('changeMode'),
        conflicts = Map.unmodifiable(conflicts),
        label = labelOverride ?? placement.label,
        definition = placement.content.definition,
-       body = placement.content.body(mode),
        fieldIssues = Map.unmodifiable(fieldIssues),
        alert = placement.content.showAlert
            ? panelIssue ?? fieldIssues.values.firstOrNull
@@ -140,12 +147,42 @@ final class PanelView {
        choices = Map.unmodifiable({
          for (final e in choices.entries)
            e.key: Map<Object, String>.unmodifiable(e.value),
-       });
+       }) {
+    final content = placement.content;
+    final collection = definition.uix == UIX.collectionPanel;
+    final manual = placement.allowModeChange && permitted('changeMode');
+    canChangeMode = !collection && manual && content.special != null;
+    availableViews = collection && manual
+        ? Set.unmodifiable({
+            ...content.standard.panel.collectionView!.modes,
+            ...?content.special?.panel.collectionView?.modes,
+          })
+        : const {};
+    this.viewPreference = canSelectView(viewPreference) ? viewPreference : null;
+
+    // Prefer the layout's fields. Use the other authorized body only when
+    // it supplies a view (e.g. Table) absent from the assigned one.
+    final assigned = content.body(mode);
+    body =
+        this.viewPreference == null ||
+            assigned.panel.collectionView!.modes.contains(this.viewPreference)
+        ? assigned
+        : mode == PanelMode.special
+        ? content.standard
+        : content.special!;
+  }
 
   final String key, label;
   final PanelDef definition;
   final PanelMode mode;
-  final PanelBody body;
+  late final PanelBody body;
+  late final bool canChangeMode;
+  late final Set<int> availableViews;
+  late final int? viewPreference;
+  bool get canChangeView => availableViews.length > 1;
+  bool canSelectView(int? preference) =>
+      canChangeView &&
+      (preference == null || availableViews.contains(preference));
   final List<ActionX> actions;
   final String? closeAction, revealField;
   final PanelIssue? panelIssue, alert;
@@ -155,6 +192,9 @@ final class PanelView {
       actions.where((a) => a.priority == ActionXPriority.pinned).firstOrNull;
   ActionX? get close => actions.where((c) => c.key == closeAction).firstOrNull;
   Iterable<ActionX> get actionBar => actions.where((c) => c.key != closeAction);
+  ActionX? get collectionRefresh => definition.uix == UIX.collectionPanel
+      ? actionBar.where((a) => a.key == 'refresh').firstOrNull
+      : null;
   bool canInvoke(String name) =>
       _enabled.contains(name) && actions.any((c) => c.key == name);
   final List<Map<String, dynamic>> rows;
@@ -165,7 +205,7 @@ final class PanelView {
   final Map<String, Map<Object, String>> choices;
   final Object? selectedId, parentId;
   final VisitToken? visit;
-  final bool saving, loading, canChangeMode, canRetry;
+  final bool saving, loading, canRetry;
   final Map<String, FieldConflict> conflicts;
   final String? recovery;
 }
@@ -233,6 +273,9 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
         if (event is PanelRequest) {
           final allowed = switch (event) {
             ChangeMode() => view.canChangeMode,
+            ChangeCollectionView(:final preference) => view.canSelectView(
+              preference,
+            ),
             ChangeCollection() => view.collectionPage != null,
             ResolveConflict(:final field) =>
               view.visit != null && view.conflicts.containsKey(field),

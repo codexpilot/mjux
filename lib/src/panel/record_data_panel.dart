@@ -78,7 +78,7 @@ class RecordDataPanel implements IPanel {
     this.formBottomInset = 0,
   });
 
-  /// The workspace title offers only Change mode when the panel allows it.
+  /// The workspace supplies routing. Collections choose views in the action bar.
   const RecordDataPanel.workspace(
     this.bars, {
     this.pendingChoices,
@@ -415,7 +415,7 @@ class _CollectionBody extends AbstractPanelBody {
                   .toNum()
                   .toDouble(),
               allowedModes: config.modes,
-              preference: config.defaultMode,
+              preference: view.viewPreference ?? config.defaultMode,
             ),
           ),
         ),
