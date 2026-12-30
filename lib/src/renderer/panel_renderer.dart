@@ -105,6 +105,7 @@ final class PanelView {
     String? labelOverride,
     required this.mode,
     required this.visit,
+    this.draftRevision,
     required this.selectedId,
     this.parentId,
     required this.saving,
@@ -205,6 +206,7 @@ final class PanelView {
   final Map<String, Map<Object, String>> choices;
   final Object? selectedId, parentId;
   final VisitToken? visit;
+  final int? draftRevision;
   final bool saving, loading, canRetry;
   final Map<String, FieldConflict> conflicts;
   final String? recovery;
@@ -308,7 +310,15 @@ class _BoundPanelState<T> extends State<BoundPanel<T>> {
         }
         binding.router.dispatch<T>(binding.handle, (live) {
           if (!identical(owner, live) || visit != binding.visit(live)) return;
-          binding.dispatch(live, mapping.resolve(event.properties));
+          if (event is ActionXInvoked) {
+            final current = widget.project(live);
+            if (view.draftRevision != current.draftRevision ||
+                !current.canInvoke(event.name)) {
+              return;
+            }
+          }
+          final action = mapping.tryResolve(event.properties);
+          if (action != null) widget.dispatch(live, action);
         });
       });
     },

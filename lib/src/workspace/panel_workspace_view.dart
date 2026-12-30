@@ -584,6 +584,9 @@ class _SurfaceState extends State<_Surface> {
           ),
         ),
         visit: (o) => (
+          panelEditor.session.actionRevision,
+          _preferredLayout,
+          _comparing,
           o.currentVisit,
           o.selectedRecordId,
           widget.active,
@@ -608,6 +611,12 @@ class _SurfaceState extends State<_Surface> {
                 action,
                 layout.code,
                 () => confirmDiscard(context),
+                readOnly: compare,
+                stillCurrent: () =>
+                    mounted &&
+                    widget.active &&
+                    _layout.code == layout.code &&
+                    compare == (_comparing && layout.code == 'L4A'),
               ),
             );
           }
@@ -734,6 +743,7 @@ class _SurfaceState extends State<_Surface> {
       mode: mode,
       viewPreference: editor.collectionViewPreference(key),
       visit: owner.currentVisit,
+      draftRevision: owner.draftRevision,
       selectedId: input['selectedId'] ?? input['recordId'],
       parentId: input['parentId'],
       saving: input['saving'] == true,
@@ -769,10 +779,9 @@ class _SurfaceState extends State<_Surface> {
                 e.key: editor.session.catalogs[e.value.group]!,
             },
       permitted: (event) =>
-          (!readOnly ||
-              !const {'create', 'edit', 'save', 'cancel'}.contains(event)) &&
+          event == 'changeMode' ||
           (event != 'back' || back) &&
-          editor.permittedInLayout(key, event, layout),
+              editor.permits(key, event, layout, readOnly: readOnly),
     );
   }
 
