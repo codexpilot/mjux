@@ -524,97 +524,67 @@ void main() {
           ),
         ),
       );
-      expect(tester.getTopLeft(find.byKey(const ValueKey('body'))).dy, 96);
-      final label = find.text('Panel title');
-      expect(tester.widget<Text>(label).style?.fontSize, 18);
-      final buttons = find.byType(IconButton);
-      expect(buttons.hitTestable(), findsNWidgets(2));
-      expect(tester.getRect(buttons.first).left, 50);
-      expect(tester.getRect(buttons.last).right, 750);
+      final title = find.byKey(const ValueKey('title-bar'));
+      final actions = find.byKey(const ValueKey('toolbar'));
+      expect(tester.getRect(title).top, 40);
+      expect(tester.getRect(title).height, 60);
+      expect(tester.getRect(actions).top, tester.getRect(title).bottom);
+      expect(tester.getRect(actions).height, geometry.toolbarHeight);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('body'))).dy,
+        tester.getRect(actions).bottom,
+      );
+      expect(tester.widget<Text>(find.text('Panel title')).style?.fontSize, 18);
+      expect(find.byType(IconButton).hitTestable(), findsNWidgets(2));
+      expect(
+        tester.getRect(find.byIcon(Icons.arrow_back)).left,
+        greaterThanOrEqualTo(50),
+      );
+      expect(
+        tester.getCenter(find.byIcon(Icons.refresh)).dy,
+        tester.getCenter(actions).dy,
+      );
     });
 
-    testWidgets('reserves correct corner space for bottom bar', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PanelScaffold(
-            title: 'Test Panel',
-            dockPlacement: DockPlacement.bottomBar,
-            body: Container(),
-            actions: const [Icon(Icons.refresh), Icon(Icons.add)],
+    for (final (placement, left, right) in [
+      (DockPlacement.bottomBar, 50.0, 50.0),
+      (DockPlacement.leftRail, 0.0, 50.0),
+      (DockPlacement.rightRail, 50.0, 0.0),
+    ]) {
+      testWidgets('default panel reserves both title corners for $placement', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PanelScaffold(
+              title: 'Test Panel',
+              dockPlacement: placement,
+              body: const SizedBox.expand(),
+              actions: const [Icon(Icons.refresh)],
+            ),
           ),
+        );
+        final title = tester.getRect(find.text('Test Panel'));
+        expect(title.left, left + 14);
+        expect(title.right, 800 - right - 14);
+        expect(tester.getCenter(find.byIcon(Icons.refresh)).dy, 75);
+        expect(find.byType(AppBar), findsNothing);
+      });
+    }
+
+    testWidgets('title stays at 50 dp when the panel has no actions', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PanelScaffold(title: 'Test Panel', body: SizedBox.expand()),
         ),
       );
-
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-
-      // Bottom bar should reserve both corners (50dp each)
-      expect(appBar.leadingWidth, 50);
-
-      // Check trailing space
-      final actions = appBar.actions!;
-      final trailingSizedBox = actions.last as SizedBox;
-      expect(trailingSizedBox.width, 50);
-    });
-
-    testWidgets('reserves correct corner space for left rail', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PanelScaffold(
-            title: 'Test Panel',
-            dockPlacement: DockPlacement.leftRail,
-            body: Container(),
-            actions: const [Icon(Icons.refresh)],
-          ),
-        ),
+      expect(
+        tester.getSize(find.byKey(const ValueKey('title-bar'))).height,
+        50,
       );
-
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-
-      // Reserve the part of the Navigation corner beyond the rail
-      expect(appBar.leadingWidth, 0);
-
-      final actions = appBar.actions!;
-      final trailingSizedBox = actions.last as SizedBox;
-      expect(trailingSizedBox.width, 50);
-    });
-
-    testWidgets('reserves correct corner space for right rail', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PanelScaffold(
-            title: 'Test Panel',
-            dockPlacement: DockPlacement.rightRail,
-            body: Container(),
-            actions: const [Icon(Icons.refresh)],
-          ),
-        ),
-      );
-
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-
-      // Reserve the part of the Account corner beyond the rail
-      expect(appBar.leadingWidth, 50);
-
-      final actions = appBar.actions!;
-      final trailingSizedBox = actions.last as SizedBox;
-      expect(trailingSizedBox.width, 0);
-    });
-
-    testWidgets('auto-sizes toolbar height', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PanelScaffold(
-            title: 'Test Panel',
-            dockPlacement: DockPlacement.bottomBar,
-            body: Container(),
-          ),
-        ),
-      );
-
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-
-      // No explicit height - should auto-size
-      expect(appBar.toolbarHeight, isNull);
+      expect(find.byKey(const ValueKey('toolbar')), findsNothing);
     });
 
     testWidgets('renders panel title and actions', (tester) async {

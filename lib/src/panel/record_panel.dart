@@ -312,11 +312,10 @@ class _RecordPanelState extends State<RecordPanel> {
                       (!fromRelated || state.canReturnFromRelated) &&
                       _owner.canGoBack &&
                       _permitted('back');
-                  final titleBack =
-                      config != null && (explicitBack != null || canGoBack);
-                  final stripCommands = titleBack
-                      ? commands.where((c) => c.command != 'back').toList()
-                      : commands;
+                  final titleBack = explicitBack != null || canGoBack;
+                  final stripCommands = commands
+                      .where((c) => c.command != 'back')
+                      .toList();
                   void goBack() =>
                       fromRelated ? _command(state, 'back') : run('back');
                   void close() {
@@ -329,38 +328,29 @@ class _RecordPanelState extends State<RecordPanel> {
                   final title = PanelTopBar(
                     title: label,
                     fontSize: geometry.titleFontSize,
-                    trailingAction: config == null
-                        ? PanelTopBarAction.close
-                        : null,
-                    closeTooltip: 'Close surface',
-                    onTrailingAction: close,
                   );
                   final toolbar = StateRenderer<jux.SurfaceController>(
                     router: _owner.router,
                     handle: state.handle,
                     visit: fromCollection ? null : visit,
                     interests: const {'hasChanges', 'isSaving'},
-                    builder: (context, current) => PanelCommandBar.fromCommands(
+                    builder: (context, current) => PanelCommandBar(
                       panelKey: shown.key,
                       commands: stripCommands,
-                      config: config,
                       onCommand: run,
-                      showBack: !titleBack && canGoBack && explicitBack == null,
-                      onBack: goBack,
                       isEnabled: (command) => switch (command) {
                         'save' =>
                           !current.isSaving &&
                               current.hasChanges &&
                               current.draftRecord != null &&
                               FormBody.canSave(shown, current.draftRecord!),
-                        'back' || 'cancel' || 'create' => !current.isSaving,
+                        'cancel' || 'create' => !current.isSaving,
                         _ => true,
                       },
                       // View selector for adaptive collection views
                       collectionView: !fromRelated
                           ? shown.collectionView
                           : null,
-                      resolution: !fromRelated ? layoutResolution : null,
                       currentPreference:
                           !fromRelated && shown.collectionView != null
                           ? _owner.getCollectionViewPreference(shown.key)
@@ -471,17 +461,6 @@ class _RecordPanelState extends State<RecordPanel> {
                       ),
                     ],
                   );
-                  if (config == null) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        title,
-                        toolbar,
-                        Expanded(child: content),
-                      ],
-                    );
-                  }
-
                   // Only the outermost visible titles intersect the workspace buttons.
                   final order = [
                     if (showCollection && collectionFirst) collection,

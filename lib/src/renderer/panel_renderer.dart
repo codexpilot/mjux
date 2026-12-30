@@ -193,10 +193,11 @@ final class PanelView {
   ActionX? get back =>
       actions.where((a) => a.priority == ActionXPriority.pinned).firstOrNull;
   ActionX? get close => actions.where((c) => c.key == closeAction).firstOrNull;
-  Iterable<ActionX> get actionBar => actions.where((c) => c.key != closeAction);
-  ActionX? get collectionRefresh => definition.uix == UIX.collectionPanel
-      ? actionBar.where((a) => a.key == 'refresh').firstOrNull
-      : null;
+  Iterable<ActionX> get actionBar {
+    final leading = back;
+    return actions.where((c) => c != leading && c.key != closeAction);
+  }
+
   bool canInvoke(String name) =>
       _enabled.contains(name) && actions.any((c) => c.key == name);
   final List<Map<String, dynamic>> rows;

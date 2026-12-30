@@ -27,9 +27,8 @@ void main() {
               child: Scaffold(
                 body: SizedBox(
                   width: 160,
-                  child: PanelCommandBar.fromCommands(
+                  child: PanelCommandBar(
                     panelKey: 'form',
-                    config: const PanelActionBarConfig(),
                     commands: const [
                       CommandDef(command: 'cancel', label: 'Cancel'),
                       CommandDef(command: 'save', label: 'Save'),
@@ -63,56 +62,62 @@ void main() {
     },
   );
 
-  testWidgets('overflow rechecks Save when its availability changes', (
-    tester,
-  ) async {
-    final calls = <String>[];
-    var saving = false;
-    var permitted = true;
-    late StateSetter update;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              update = setState;
-              return SizedBox(
-                width: 75,
-                child: PanelCommandBar.fromCommands(
-                  panelKey: 'form',
-                  commands: [
-                    if (permitted)
-                      const CommandDef(command: 'save', label: 'Save'),
-                    const CommandDef(command: 'cancel', label: 'Cancel'),
-                  ],
-                  isEnabled: (code) => code != 'save' || !saving,
-                  onCommand: calls.add,
-                ),
-              );
-            },
+  testWidgets(
+    'scrollable Save follows the current permission and saving state',
+    (tester) async {
+      final calls = <String>[];
+      var saving = false;
+      var permitted = true;
+      late StateSetter update;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                update = setState;
+                return SizedBox(
+                  width: 75,
+                  child: PanelCommandBar(
+                    panelKey: 'form',
+                    commands: [
+                      if (permitted)
+                        const CommandDef(command: 'save', label: 'Save'),
+                      const CommandDef(command: 'cancel', label: 'Cancel'),
+                    ],
+                    isEnabled: (code) => code != 'save' || !saving,
+                    onCommand: calls.add,
+                  ),
+                );
+              },
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    Future<void> chooseSave(VoidCallback change) async {
-      await tester.tap(find.byKey(const ValueKey('form-more')));
+      final save = find.byKey(const ValueKey('form-save'));
+      final scroll = find.byKey(const ValueKey('form-action-scroll'));
+      expect(scroll, findsOneWidget);
+      await tester.drag(scroll, const Offset(-80, 0));
       await tester.pumpAndSettle();
-      update(change);
+      expect(save.hitTestable(), findsOneWidget);
+      update(() => saving = true);
       await tester.pump();
-      await tester.tap(find.text('Save'));
+      expect(tester.widget<IconButton>(save).onPressed, isNull);
+      await tester.tap(save);
+      expect(calls, isEmpty);
+      update(() => permitted = false);
       await tester.pumpAndSettle();
-    }
-
-    await chooseSave(() => saving = true);
-    expect(calls, isEmpty);
-    update(() => saving = false);
-    await tester.pump();
-    await chooseSave(() => permitted = false);
-    expect(calls, isEmpty);
-    update(() => permitted = true);
-    await tester.pump();
-    await chooseSave(() {});
-    expect(calls, ['save']);
-  });
+      expect(save, findsNothing);
+      expect(scroll, findsNothing);
+      update(() {
+        saving = false;
+        permitted = true;
+      });
+      await tester.pumpAndSettle();
+      await tester.drag(scroll, const Offset(-80, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      expect(calls, ['save']);
+    },
+  );
 }

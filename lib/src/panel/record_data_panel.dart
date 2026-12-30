@@ -73,11 +73,12 @@ class RecordDataPanel implements IPanel {
       UIX.formPanel => _FormBody(pendingChoices, formBottomInset),
       _ => throw StateError('Unknown Panel ${def.key}'),
     };
-    final stack = def.uix == UIX.collectionPanel && view.collectionPage != null
-        ? StackedPanelScope.maybeOf(context)
-        : null;
+    final compact =
+        def.uix == UIX.collectionPanel &&
+        view.collectionPage != null &&
+        StackedPanelScope.contains(context);
     final query = view.collectionPage?.query;
-    final count = stack == null
+    final count = !compact
         ? null
         : MaterialLocalizations.of(context)
               .formatDecimal(view.collectionPage!.total);
@@ -124,7 +125,7 @@ class RecordDataPanel implements IPanel {
           ),
       ],
     );
-    final bar = ActionBar(view: view, emit: emit, backInTitle: true);
+    final bar = ActionBar(view: view, emit: emit);
     return _registry.render(
       RendererRole.panel,
       def.uix.i,
@@ -160,9 +161,6 @@ class RecordDataPanel implements IPanel {
                       ? () => emit(ActionXInvoked(back.key))
                       : null,
                 ),
-          trailing: stack == null
-              ? null
-              : CollectionExpandButton(stack: stack, panel: view.key),
           config: actionOptions ?? view.actionBarConfig,
           scrollIdentity: (
             view.key,
@@ -175,18 +173,18 @@ class RecordDataPanel implements IPanel {
             view.viewPreference,
             def.uix == UIX.collectionPanel ? null : view.selectedId,
           ),
-          actionCount: bar.count + (stack == null ? 0 : 2),
-          toolbar: stack == null
-              ? bar
-              : StackedCollectionActions(
+          actionCount: bar.count + (compact ? 2 : 0),
+          toolbar: compact
+              ? StackedCollectionActions(
                   key: ValueKey((view.key, view.parentId)),
                   view: view,
                   emit: emit,
-                ),
+                )
+              : bar,
           body: CollectionControls(
             view: view,
             emit: emit,
-            compact: stack != null,
+            compact: compact,
             rightInset: paginationRightInset,
             child: LayoutBuilder(
               builder: (context, box) => Column(

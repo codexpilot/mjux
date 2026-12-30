@@ -4,7 +4,6 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:jcore/jux.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../layout/stacked_panels.dart';
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
 import 'action_bar.dart';
@@ -72,7 +71,6 @@ class _StackedCollectionActionsState extends State<StackedCollectionActions> {
     return ActionBar(
       view: view,
       emit: widget.emit,
-      backInTitle: true,
       queryControls: [
         (
           label: filter,
@@ -103,38 +101,6 @@ class _StackedCollectionActionsState extends State<StackedCollectionActions> {
       ],
     );
   }
-}
-
-class CollectionExpandButton extends StatelessWidget {
-  const CollectionExpandButton({
-    super.key,
-    required this.stack,
-    required this.panel,
-  });
-  final StackedPanelScope stack;
-  final String panel;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    key: ValueKey('$panel-expand'),
-    tooltip: stack.expanded
-        ? resolveSharedMessage(
-            context,
-            'collection.restore',
-            fallback: 'Restore split',
-          )
-        : resolveSharedMessage(
-            context,
-            'collection.expand',
-            fallback: 'Expand collection',
-          ),
-    onPressed: stack.toggle,
-    color: Theme.of(context).colorScheme.primary,
-    icon: Icon(
-      stack.expanded ? Icons.close_fullscreen : Icons.open_in_full,
-      size: 20,
-    ),
-  );
 }
 
 /// Keep both controls outside the rows' vertical and horizontal viewports.

@@ -171,20 +171,17 @@ class ActionBar extends StatelessWidget {
     super.key,
     required this.view,
     required this.emit,
-    this.backInTitle = false,
     this.queryControls = const [],
   });
 
-  final bool backInTitle;
   final PanelView view;
   final ValueChanged<RendererEvent> emit;
   final List<PanelControl> queryControls;
 
-  Iterable<ActionX> get _actions =>
-      view.actionBar.where((a) => !backInTitle || a != view.back);
-
   int get count =>
-      _actions.length + queryControls.length + (view.canChangeView ? 1 : 0);
+      view.actionBar.length +
+      queryControls.length +
+      (view.canChangeView ? 1 : 0);
 
   @override
   Widget build(BuildContext context) {
@@ -214,15 +211,11 @@ class ActionBar extends StatelessWidget {
       );
     }
 
-    final remaining = _actions.toList();
+    final remaining = view.actionBar.toList();
     // Keep New in the fixed group before optional record navigation.
     final refresh = remaining.where((a) => a.key == 'refresh').firstOrNull;
     final create = remaining.where((a) => a.key == 'create').firstOrNull;
-    // A standalone bar can still own Back. Keep that pinned navigation
-    // target ahead of secondary actions when the strip is very narrow.
-    final primary =
-        view.definition.uix == UIX.collectionPanel ||
-            remaining.contains(view.back)
+    final primary = view.definition.uix == UIX.collectionPanel
         ? null
         : remaining
               .where((a) => a.priority == ActionXPriority.primary)

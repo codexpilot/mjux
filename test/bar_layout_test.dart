@@ -356,7 +356,7 @@ void main() {
                             title: 'Models',
                             cornerOffsets: geometry.cornerReservations,
                           ),
-                          PanelCommandBar.fromCommands(
+                          PanelCommandBar(
                             panelKey: 'test',
                             commands: const [],
                             onCommand: (_) {},
