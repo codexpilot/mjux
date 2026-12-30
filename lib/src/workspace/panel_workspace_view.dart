@@ -16,6 +16,7 @@ import 'adaptive_workspace_renderer.dart';
 import 'dock_geometry.dart';
 import 'dock_placement.dart';
 import 'workspace.dart' show confirmDiscard;
+import 'workspace_drawers.dart';
 import 'workspace_layout_preferences.dart';
 
 typedef _WorkspacePresentation = ({String layout, String mode});
@@ -30,10 +31,16 @@ class PanelWorkspaceView extends StatefulWidget {
     required this.preferences,
     this.physicalKeyboard,
     this.actionOptions,
+    this.applicationTitle,
+    this.notificationsBuilder,
   });
 
   /// Return null to keep the placement or panel settings from metadata.
   final PanelActionBarConfig? Function(String placement)? actionOptions;
+  final String? applicationTitle;
+
+  /// Optional content for Notifications in the scrollable right drawer.
+  final WidgetBuilder? notificationsBuilder;
   final JuxAppController app;
   final DomainPanelSession session;
   final WorkspaceLayoutPreferences preferences;
@@ -70,55 +77,11 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
     super.dispose();
   }
 
-  Future<void> _account(String key) async {
-    switch (key) {
-      case 'domain':
-        await widget.app.changeDomain(
-          confirmDiscard: () => confirmDiscard(context),
-        );
-      case 'signOut':
-        await widget.app.signOut(
-          confirmDiscard: () => confirmDiscard(context, signingOut: true),
-        );
-      case 'password':
-        await showDialog<bool>(
-          context: context,
-          builder: (_) =>
-              ChangePasswordDialog(onSubmit: session.client.changePassword),
-        );
-    }
-  }
-
-  final _scaffold = GlobalKey<ScaffoldState>();
+  final _drawers = WorkspaceDrawers();
+  UxTargetPath get _path =>
+      UxTargetPath.build([widget.app.appId, session.document.workspace.key]);
   final _keys = <RecordPanels, GlobalKey<_SurfaceState>>{};
   VoidCallback? _settings;
-
-  Widget _navigation() => Drawer(
-    child: SafeArea(
-      child: ListView(
-        children: [
-          for (final d in session.document.workspace.destinations)
-            ListTile(
-              title: Text(d.label),
-              selected: session.destination == d.id,
-              onTap: () {
-                _scaffold.currentState?.closeDrawer();
-                session.activate(d.id);
-              },
-            ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.settings_outlined),
-            title: const Text('Dock settings'),
-            onTap: () {
-              _scaffold.currentState?.closeDrawer();
-              _settings?.call();
-            },
-          ),
-        ],
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => StateRenderer<DomainPanelSession>(
@@ -128,29 +91,43 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
       stream: widget.physicalKeyboard,
       builder: (context, snapshot) => ListenableBuilder(
         listenable: prefs,
-        builder: (context, _) => Scaffold(
-          key: _scaffold,
-          drawer: _navigation(),
+        builder: (context, _) => _drawers.scaffold(
+          context,
+          path: _path,
+          workspace: session.document.workspace.title,
+          applicationTitle: widget.applicationTitle,
+          notificationsBuilder: widget.notificationsBuilder,
+          onSettings: () => _settings?.call(),
+          onChangeDomain: () => widget.app.changeDomain(
+            confirmDiscard: () => confirmDiscard(context),
+          ),
+          onSignOut: () => widget.app.signOut(
+            confirmDiscard: () => confirmDiscard(context, signingOut: true),
+          ),
+          onPassword: () => showDialog<bool>(
+            context: context,
+            builder: (_) =>
+                ChangePasswordDialog(onSubmit: session.client.changePassword),
+          ),
+          destinations: [
+            for (final d in session.document.workspace.destinations)
+              ListTile(
+                title: Text(d.label),
+                selected: session.destination == d.id,
+                onTap: () {
+                  _drawers.closeNavigation();
+                  session.activate(d.id);
+                },
+              ),
+          ],
           body: AdaptiveWorkspaceRenderer(
             bar: session.document.workspace.bar,
             fabBottomInset: _statusBarHeight,
             preferenceController: widget.preferences,
-            onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
+            onNavigationPressed: _drawers.openNavigation,
             onGlobalActionsPressed: () =>
                 _keys[session.active]?.currentState?.showLayouts(),
-            accountButton: PopupMenuButton<String>(
-              tooltip: 'Account',
-              icon: const Icon(Icons.account_circle),
-              onSelected: _account,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'domain', child: Text('Change domain')),
-                PopupMenuItem(
-                  value: 'password',
-                  child: Text('Change password'),
-                ),
-                PopupMenuItem(value: 'signOut', child: Text('Sign out')),
-              ],
-            ),
+            accountButton: _drawers.accountButton(context, _path),
             layout: (geometry, size, settings, _, _) {
               _settings = settings;
               final placement = geometry.resolvedPlacement;

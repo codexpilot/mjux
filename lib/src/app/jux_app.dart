@@ -32,6 +32,7 @@ class JuxApp extends StatefulWidget {
     this.panelLoader,
     this.physicalKeyboard,
     this.actionOptions,
+    this.notificationsBuilder,
     this.editableServer = false,
     this.username = '',
     this.password = '',
@@ -53,6 +54,9 @@ class JuxApp extends StatefulWidget {
   final DomainPanelLoader? panelLoader;
   final Stream<bool>? physicalKeyboard;
   final PanelActionBarConfig? Function(String placement)? actionOptions;
+
+  /// Optional content for Notifications in the scrollable right drawer.
+  final WidgetBuilder? notificationsBuilder;
   final bool editableServer;
   final String username;
   final String password;
@@ -205,6 +209,8 @@ class _JuxAppState extends State<JuxApp> {
         preferences: _preferencesFor(app, session.document.workspace.key),
         physicalKeyboard: widget.physicalKeyboard,
         actionOptions: widget.actionOptions,
+        applicationTitle: widget.title,
+        notificationsBuilder: widget.notificationsBuilder,
       );
     }
     final window = app.window();
@@ -218,6 +224,8 @@ class _JuxAppState extends State<JuxApp> {
       ) {
         final host = WorkspaceHost(
           actionOptions: widget.actionOptions,
+          applicationTitle: widget.title,
+          notificationsBuilder: widget.notificationsBuilder,
           session: SessionContext(
             userId: app.client.userId ?? 0,
             channelId: window.channelId,

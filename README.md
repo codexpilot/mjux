@@ -86,6 +86,19 @@ the retained Panel identities. A focused divider resets with Home or a
 double-click. `CollectionViewBody.verticalScroll` controls vertical scrolling
 independently of the table's horizontal scroll setting.
 
+### Workspace drawers and Surface actions
+
+The two workspace hosts share [the same drawers](lib/src/workspace/workspace_drawers.dart). Menu stays on the physical left and Account on the physical right in both reading directions.
+
+| Control | Contents |
+| --- | --- |
+| Left drawer | **Workspace** shows the workspace name and settings. **Navigation** lists authorized destinations. |
+| Right drawer | **Account** offers Change password and Sign out. **Application** shows the application title and Change domain when available. **Notifications** shows host content or an empty state. |
+| FAB bottom sheet | Actions for the active Surface only. ContextStudio offers layouts and Compare. |
+| Panel Action Bar | Actions for that Panel in inline, default or default auto-hide mode. |
+
+Supply `notificationsBuilder` on `JuxApp` or a standalone `WorkspaceHost` to render the signed-in window's notifications. The drawer provides scrolling. Without a builder it displays **No notifications**.
+
 ### Panel actions
 
 Collection, Inspection and Form use the same [PanelFrame](lib/src/panel/panel_frame.dart).

@@ -5,7 +5,7 @@ import 'package:jcore/jux.dart'
 import 'workspace_layout_defaults.dart';
 import 'workspace_layout_preferences.dart';
 
-/// Global action definition for FAB menu.
+/// An action for the active Surface in the FAB bottom sheet.
 class WorkspaceAction {
   const WorkspaceAction({
     required this.actionId,
@@ -32,6 +32,8 @@ class WorkspaceHost {
     required this.onRequestChangePassword,
     this.onBack,
     this.actionOptions,
+    this.applicationTitle,
+    this.notificationsBuilder,
     this.onChangeDomain,
     required this.authorizedDestinationIds,
     this.destinationPermissions = const {},
@@ -48,17 +50,21 @@ class WorkspaceHost {
   /// Session context (user ID, channel ID, token).
   final SessionContext session;
 
-  /// Called when user requests sign out from account menu.
+  /// Called when user requests sign out from the Account section of the right drawer.
   /// Receives a callback that returns true if there are unsaved changes.
   final Future<void> Function(bool Function() hasDraft) onRequestSignOut;
 
-  /// Called when user requests password change from account menu.
+  /// Called when user requests a password change in the right drawer.
   final VoidCallback onRequestChangePassword;
 
   /// Called when back navigation should delegate to parent (optional).
   final VoidCallback? onBack;
   final PanelActionBarConfig? Function(String panelKey)? actionOptions;
   final VoidCallback? onChangeDomain;
+  final String? applicationTitle;
+
+  /// Builds the signed-in window's notification content inside the right drawer.
+  final WidgetBuilder? notificationsBuilder;
 
   /// List of authorized destination IDs for this user.
   final Set<String> authorizedDestinationIds;
@@ -66,7 +72,7 @@ class WorkspaceHost {
   /// Permissions per destination (optional, for future use).
   final Map<String, Set<String>> destinationPermissions;
 
-  /// Global actions available in the FAB menu.
+  /// Actions available for the active Surface in the FAB bottom sheet.
   final List<WorkspaceAction> enabledGlobalActions;
 
   /// Returns true if any workspace has unsaved changes.

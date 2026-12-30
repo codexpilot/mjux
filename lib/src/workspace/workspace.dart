@@ -16,6 +16,7 @@ import '_distribute_items_helper.dart';
 import 'adaptive_workspace_renderer.dart';
 import 'dock_geometry.dart';
 import 'dock_placement.dart';
+import 'workspace_drawers.dart';
 import 'workspace_host.dart';
 import 'workspace_layout_defaults.dart';
 import 'workspace_size_class.dart';
@@ -103,7 +104,7 @@ class Workspace extends StatefulWidget {
 }
 
 class _WorkspaceState extends State<Workspace> {
-  final _scaffold = GlobalKey<ScaffoldState>();
+  final _drawers = WorkspaceDrawers();
   final _storage = PageStorageBucket();
   VoidCallback? _settings;
   jux.WorkspaceController get _owner => widget.controller;
@@ -184,96 +185,6 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Widget _account() => UxNativeControl(
-    target: _path.append(['account']),
-    child: IconButton(
-      tooltip: resolveSharedMessage(
-        context,
-        'workspace.account',
-        fallback: 'Account',
-      ),
-      style: IconButton.styleFrom(
-        minimumSize: Size.square(
-          minimumWorkspaceTarget(Theme.of(context).platform),
-        ),
-        visualDensity: VisualDensity.standard,
-      ),
-      icon: const Icon(Icons.account_circle),
-      onPressed: () => _scaffold.currentState?.openEndDrawer(),
-    ),
-  );
-
-  Widget _accountDrawer() => Drawer(
-    child: SafeArea(
-      child: ListView(
-        children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(color: Colors.transparent),
-            child: Text(
-              resolveSharedMessage(
-                context,
-                'workspace.account',
-                fallback: 'Account',
-              ),
-            ),
-          ),
-          if (_host.onChangeDomain != null)
-            UxNativeControl(
-              target: _path.append(['menu', 'domain']),
-              child: ListTile(
-                leading: const Icon(Icons.domain),
-                title: Text(
-                  resolveSharedMessage(
-                    context,
-                    'workspace.domain',
-                    fallback: 'Change domain',
-                  ),
-                ),
-                onTap: () {
-                  _scaffold.currentState?.closeEndDrawer();
-                  _host.onChangeDomain?.call();
-                },
-              ),
-            ),
-          UxNativeControl(
-            target: _path.append(['menu', 'password']),
-            child: ListTile(
-              leading: const Icon(Icons.password),
-              title: Text(
-                resolveSharedMessage(
-                  context,
-                  'password.change',
-                  fallback: 'Change password',
-                ),
-              ),
-              onTap: () {
-                _scaffold.currentState?.closeEndDrawer();
-                _host.onRequestChangePassword();
-              },
-            ),
-          ),
-          UxNativeControl(
-            target: _path.append(['menu', 'signOut']),
-            child: ListTile(
-              leading: const Icon(Icons.logout),
-              title: Text(
-                resolveSharedMessage(
-                  context,
-                  'workspace.signOut',
-                  fallback: 'Sign out',
-                ),
-              ),
-              onTap: () {
-                _scaffold.currentState?.closeEndDrawer();
-                _host.onRequestSignOut(() => _owner.hasChanges);
-              },
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
   (EditableTextState, TextSelection)? _editorBeforeMenu;
 
   // Desktop taps outside a text field can release focus before onPressed.
@@ -295,7 +206,6 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Future<void> _showSettings() async {
-    _scaffold.currentState?.closeDrawer();
     final open = _host.onWorkspaceSettings;
     if (open == null) {
       _settings?.call();
@@ -327,52 +237,6 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Widget _drawer() => Drawer(
-    child: SafeArea(
-      child: ListView(
-        children: [
-          ListTile(
-            title: Text(resolveName(context, _owner.workspace.textReference())),
-          ),
-          for (final destination in _destinations)
-            UxNativeControl(
-              target: _path.append(['menu', 'destination', destination.id]),
-              text: _destination(destination),
-              child: ListTile(
-                title: Text(_destination(destination).name),
-                selected: destination.id == _owner.activeDestination,
-                onTap: () {
-                  _scaffold.currentState?.closeDrawer();
-                  _activate(destination.id);
-                },
-              ),
-            ),
-          const Divider(),
-          UxNativeControl(
-            target: _path.append(['menu', 'settings']),
-            child: ListTile(
-              title: Text(
-                _host.onWorkspaceSettings == null
-                    ? resolveSharedMessage(
-                        context,
-                        'workspace.dockSettings',
-                        fallback: 'Dock settings',
-                      )
-                    : resolveSharedMessage(
-                        context,
-                        'workspace.settings',
-                        fallback: 'Workspace settings',
-                      ),
-              ),
-              leading: const Icon(Icons.settings),
-              onTap: _showSettings,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) => UxBindingScope(
     binding: UxBinding(
@@ -387,11 +251,33 @@ class _WorkspaceState extends State<Workspace> {
     handle: _owner.handle,
     builder: (context, owner) {
       final active = owner.active;
-      return Scaffold(
-        key: _scaffold,
+      return _drawers.scaffold(
+        context,
+        path: _path,
+        workspace: resolveName(context, _owner.workspace.textReference()),
+        applicationTitle: _host.applicationTitle,
+        notificationsBuilder: _host.notificationsBuilder,
         resizeToAvoidBottomInset: false,
-        drawer: _drawer(),
-        endDrawer: _accountDrawer(),
+        fullSettings: _host.onWorkspaceSettings != null,
+        onSettings: _showSettings,
+        onPassword: _host.onRequestChangePassword,
+        onSignOut: () => _host.onRequestSignOut(() => _owner.hasChanges),
+        onChangeDomain: _host.onChangeDomain,
+        destinations: [
+          for (final destination in _destinations)
+            UxNativeControl(
+              target: _path.append(['menu', 'destination', destination.id]),
+              text: _destination(destination),
+              child: ListTile(
+                title: Text(_destination(destination).name),
+                selected: destination.id == _owner.activeDestination,
+                onTap: () {
+                  _drawers.closeNavigation();
+                  _activate(destination.id);
+                },
+              ),
+            ),
+        ],
         body: _rememberEditor(
           PageStorage(
             bucket: _storage,
@@ -400,8 +286,8 @@ class _WorkspaceState extends State<Workspace> {
               loadLayoutDefaults: _host.loadLayoutDefaults,
               layoutPreferences: _host.layoutPreferences,
               preferenceController: _host.preferenceController,
-              accountButton: _account(),
-              onNavigationPressed: () => _scaffold.currentState?.openDrawer(),
+              accountButton: _drawers.accountButton(context, _path),
+              onNavigationPressed: _drawers.openNavigation,
               onGlobalActionsPressed: _actions,
               layout: (geometry, size, settings, _, _) {
                 _settings = settings;
@@ -447,12 +333,10 @@ class _WorkspaceState extends State<Workspace> {
                               final dock = _dock(context, geometry, requested);
                               if (requested.primaryMenu.visible) return dock;
                               // Keep drawer-only destinations and settings reachable.
-                              void openMenu() =>
-                                  _scaffold.currentState?.openDrawer();
                               return GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onLongPress: openMenu,
-                                onSecondaryTap: openMenu,
+                                onLongPress: _drawers.openNavigation,
+                                onSecondaryTap: _drawers.openNavigation,
                                 child: dock,
                               );
                             },

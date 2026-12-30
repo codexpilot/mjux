@@ -22,9 +22,9 @@ import 'workspace_layout_defaults.dart';
 /// Places the visible menus and FAB at their measured target bounds.
 ///
 /// The shell owns:
-/// - Top-left: Navigation and dock settings (z-index 1000)
-/// - Top-right: Account and notifications (z-index 1000)
-/// - Global FAB: AI Chat, Export, and other actions (z-index 500)
+/// - Top-left: Workspace and Navigation (z-index 1000)
+/// - Top-right: Account, Application and Notifications (z-index 1000)
+/// - One FAB for the active Surface (z-index 500)
 ///
 /// The workspace provides:
 /// - Dock and panel content (z-index 0)
@@ -98,19 +98,17 @@ class NativeWorkspaceShell extends StatelessWidget {
 
   /// Callback when top-left Navigation button is pressed.
   ///
-  /// Opens navigation drawer with workspace destinations and dock settings.
+  /// Opens the left drawer with Workspace settings and Navigation.
   final VoidCallback onNavigationPressed;
 
   /// Callback when top-right Account button is pressed.
   ///
-  /// Opens account menu with profile, notifications, preferences,
-  /// change password, and sign out.
+  /// Opens the right drawer with Account, Application and Notifications.
   final VoidCallback? onAccountPressed;
 
   /// Callback when global FAB is pressed.
   ///
-  /// Opens global actions menu with AI Chat, Export, and other
-  /// context-aware commands.
+  /// Opens the bottom sheet for the active Surface.
   final VoidCallback onGlobalActionsPressed;
 
   /// Current dock placement (optional).
