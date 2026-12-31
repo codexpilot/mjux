@@ -67,6 +67,8 @@ class WorkspaceDrawers {
     VoidCallback? onChangeDomain,
     List<Widget> windowActions = const [],
     String? applicationTitle,
+    Widget? applicationActions,
+    bool showAccount = true,
     WidgetBuilder? notificationsBuilder,
     bool fullSettings = false,
     bool? resizeToAvoidBottomInset,
@@ -157,49 +159,59 @@ class WorkspaceDrawers {
       heading('navigation', 'Navigation'),
       ...destinations,
     ]);
-    final right = drawer('account-drawer', [
-      heading('account', 'Account'),
-      command(
-        'password',
-        Icons.password,
-        label('password.change', 'Change password'),
-        onPassword,
-      ),
-      command(
-        'signOut',
-        Icons.logout,
-        label('workspace.signOut', 'Sign out'),
-        onSignOut,
-      ),
-      const Divider(),
-      heading('application', 'Application'),
-      if (applicationTitle != null)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Text(applicationTitle),
-        ),
-      if (onChangeDomain != null)
-        command(
-          'domain',
-          Icons.domain,
-          label('workspace.domain', 'Change domain'),
-          onChangeDomain,
-        )
-      else if (applicationTitle == null)
-        ListTile(
-          title: Text(label('workspace.noActions', 'No available actions')),
-        ),
-      const Divider(),
-      ...windowActions,
-      heading('notifications', 'Notifications'),
-      if (notificationsBuilder != null)
-        Builder(builder: notificationsBuilder)
-      else
-        ListTile(
-          leading: const Icon(Icons.notifications_none),
-          title: Text(label('workspace.noNotifications', 'No notifications')),
-        ),
-    ]);
+    final right = !showAccount
+        ? null
+        : drawer('account-drawer', [
+            heading('account', 'Account'),
+            command(
+              'password',
+              Icons.password,
+              label('password.change', 'Change password'),
+              onPassword,
+            ),
+            command(
+              'signOut',
+              Icons.logout,
+              label('workspace.signOut', 'Sign out'),
+              onSignOut,
+            ),
+            const Divider(),
+            heading('application', 'Application'),
+            if (applicationTitle != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(applicationTitle),
+              ),
+            ?applicationActions,
+            if (onChangeDomain != null)
+              command(
+                'domain',
+                Icons.domain,
+                label('workspace.domain', 'Change domain'),
+                onChangeDomain,
+              )
+            else if (applicationTitle == null && applicationActions == null)
+              ListTile(
+                title: Text(
+                  label('workspace.noActions', 'No available actions'),
+                ),
+              ),
+            const Divider(),
+            ...windowActions,
+            heading('notifications', 'Notifications'),
+            if (notificationsBuilder != null)
+              Builder(builder: notificationsBuilder)
+            else
+              ListTile(
+                leading: const Icon(Icons.notifications_none),
+                title: Text(
+                  label('workspace.noNotifications', 'No notifications'),
+                ),
+              ),
+          ]);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Scaffold(
       key: _key,

@@ -36,6 +36,7 @@ class PanelWorkspaceView extends StatefulWidget {
     this.tiled = false,
     this.actionOptions,
     this.applicationTitle,
+    this.applicationActions,
     this.notificationsBuilder,
     this.windowName = 'main',
     this.windowActions = const [],
@@ -45,6 +46,7 @@ class PanelWorkspaceView extends StatefulWidget {
   /// Return null to keep the placement or panel settings from metadata.
   final PanelActionBarConfig? Function(String placement)? actionOptions;
   final String? applicationTitle;
+  final Widget? applicationActions;
 
   /// Optional content for Notifications in the scrollable right drawer.
   final WidgetBuilder? notificationsBuilder;
@@ -310,6 +312,8 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
         path: _path,
         workspace: session.document.workspace.title,
         applicationTitle: widget.applicationTitle,
+        applicationActions: widget.applicationActions,
+        showAccount: !session.isPreview,
         notificationsBuilder: widget.notificationsBuilder,
         onSettings: () => _settings?.call(),
         onOpenRoute: session.document.routes.routes.isEmpty ? null : _openRoute,
@@ -350,7 +354,9 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
           onNavigationPressed: _drawers.openNavigation,
           onGlobalActionsPressed: () =>
               _keys[session.active]?.currentState?.showLayouts(),
-          accountButton: _drawers.accountButton(context, _path),
+          accountButton: session.isPreview
+              ? const SizedBox.shrink()
+              : _drawers.accountButton(context, _path),
           layout: (geometry, size, settings, _, _) {
             _settings = settings;
             final placement = geometry.resolvedPlacement;

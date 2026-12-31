@@ -33,6 +33,7 @@ class JuxApp extends StatefulWidget {
     this.physicalKeyboard,
     this.actionOptions,
     this.notificationsBuilder,
+    this.panelApplicationActions,
     this.editableServer = false,
     this.username = '',
     this.password = '',
@@ -57,6 +58,10 @@ class JuxApp extends StatefulWidget {
 
   /// Optional content for Notifications in the scrollable right drawer.
   final WidgetBuilder? notificationsBuilder;
+
+  /// Host actions for the Application section of a signed-in panel window.
+  final Widget? Function(JuxAppController, DomainPanelSession, bool?)?
+  panelApplicationActions;
   final bool editableServer;
   final String username;
   final String password;
@@ -250,6 +255,11 @@ class _JuxAppState extends State<JuxApp> {
             tiled: expanded == null && windows.length > 1,
             actionOptions: widget.actionOptions,
             applicationTitle: widget.title,
+            applicationActions: widget.panelApplicationActions?.call(
+              app,
+              session,
+              keyboard,
+            ),
             notificationsBuilder: widget.notificationsBuilder,
             windowActions: [
               action(Icons.add_box_outlined, 'New window', () async {
