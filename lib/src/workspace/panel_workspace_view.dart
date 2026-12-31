@@ -5,6 +5,8 @@ import 'package:jcore/jux.dart';
 import 'package:jcore/metax.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, LogicalKeyboardKey;
 
 import '../control/change_password.dart';
 import '../layout/bar_layout.dart';
@@ -100,8 +102,125 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
     }
   }
 
+  bool _comparing(String key) => prefs.layoutFor(key) == 'L4A-compare';
+
+  void _reportRoute(RouteOutcome outcome) {
+    if (!mounted || !session.live || outcome != RouteOutcome.unavailable) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          resolveSharedMessage(
+            context,
+            'workspace.routeUnavailable',
+            fallback: 'This destination is unavailable.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _back() async {
+    final current = session;
+    if (!current.canGoBack || _comparing(current.active.surface.key)) return;
+    final result = await current.back(
+      confirmDiscard: () => confirmDiscard(context),
+      stillCurrent: () =>
+          mounted &&
+          session == current &&
+          !_comparing(current.active.surface.key),
+    );
+    _reportRoute(result);
+  }
+
+  Future<bool> _reveal() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Reveal record?'),
+          content: const Text(
+            'The current filter hides this record. Clear the filter and show the record?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Reveal'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _openRoute() async {
+    final current = session;
+    final revision = current.actionRevision;
+    var path = '';
+    final input = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Open route'),
+        content: SizedBox(
+          width: 400,
+          child: TextField(
+            key: const ValueKey('workspace-path'),
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'Workspace path',
+              helperText: 'Opens in the current domain',
+            ),
+            onChanged: (value) => path = value,
+            onSubmitted: (value) => Navigator.pop(dialog, value),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, path),
+            child: const Text('Open'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        current != session ||
+        current.actionRevision != revision ||
+        input == null) {
+      return;
+    }
+    final result = await current.openRoute(
+      input,
+      confirmReveal: _reveal,
+      confirmDiscard: () => confirmDiscard(context),
+      comparing: _comparing,
+      stillCurrent: () => mounted && session == current,
+    );
+    _reportRoute(result);
+  }
+
   @override
-  Widget build(BuildContext context) => StateRenderer<DomainPanelSession>(
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      if (session.document.routes.routes.isNotEmpty) ...{
+        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): _openRoute,
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true):
+            _openRoute,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
+      },
+    },
+    child: _workspace(),
+  );
+
+  Widget _workspace() => StateRenderer<DomainPanelSession>(
     router: session.router,
     handle: session.handle,
     builder: (context, state) => StreamBuilder<bool>(
@@ -115,6 +234,15 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
           applicationTitle: widget.applicationTitle,
           notificationsBuilder: widget.notificationsBuilder,
           onSettings: () => _settings?.call(),
+          onOpenRoute: session.document.routes.routes.isEmpty
+              ? null
+              : _openRoute,
+          backAction: () =>
+              session.document.routes.routes.isNotEmpty &&
+                  session.canGoBack &&
+                  !_comparing(session.active.surface.key)
+              ? _back
+              : null,
           onChangeDomain: () => widget.app.changeDomain(
             confirmDiscard: () => confirmDiscard(context),
           ),
@@ -364,6 +492,8 @@ class _SurfaceState extends State<_Surface> {
         surface.userLayouts.isEmpty) {
       return;
     }
+    final path = _comparing ? null : editor.session.recordPath;
+    final revision = editor.session.actionRevision;
     final selected = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -410,10 +540,35 @@ class _SurfaceState extends State<_Surface> {
                 selected: _layout.code == 'L4A' && _comparing,
                 onTap: () => Navigator.pop(context, 'L4A-compare'),
               ),
+            if (path != null)
+              ListTile(
+                key: const ValueKey('copy-record-path'),
+                leading: const Icon(Icons.link),
+                title: const Text('Copy record path'),
+                subtitle: Text(path),
+                onTap: () => Navigator.pop(context, 'copy-path'),
+              ),
           ],
         ),
       ),
     );
+    if (selected == 'copy-path') {
+      if (!mounted ||
+          !widget.active ||
+          !editor.active ||
+          _comparing ||
+          path == null ||
+          revision != editor.session.actionRevision ||
+          editor.session.recordPath != path) {
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: path));
+      if (mounted && editor.active) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Record path copied.')));
+      }
+      return;
+    }
     final compare = selected == 'L4A-compare';
     final layoutCode = compare ? 'L4A' : selected;
     if (!mounted ||

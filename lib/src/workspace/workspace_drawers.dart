@@ -59,6 +59,8 @@ class WorkspaceDrawers {
     required String workspace,
     required List<Widget> destinations,
     required VoidCallback onSettings,
+    VoidCallback? onOpenRoute,
+    VoidCallback? Function()? backAction,
     required VoidCallback onPassword,
     required VoidCallback onSignOut,
     required Widget body,
@@ -121,6 +123,26 @@ class WorkspaceDrawers {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(workspace, style: Theme.of(context).textTheme.titleLarge),
+        ),
+      if (backAction != null)
+        Builder(
+          builder: (context) {
+            final action = backAction();
+            if (action == null) return const SizedBox.shrink();
+            return command(
+              'back',
+              Icons.arrow_back,
+              label('workspace.back', 'Back'),
+              action,
+            );
+          },
+        ),
+      if (onOpenRoute != null)
+        command(
+          'route',
+          Icons.link,
+          label('workspace.openRoute', 'Open route'),
+          onOpenRoute,
         ),
       command(
         'settings',
