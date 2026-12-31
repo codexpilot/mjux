@@ -33,9 +33,13 @@ class PanelWorkspaceView extends StatefulWidget {
     required this.session,
     required this.preferences,
     this.physicalKeyboard,
+    this.tiled = false,
     this.actionOptions,
     this.applicationTitle,
     this.notificationsBuilder,
+    this.windowName = 'main',
+    this.windowActions = const [],
+    this.controlsExit = true,
   });
 
   /// Return null to keep the placement or panel settings from metadata.
@@ -46,8 +50,14 @@ class PanelWorkspaceView extends StatefulWidget {
   final WidgetBuilder? notificationsBuilder;
   final JuxAppController app;
   final DomainPanelSession session;
+  final String windowName;
+  final List<Widget> windowActions;
+  final bool controlsExit;
   final WorkspaceLayoutPreferences preferences;
-  final Stream<bool>? physicalKeyboard;
+
+  /// Null until the host receives the first physical keyboard event.
+  final bool? physicalKeyboard;
+  final bool tiled;
   @override
   State<PanelWorkspaceView> createState() => _PanelWorkspaceViewState();
 }
@@ -67,7 +77,8 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async =>
-          await session.mayLeave(() => confirmDiscard(context))
+          !widget.controlsExit ||
+              await widget.app.mayClosePanels(() => confirmDiscard(context))
           ? AppExitResponse.exit
           : AppExitResponse.cancel,
     );
@@ -102,7 +113,10 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
     }
   }
 
-  bool _comparing(String key) => prefs.layoutFor(key) == 'L4A-compare';
+  // A saved comparison may be temporarily parked in a narrow tile.
+  bool _comparing(String key) =>
+      prefs.layoutFor(key) == 'L4A-compare' &&
+      _fitsComparison(session.document.surfaces[key]!);
 
   void _reportRoute(RouteOutcome outcome) {
     if (!mounted || !session.live || outcome != RouteOutcome.unavailable) {
@@ -156,6 +170,59 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
       ) ??
       false;
 
+  bool _fitsComparison(PanelSurface target) {
+    final layout = target.layouts['L4A'];
+    final state = _keys[session.active]?.currentState;
+    return layout != null && state != null && state._fits(layout);
+  }
+
+  Future<ComparisonChoice> _chooseComparison(
+    PanelSurface target,
+    Object a,
+    Object b,
+  ) async {
+    final fits = _fitsComparison(target);
+    return await showModalBottomSheet<ComparisonChoice>(
+          context: context,
+          builder: (sheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  title: Text(target.title),
+                  subtitle: Text('A · $a    B · $b'),
+                ),
+                if (fits)
+                  ListTile(
+                    key: const ValueKey('route-compare'),
+                    leading: const Icon(Icons.compare_arrows),
+                    title: const Text('Compare · L4A'),
+                    onTap: () => Navigator.pop(sheet, ComparisonChoice.compare),
+                  )
+                else ...[
+                  const ListTile(
+                    title: Text('This window is too small for comparison.'),
+                  ),
+                  for (final (id, choice) in [
+                    (a, ComparisonChoice.first),
+                    (b, ComparisonChoice.second),
+                  ])
+                    ListTile(
+                      title: Text('Open $id'),
+                      onTap: () => Navigator.pop(sheet, choice),
+                    ),
+                ],
+                ListTile(
+                  title: const Text('Cancel'),
+                  onTap: () => Navigator.pop(sheet, ComparisonChoice.cancel),
+                ),
+              ],
+            ),
+          ),
+        ) ??
+        ComparisonChoice.cancel;
+  }
+
   Future<void> _openRoute() async {
     final current = session;
     final revision = current.actionRevision;
@@ -197,13 +264,26 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
         input == null) {
       return;
     }
+    var enterCompare = false;
     final result = await current.openRoute(
       input,
+      comparisonFits: _fitsComparison,
+      chooseComparison: (surface, a, b) async {
+        final choice = await _chooseComparison(surface, a, b);
+        enterCompare = choice == ComparisonChoice.compare;
+        return choice;
+      },
       confirmReveal: _reveal,
       confirmDiscard: () => confirmDiscard(context),
       comparing: _comparing,
       stillCurrent: () => mounted && session == current,
     );
+    if (result == RouteOutcome.opened &&
+        enterCompare &&
+        mounted &&
+        current == session) {
+      await prefs.chooseLayout(current.active.surface.key, 'L4A-compare');
+    }
     _reportRoute(result);
   }
 
@@ -223,134 +303,129 @@ class _PanelWorkspaceViewState extends State<PanelWorkspaceView> {
   Widget _workspace() => StateRenderer<DomainPanelSession>(
     router: session.router,
     handle: session.handle,
-    builder: (context, state) => StreamBuilder<bool>(
-      stream: widget.physicalKeyboard,
-      builder: (context, snapshot) => ListenableBuilder(
-        listenable: prefs,
-        builder: (context, _) => _drawers.scaffold(
-          context,
-          path: _path,
-          workspace: session.document.workspace.title,
-          applicationTitle: widget.applicationTitle,
-          notificationsBuilder: widget.notificationsBuilder,
-          onSettings: () => _settings?.call(),
-          onOpenRoute: session.document.routes.routes.isEmpty
-              ? null
-              : _openRoute,
-          backAction: () =>
-              session.document.routes.routes.isNotEmpty &&
-                  session.canGoBack &&
-                  !_comparing(session.active.surface.key)
-              ? _back
-              : null,
-          onChangeDomain: () => widget.app.changeDomain(
-            confirmDiscard: () => confirmDiscard(context),
-          ),
-          onSignOut: () => widget.app.signOut(
-            confirmDiscard: () => confirmDiscard(context, signingOut: true),
-          ),
-          onPassword: () => showDialog<bool>(
-            context: context,
-            builder: (_) =>
-                ChangePasswordDialog(onSubmit: session.client.changePassword),
-          ),
-          destinations: [
-            for (final d in session.document.workspace.destinations)
-              ListTile(
-                title: Text(d.label),
-                selected: session.destination == d.id,
-                onTap: () {
-                  _drawers.closeNavigation();
-                  _activate(d.id);
-                },
-              ),
-          ],
-          body: AdaptiveWorkspaceRenderer(
-            bar: session.document.workspace.bar,
-            fabBottomInset: _statusBarHeight,
-            preferenceController: widget.preferences,
-            onNavigationPressed: _drawers.openNavigation,
-            onGlobalActionsPressed: () =>
-                _keys[session.active]?.currentState?.showLayouts(),
-            accountButton: _drawers.accountButton(context, _path),
-            layout: (geometry, size, settings, _, _) {
-              _settings = settings;
-              final placement = geometry.resolvedPlacement;
-              final panelBounds = Rect.fromLTRB(
-                geometry.surfaceBounds.left,
-                geometry.surfaceBounds.top,
-                geometry.surfaceBounds.right,
-                geometry.surfaceBounds.bottom - _statusBarHeight,
-              );
-              return Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: panelBounds,
-                    child: Padding(
-                      padding: geometry.panelInsets,
-                      child: Builder(
-                        builder: (context) {
-                          final bars = WorkspaceBars.maybeOf(context)!.capacity;
-                          if (bars < 2) {
-                            return const Center(
-                              child: Text(
-                                'Widen the window to use this workspace.',
-                              ),
-                            );
-                          }
-                          return IndexedStack(
-                            index: session.opened.toList().indexOf(
-                              session.active,
+    builder: (context, state) => ListenableBuilder(
+      listenable: prefs,
+      builder: (context, _) => _drawers.scaffold(
+        context,
+        path: _path,
+        workspace: session.document.workspace.title,
+        applicationTitle: widget.applicationTitle,
+        notificationsBuilder: widget.notificationsBuilder,
+        onSettings: () => _settings?.call(),
+        onOpenRoute: session.document.routes.routes.isEmpty ? null : _openRoute,
+        backAction: () =>
+            session.document.routes.routes.isNotEmpty &&
+                session.canGoBack &&
+                !_comparing(session.active.surface.key)
+            ? _back
+            : null,
+        windowActions: widget.windowActions,
+        onChangeDomain: () => widget.app.changeDomain(
+          name: widget.windowName,
+          confirmDiscard: () => confirmDiscard(context),
+        ),
+        onSignOut: () => widget.app.signOut(
+          confirmDiscard: () => confirmDiscard(context, signingOut: true),
+        ),
+        onPassword: () => showDialog<bool>(
+          context: context,
+          builder: (_) =>
+              ChangePasswordDialog(onSubmit: session.client.changePassword),
+        ),
+        destinations: [
+          for (final d in session.document.workspace.destinations)
+            ListTile(
+              title: Text(d.label),
+              selected: session.destination == d.id,
+              onTap: () {
+                _drawers.closeNavigation();
+                _activate(d.id);
+              },
+            ),
+        ],
+        body: AdaptiveWorkspaceRenderer(
+          bar: session.document.workspace.bar,
+          fabBottomInset: _statusBarHeight,
+          preferenceController: widget.preferences,
+          onNavigationPressed: _drawers.openNavigation,
+          onGlobalActionsPressed: () =>
+              _keys[session.active]?.currentState?.showLayouts(),
+          accountButton: _drawers.accountButton(context, _path),
+          layout: (geometry, size, settings, _, _) {
+            _settings = settings;
+            final placement = geometry.resolvedPlacement;
+            final panelBounds = Rect.fromLTRB(
+              geometry.surfaceBounds.left,
+              geometry.surfaceBounds.top,
+              geometry.surfaceBounds.right,
+              geometry.surfaceBounds.bottom - _statusBarHeight,
+            );
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: panelBounds,
+                  child: Padding(
+                    padding: geometry.panelInsets,
+                    child: Builder(
+                      builder: (context) {
+                        final bars = WorkspaceBars.maybeOf(context)!.capacity;
+                        if (bars < 2) {
+                          return const Center(
+                            child: Text(
+                              'Widen the window to use this workspace.',
                             ),
-                            sizing: StackFit.expand,
-                            children: [
-                              for (final editor in session.opened)
-                                _Surface(
-                                  key: _keys[editor] ??=
-                                      GlobalKey<_SurfaceState>(),
-                                  editor: editor,
-                                  actionOptions: widget.actionOptions,
-                                  bars: bars,
-                                  geometry: geometry,
-                                  keyboard:
-                                      snapshot.data == true &&
-                                      !snapshot.hasError,
-                                  ready:
-                                      widget.physicalKeyboard == null ||
-                                      snapshot.connectionState !=
-                                          ConnectionState.waiting,
-                                  preferences: prefs,
-                                  active: session.active == editor,
-                                  onPresentationChanged: _setPresentation,
-                                ),
-                            ],
                           );
-                        },
-                      ),
+                        }
+                        return IndexedStack(
+                          index: session.opened.toList().indexOf(
+                            session.active,
+                          ),
+                          sizing: StackFit.expand,
+                          children: [
+                            for (final editor in session.opened)
+                              _Surface(
+                                key: _keys[editor] ??=
+                                    GlobalKey<_SurfaceState>(),
+                                editor: editor,
+                                actionOptions: widget.actionOptions,
+                                bars: bars,
+                                geometry: geometry,
+                                keyboard: widget.physicalKeyboard == true,
+                                // A temporary tile must not erase the full-width layout.
+                                ready:
+                                    widget.physicalKeyboard != null &&
+                                    !widget.tiled,
+                                preferences: prefs,
+                                active: session.active == editor,
+                                onPresentationChanged: _setPresentation,
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
-                  if (placement != DockPlacement.hiddenDrawer)
-                    Positioned.fromRect(
-                      rect: geometry.dockBounds,
-                      child: _dock(geometry),
-                    ),
+                ),
+                if (placement != DockPlacement.hiddenDrawer)
                   Positioned.fromRect(
-                    rect: Rect.fromLTRB(
-                      geometry.surfaceBounds.left,
-                      panelBounds.bottom,
-                      geometry.surfaceBounds.right,
-                      geometry.surfaceBounds.bottom,
-                    ),
-                    child: _WorkspaceStatusBar(
-                      app: widget.app,
-                      session: session,
-                      presentation: _presentation,
-                    ),
+                    rect: geometry.dockBounds,
+                    child: _dock(geometry),
                   ),
-                ],
-              );
-            },
-          ),
+                Positioned.fromRect(
+                  rect: Rect.fromLTRB(
+                    geometry.surfaceBounds.left,
+                    panelBounds.bottom,
+                    geometry.surfaceBounds.right,
+                    geometry.surfaceBounds.bottom,
+                  ),
+                  child: _WorkspaceStatusBar(
+                    app: widget.app,
+                    session: session,
+                    presentation: _presentation,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     ),
@@ -446,11 +521,41 @@ class _SurfaceState extends State<_Surface> {
   PanelSurface get surface => editor.surface;
   SurfaceController get owner => editor.owner;
   final _modes = <String, PanelMode>{};
-  bool get _comparing =>
+  bool get _compareRequested =>
       widget.preferences.layoutFor(surface.key) == 'L4A-compare';
+  bool get _comparing {
+    final layout = surface.layouts['L4A'];
+    return _compareRequested && layout != null && _fits(layout);
+  }
+
   String? get _preferredLayout =>
-      _comparing ? 'L4A' : widget.preferences.layoutFor(surface.key);
+      _compareRequested ? 'L4A' : widget.preferences.layoutFor(surface.key);
   (String, int)? _threshold;
+  String _comparisonFocus = 'collectionA';
+  final _focusRoot = FocusNode(skipTraversal: true, canRequestFocus: false);
+  FocusNode? _editorFocus;
+  bool _lastCompare = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_rememberFocus);
+  }
+
+  void _rememberFocus() {
+    if (!mounted || !widget.active || _lastCompare) return;
+    final node = FocusManager.instance.primaryFocus;
+    if (node != null && node.ancestors.contains(_focusRoot)) {
+      _editorFocus = node;
+    }
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_rememberFocus);
+    _focusRoot.dispose();
+    super.dispose();
+  }
 
   SurfaceStackSizing? _stack(PanelArrangement layout) {
     if (layout.code != 'L4') return null;
@@ -492,7 +597,10 @@ class _SurfaceState extends State<_Surface> {
         surface.userLayouts.isEmpty) {
       return;
     }
-    final path = _comparing ? null : editor.session.recordPath;
+    final copyingComparison = _comparing;
+    String? currentPath() =>
+        _comparing ? editor.session.comparisonPath : editor.session.recordPath;
+    final path = currentPath();
     final revision = editor.session.actionRevision;
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -542,9 +650,17 @@ class _SurfaceState extends State<_Surface> {
               ),
             if (path != null)
               ListTile(
-                key: const ValueKey('copy-record-path'),
+                key: ValueKey(
+                  copyingComparison
+                      ? 'copy-comparison-path'
+                      : 'copy-record-path',
+                ),
                 leading: const Icon(Icons.link),
-                title: const Text('Copy record path'),
+                title: Text(
+                  copyingComparison
+                      ? 'Copy comparison path'
+                      : 'Copy record path',
+                ),
                 subtitle: Text(path),
                 onTap: () => Navigator.pop(context, 'copy-path'),
               ),
@@ -556,16 +672,23 @@ class _SurfaceState extends State<_Surface> {
       if (!mounted ||
           !widget.active ||
           !editor.active ||
-          _comparing ||
+          _comparing != copyingComparison ||
           path == null ||
           revision != editor.session.actionRevision ||
-          editor.session.recordPath != path) {
+          currentPath() != path) {
         return;
       }
       await Clipboard.setData(ClipboardData(text: path));
       if (mounted && editor.active) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Record path copied.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              copyingComparison
+                  ? 'Comparison path copied.'
+                  : 'Record path copied.',
+            ),
+          ),
+        );
       }
       return;
     }
@@ -579,21 +702,16 @@ class _SurfaceState extends State<_Surface> {
       return;
     }
     if (compare) {
-      await editor.comparison.ready;
-      if (!mounted || !widget.active || !editor.active) return;
-      editor.comparison.owner.resume();
-      final primaryQuery = owner.collectionQuery('collection');
-      final otherQuery = editor.comparison.owner.collectionQuery('collection');
-      if (primaryQuery.sortBy != otherQuery.sortBy ||
-          primaryQuery.descending != otherQuery.descending) {
-        editor.comparison.changeCollection(
-          'collection',
-          otherQuery.withSort(
-            primaryQuery.sortBy,
-            descending: primaryQuery.descending,
-          ),
-        );
+      final pair = editor.comparison;
+      await pair.ready;
+      if (!mounted ||
+          !widget.active ||
+          !editor.active ||
+          revision != editor.session.actionRevision ||
+          !_fits(surface.layouts['L4A']!)) {
+        return;
       }
+      pair.resume();
     }
     await widget.preferences.chooseLayout(
       surface.key,
@@ -616,6 +734,7 @@ class _SurfaceState extends State<_Surface> {
       if (preferred != null && layout.code != preferred && widget.ready) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
+              widget.ready &&
               prefs.layoutFor(surface.key) == storedPreferred &&
               _layout.code != preferred) {
             unawaited(prefs.chooseLayout(surface.key, null));
@@ -628,7 +747,7 @@ class _SurfaceState extends State<_Surface> {
         _modes.clear();
       }
       _reportPresentation(layout);
-      return _panels(layout);
+      return Focus(focusNode: _focusRoot, child: _panels(layout));
     },
   );
 
@@ -655,28 +774,60 @@ class _SurfaceState extends State<_Surface> {
 
   Widget _panels(PanelArrangement layout) {
     final compare = _comparing && layout.code == 'L4A';
-    final comparison = compare ? editor.comparison : null;
+    if (_lastCompare && !compare) {
+      final restore = _editorFocus;
+      // The retained panel requests its own focus in a post-frame callback.
+      // Restore the actual input after the reparented focus group is ready.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        scheduleMicrotask(() {
+          if (mounted &&
+              widget.active &&
+              !_lastCompare &&
+              restore?.context != null &&
+              restore!.canRequestFocus) {
+            restore.requestFocus();
+          }
+        });
+      });
+    }
+    _lastCompare = compare;
+    final comparison = compare || editor.hasComparison
+        ? editor.comparison
+        : null;
     final defs = {
       ...surface.placements,
-      if (compare) 'collectionB': surface.placements['collection']!,
-      if (compare) 'relatedB': surface.placements['related']!,
+      if (comparison != null)
+        for (final suffix in ['A', 'B'])
+          for (final key in ['collection', 'related'])
+            '$key$suffix': surface.placements[key]!,
     };
     bool available(String key) =>
         defs.containsKey(key) && (key != 'form' || owner.currentVisit != null);
     final navigationRecent = owner.recentPanels.where(available).toList();
     final current = owner.activePanel;
-    final active = current != null && available(current)
+    var active = compare
+        ? _comparisonFocus
+        : current != null && available(current)
         ? current
         : navigationRecent.firstOrNull;
-    final recent = [?active, ...navigationRecent.where((key) => key != active)];
+    // In L3, Related and Form occupy one slot. Paging Related in L4 must
+    // not hide a retained edit when the user returns from comparison.
+    final recent = [
+      if (owner.currentVisit != null && active != 'form') 'form',
+      ?active,
+      ...navigationRecent.where((key) => key != active && key != 'form'),
+    ];
     final visible = compare
         ? {
-            'leftTop': 'collection',
-            'leftBottom': 'related',
+            'leftTop': 'collectionA',
+            'leftBottom': 'relatedA',
             'rightTop': 'collectionB',
             'rightBottom': 'relatedB',
           }
         : layout.visible(recent);
+    if (!visible.containsValue(active) && visible.containsValue('form')) {
+      active = 'form';
+    }
     final geometry = widget.geometry;
     final columns = layout.geometry.columns;
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -687,7 +838,7 @@ class _SurfaceState extends State<_Surface> {
     final corners = geometry.cornerReservations;
     final slots = {
       ...visible,
-      for (final key in surface.placements.keys)
+      for (final key in defs.keys)
         if (!visible.containsValue(key)) 'parked-$key': key,
     };
     final activeSlot = visible.entries
@@ -698,18 +849,25 @@ class _SurfaceState extends State<_Surface> {
     final caller = navigationRecent.where((key) => key != active).firstOrNull;
     Widget panel(String slot, String key) {
       final p = defs[key]!;
-      final second = compare && key.endsWith('B');
-      final panelEditor = second ? comparison! : editor;
+      final second = key.endsWith('B');
+      final firstSide = key.endsWith('A');
+      final side = second || firstSide;
+      final panelEditor = firstSide
+          ? comparison!.a
+          : second
+          ? comparison!.b
+          : editor;
+      final viewKey = firstSide ? p.key : key;
       final panelOwner = panelEditor.owner;
       final placementKey = p.key;
-      final mode = compare ? _modes[key] ?? PanelMode.special : modes[key]!;
+      final mode = side ? _modes[key] ?? PanelMode.special : modes[key]!;
       final back =
           key == active &&
           caller != null &&
           !visible.containsValue(caller) &&
           surface.transition(key, 'back', layout.code) != null;
       return BoundPanel<SurfaceController>(
-        key: ValueKey('panel-$key'),
+        key: ValueKey('panel-$viewKey'),
         router: panelEditor.session.router,
         handle: panelOwner.handle,
         placement: p,
@@ -719,7 +877,7 @@ class _SurfaceState extends State<_Surface> {
             font: geometry.titleFontSize ?? 16,
             toolbar: geometry.toolbarHeight,
           ),
-          actionOptions: widget.actionOptions?.call(key),
+          actionOptions: widget.actionOptions?.call(viewKey),
           pendingChoices: panelOwner.typeChoices,
           // Let the last input scroll clear of Global actions in its slot.
           formBottomInset:
@@ -755,8 +913,8 @@ class _SurfaceState extends State<_Surface> {
           back,
           layout.code,
           panelEditor: panelEditor,
-          keyOverride: compare ? key : null,
-          labelOverride: compare ? '${second ? 'B' : 'A'} · ${p.label}' : null,
+          keyOverride: side ? viewKey : null,
+          labelOverride: side ? '${second ? 'B' : 'A'} · ${p.label}' : null,
           readOnly: compare,
         ),
         dispatch: (_, action) {
@@ -780,21 +938,6 @@ class _SurfaceState extends State<_Surface> {
           if (!widget.active || visible[slot] != key) return;
           switch (event) {
             case ChangeCollection(:final query):
-              if (compare && placementKey == 'collection') {
-                final prior = panelOwner.collectionQuery(placementKey);
-                if (prior.sortBy != query.sortBy ||
-                    prior.descending != query.descending) {
-                  final other = second ? editor : comparison!;
-                  final otherQuery = other.owner.collectionQuery(placementKey);
-                  other.changeCollection(
-                    placementKey,
-                    otherQuery.withSort(
-                      query.sortBy,
-                      descending: query.descending,
-                    ),
-                  );
-                }
-              }
               panelEditor.changeCollection(placementKey, query);
             case ChangeCollectionView(:final preference):
               panelEditor.changeCollectionView(placementKey, preference);
@@ -831,8 +974,10 @@ class _SurfaceState extends State<_Surface> {
       allowPanelFocus: widget.active,
       onPanelActivated: (key) {
         if (widget.active && visible.containsValue(key)) {
-          if (compare && key.endsWith('B')) {
-            comparison!.owner.activatePanel(defs[key]!.key);
+          if (compare) {
+            if (_comparisonFocus != key) setState(() => _comparisonFocus = key);
+            final side = key.endsWith('B') ? comparison!.b : comparison!.a;
+            side.owner.activatePanel(defs[key]!.key);
           } else {
             owner.activatePanel(key);
           }
@@ -1022,7 +1167,7 @@ class _WorkspaceStatusBar extends StatelessWidget {
               : owner.currentVisit != null
               ? 'Editing'
               : 'Saved';
-          final domain = app.selectedDomainName ?? 'Working domain';
+          final domain = app.domainName(session.domain) ?? 'Working domain';
           final layout = value.layout == 'L1'
               ? 'Focus · L1'
               : 'Workspace · ${value.layout}';

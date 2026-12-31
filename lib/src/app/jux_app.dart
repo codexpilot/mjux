@@ -84,6 +84,9 @@ class JuxApp extends StatefulWidget {
 class _JuxAppState extends State<JuxApp> {
   late JuxAppController _app = _create();
   Object? _preferenceSession;
+  String? _expanded;
+  String? _panelError;
+  int _windowSerial = 1;
   int? _preferenceUser;
   final _preferences = <String, WorkspaceLayoutPreferences>{};
 
@@ -93,6 +96,9 @@ class _JuxAppState extends State<JuxApp> {
     }
     _preferences.clear();
     _preferenceSession = null;
+    _expanded = null;
+    _panelError = null;
+    _windowSerial = 1;
     _preferenceUser = null;
   }
 
@@ -184,6 +190,150 @@ class _JuxAppState extends State<JuxApp> {
     ),
   );
 
+  /// Named Panel windows share the authenticated scope and have independent
+  /// focus trees. Tile them when space permits, retaining the others on resize.
+  Widget _panelWindows(
+    BuildContext context,
+    JuxAppController app,
+    bool? keyboard,
+  ) {
+    final windows = app.panelWindows;
+    final message = app.stage == JuxAppStage.active ? app.error : null;
+    final changed = message != _panelError;
+    _panelError = message;
+    if (changed && message != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _app == app && app.error == message) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
+        }
+      });
+    }
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final canTile = bounds.maxWidth >= windows.length * 420;
+        final expanded = windows.containsKey(_expanded)
+            ? _expanded
+            : canTile
+            ? null
+            : windows.keys.first;
+        final width = expanded == null
+            ? bounds.maxWidth / windows.length
+            : bounds.maxWidth;
+        Widget action(IconData icon, String title, VoidCallback run) => Builder(
+          builder: (drawer) => ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            onTap: () {
+              Scaffold.of(drawer).closeEndDrawer();
+              Scaffold.of(drawer).closeDrawer();
+              run();
+            },
+          ),
+        );
+        Widget panel(String name, DomainPanelSession session) {
+          final key = session.document.workspace.key;
+          final preferences = name == 'main'
+              ? _preferencesFor(app, key)
+              : _preferences.putIfAbsent(
+                  'window:$name:$key',
+                  () => WorkspaceLayoutPreferences(scope: null),
+                );
+          return PanelWorkspaceView(
+            key: ObjectKey(session),
+            app: app,
+            session: session,
+            windowName: name,
+            controlsExit: name == (expanded ?? windows.keys.first),
+            preferences: preferences,
+            physicalKeyboard: keyboard,
+            tiled: expanded == null && windows.length > 1,
+            actionOptions: widget.actionOptions,
+            applicationTitle: widget.title,
+            notificationsBuilder: widget.notificationsBuilder,
+            windowActions: [
+              action(Icons.add_box_outlined, 'New window', () async {
+                final next = 'window-${++_windowSerial}';
+                final ok = await app.setWindow(next, session.domain);
+                if (!mounted || !context.mounted || app != _app) return;
+                if (ok) {
+                  setState(
+                    () => _expanded =
+                        bounds.maxWidth >= (windows.length + 1) * 420
+                        ? null
+                        : next,
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not open a workspace window.'),
+                    ),
+                  );
+                }
+              }),
+              if (windows.length > 1) ...[
+                if (expanded == null)
+                  action(
+                    Icons.fit_screen,
+                    'Show only this window',
+                    () => setState(() => _expanded = name),
+                  )
+                else ...[
+                  if (canTile)
+                    action(
+                      Icons.view_week_outlined,
+                      'Tile windows',
+                      () => setState(() => _expanded = null),
+                    ),
+                  for (final (i, other) in windows.keys.indexed)
+                    if (other != name)
+                      action(
+                        Icons.window_outlined,
+                        'Window ${i + 1} · ${app.domainName(windows[other]!.domain)}',
+                        () => setState(() => _expanded = other),
+                      ),
+                ],
+                action(Icons.close, 'Close window', () async {
+                  if (await app.setWindow(
+                        name,
+                        null,
+                        confirmDiscard: () => confirmDiscard(context),
+                      ) &&
+                      mounted) {
+                    if (name != 'main') {
+                      _preferences.remove('window:$name:$key')?.dispose();
+                    }
+                    setState(() => _expanded = null);
+                  }
+                }),
+              ],
+            ],
+          );
+        }
+
+        return Stack(
+          children: [
+            for (final (i, name) in windows.keys.indexed)
+              Positioned(
+                key: ValueKey('workspace-window-$name'),
+                left: expanded == null ? i * width : 0,
+                top: 0,
+                bottom: 0,
+                width: width,
+                child: Offstage(
+                  offstage: expanded != null && expanded != name,
+                  child: FocusScope(
+                    canRequestFocus: expanded == null || expanded == name,
+                    child: panel(name, windows[name]!),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _page(BuildContext context, JuxAppController app) {
     if (!identical(app.data, _preferenceSession) ||
         app.client.userId != _preferenceUser) {
@@ -191,28 +341,46 @@ class _JuxAppState extends State<JuxApp> {
       _preferenceSession = app.data;
       _preferenceUser = app.client.userId;
     }
-    if (app.stage == JuxAppStage.selectingScope) {
+    final selecting = app.stage == JuxAppStage.selectingScope;
+    Widget picker() {
       final domain = app.scope == WorkspaceScope.domain;
       return _ScopePage(
         key: ObjectKey(app.data),
         client: app.data!,
         domain: domain,
         onSelect: domain ? app.selectDomain : app.selectChannel,
-        onSignOut: app.signOut,
+        onSignOut: () => app.signOut(
+          confirmDiscard: () => confirmDiscard(context, signingOut: true),
+        ),
+        onCancel: app.switchingDomain ? app.cancelDomainChange : null,
       );
     }
-    if (app.panels case final session?) {
-      return PanelWorkspaceView(
-        key: ObjectKey(session),
-        app: app,
-        session: session,
-        preferences: _preferencesFor(app, session.document.workspace.key),
-        physicalKeyboard: widget.physicalKeyboard,
-        actionOptions: widget.actionOptions,
-        applicationTitle: widget.title,
-        notificationsBuilder: widget.notificationsBuilder,
+
+    if (app.panelWindows.isNotEmpty) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: selecting,
+            child: ExcludeFocus(
+              excluding: selecting,
+              child: StreamBuilder<bool>(
+                stream: widget.physicalKeyboard,
+                builder: (context, snapshot) => _panelWindows(
+                  context,
+                  app,
+                  snapshot.connectionState == ConnectionState.waiting
+                      ? null
+                      : snapshot.data == true && !snapshot.hasError,
+                ),
+              ),
+            ),
+          ),
+          if (selecting) picker(),
+        ],
       );
     }
+    if (selecting) return picker();
     final window = app.window();
     if (window != null) {
       final workspace = window.workspace;
@@ -433,11 +601,13 @@ class _ScopePage extends StatefulWidget {
     required this.domain,
     required this.onSelect,
     required this.onSignOut,
+    this.onCancel,
   });
 
   final IDomainSource client;
   final bool domain;
   final ValueChanged<int> onSelect;
+  final VoidCallback? onCancel;
   final VoidCallback onSignOut;
 
   @override
@@ -531,6 +701,11 @@ class _ScopePageState extends State<_ScopePage> {
                       ),
                     ),
                   ),
+                  if (widget.onCancel != null)
+                    TextButton(
+                      onPressed: widget.onCancel,
+                      child: const Text('Cancel'),
+                    ),
                   UxNativeControl(
                     target: root.target.append(['scope', 'signOut']),
                     child: TextButton(

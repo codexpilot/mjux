@@ -65,6 +65,7 @@ class WorkspaceDrawers {
     required VoidCallback onSignOut,
     required Widget body,
     VoidCallback? onChangeDomain,
+    List<Widget> windowActions = const [],
     String? applicationTitle,
     WidgetBuilder? notificationsBuilder,
     bool fullSettings = false,
@@ -189,6 +190,7 @@ class WorkspaceDrawers {
           title: Text(label('workspace.noActions', 'No available actions')),
         ),
       const Divider(),
+      ...windowActions,
       heading('notifications', 'Notifications'),
       if (notificationsBuilder != null)
         Builder(builder: notificationsBuilder)
