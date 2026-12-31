@@ -9,6 +9,7 @@ import 'package:jcore/jux.dart'
     show
         Bar,
         IBar,
+        PanelArrangement,
         SurfaceLayoutColumn,
         SurfaceLayoutDefinition,
         SurfaceLayoutKind,
@@ -63,6 +64,35 @@ class SurfaceStackSizing {
     required this.bottom,
     this.allowResize = true,
   });
+
+  /// A spanning top row takes its declared height. The taller of the two
+  /// lower minima governs the remaining row, including permitted compression.
+  factory SurfaceStackSizing.forTopRow(PanelArrangement layout) {
+    final key = layout.geometry.topSlot!.key;
+    final header = layout.heights[key];
+    var minimum = 0;
+    var floor = 0;
+    for (final column in layout.geometry.columns) {
+      final limit = layout.heights[column.slots.single.key];
+      final height = limit?.minimum ?? 160;
+      minimum = math.max(minimum, height);
+      floor = math.max(floor, height - (limit?.tolerance ?? 0));
+    }
+    return SurfaceStackSizing(
+      top: SurfacePanelHeight(
+        minimum: header?.minimum.toDouble() ?? defaultTopHeight,
+        tolerance: header?.tolerance.toDouble() ?? 0,
+        locked: header?.locked ?? false,
+      ),
+      bottom: SurfacePanelHeight(
+        minimum: minimum.toDouble(),
+        tolerance: (minimum - floor).toDouble(),
+      ),
+      allowResize: false,
+    );
+  }
+
+  static const defaultTopHeight = 180.0;
 
   final SurfacePanelHeight top, bottom;
   final bool allowResize;
@@ -332,21 +362,23 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             ? definition.columns.reversed.toList(growable: false)
             : definition.columns;
         final workspace = WorkspaceBars.maybeOf(context);
-        final grid = widget.layout == SurfaceLayoutKind.fourEqualGrid;
-        if (grid && widget.columnWidths.length > 1) {
+        final sharedWidth = definition.sharedColumnWidth;
+        if (sharedWidth && widget.columnWidths.length > 1) {
           throw ArgumentError.value(
             widget.columnWidths,
             'columnWidths',
-            'Equal grid columns require a single shared width rule.',
+            'Equal columns require a single shared width rule.',
           );
         }
-        final gridWidth = grid ? widget.columnWidths.values.firstOrNull : null;
+        final equalWidth = sharedWidth
+            ? widget.columnWidths.values.firstOrNull
+            : null;
         final widths = [
           for (final column in columns)
             _columnWidth(
               column,
               workspace,
-              gridWidth ?? widget.columnWidths[column.key],
+              equalWidth ?? widget.columnWidths[column.key],
             ),
         ];
         final minimum = widths.fold<double>(
@@ -357,14 +389,36 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
           0,
           (sum, w) => sum + w.minimum * w.span.toNum(),
         );
+        final top = definition.topSlot;
+        final topSizing = top == null
+            ? null
+            : widget.stackSizing ??
+                  SurfaceStackSizing(
+                    top: const SurfacePanelHeight(
+                      minimum: SurfaceStackSizing.defaultTopHeight,
+                    ),
+                    bottom: SurfacePanelHeight(
+                      minimum: widget.minimumStackPaneExtent,
+                    ),
+                    allowResize: false,
+                  );
+        final topWidth = top == null
+            ? 0.0
+            : (widget.minimumColumns[top.key] ?? 0) *
+                  widths.first.span.toNum().toDouble();
         final compactWidth =
             widget.layout != SurfaceLayoutKind.single &&
-            constraints.maxWidth < minimum;
+            constraints.maxWidth < math.max(minimum, topWidth);
         final compactHeight =
             definition.fixedEqualRows &&
             constraints.maxHeight <
                 2 * (widget.lockedRowHeight ?? widget.minimumStackPaneExtent);
-        final showActiveOnly = compactWidth || compactHeight;
+        final showActiveOnly =
+            compactWidth ||
+            compactHeight ||
+            (topSizing != null &&
+                constraints.maxHeight <
+                    topSizing.top.floor + topSizing.bottom.floor);
         final activeSlot = _resolvedActiveSlot(definition);
         final visibleSlots = showActiveOnly
             ? <String>{activeSlot}
@@ -395,7 +449,7 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
             surfaceKey: columnKey,
             resizable:
                 widget.allowColumnResize &&
-                !grid &&
+                !sharedWidth &&
                 !compressed &&
                 widths.where((w) => !w.locked).length >= 2,
             initialWeights: _localWeights[columnKey],
@@ -411,6 +465,18 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
                 ),
             ],
           );
+          if (top != null && topSizing != null) {
+            arrangement = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: topSizing.bounds(constraints.maxHeight).low,
+                  child: StackedPanelScope(child: _panel(top.key)),
+                ),
+                Expanded(child: arrangement),
+              ],
+            );
+          }
         }
 
         final parkedSlots = widget.panels.keys
@@ -443,10 +509,10 @@ class _JuxSurfaceLayoutState extends State<JuxSurfaceLayout> {
     WorkspaceBars? workspace,
     SurfaceColumnWidth? rule,
   ) {
-    // In a grid the widest cell sets the minimum for both equal columns.
-    final slots = widget.layout == SurfaceLayoutKind.fourEqualGrid
-        ? SurfaceLayoutDefinition.forKind(widget.layout).columns
-              .expand((c) => c.slots)
+    // The widest lower cell sets the minimum for shared-width columns.
+    final geometry = SurfaceLayoutDefinition.forKind(widget.layout);
+    final slots = geometry.sharedColumnWidth
+        ? geometry.columns.expand((c) => c.slots)
         : column.slots;
     final requestedMinimum = slots.fold<int>(column.minCol, (minimum, slot) {
       final configured = widget.minimumColumns[slot.key];

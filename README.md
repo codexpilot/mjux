@@ -46,6 +46,12 @@ At seven or more Bars, `L3A` puts the major column on the left (3:2:2), `L3B` in
 
 Both `L2A` and `L2B` require five Bars, three for the major Panel and two for the minor Panel. At five Bars, `L3D` (3:2) and `L3E` (2:3) stack two equal-height Panels on the right. Their mirrors `L3F` (2:3) and `L3G` (3:2) stack them on the left. `L4A` is a grid of four equal cells starting at four Bars. All five arrangements are opt-in and need enough height for both rows.
 
+L3H, L3I and L3J have a full-width top panel. Below it, L3H places a major
+panel before a two-Bar minor panel, and L3I reverses the order. Both need
+five Bars. L3J uses two equal columns starting at four Bars. Pass
+`SurfaceStackSizing.forTopRow(layout)` to honor the layout's height rules.
+The top row defaults to 180 dp and the lower row needs at least 160 dp.
+
 This API reads metadata. The host checks available Panels, dock visibility, keyboard and geometry before rendering.
 
 ### Panel width rules
@@ -137,6 +143,26 @@ direct command panels use the same default placement as record panels.
 See the [frame tests](test/panel/panel_frame_test.dart) for examples.
 
 ### Collection controls
+
+Add Carousel (4) to a Collection PanelX's `collectionView.modes` in any
+layout. This example starts in Carousel and also offers List, Grid and Table.
+
+```json
+{
+  "collectionView": {
+    "modes": [1, 2, 3, 4],
+    "defaultMode": 4,
+    "titleField": "n",
+    "supportingFields": ["c"]
+  }
+}
+```
+
+Carousel uses a horizontal list of cards. Drag the strip or use the arrows.
+The cards send the same row selection as the other views. Changing the
+selected record while the strip is hidden reveals that record on return.
+Use `"auto"` for the normal width-based choice. List has priority over
+Carousel when both are available at one Bar.
 
 Refresh leads the permitted actions, followed by Change view when there are
 multiple allowed views. A vertically stacked paged collection adds Filter

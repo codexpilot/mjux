@@ -290,6 +290,7 @@ PanelControl collectionViewControl<T>(
           CollectionViewMode.list => Icons.view_list_outlined,
           CollectionViewMode.grid => Icons.grid_view_outlined,
           CollectionViewMode.table => Icons.table_chart_outlined,
+          CollectionViewMode.carousel => Icons.view_carousel_outlined,
           _ => Icons.view_quilt_outlined,
         },
         color: color,

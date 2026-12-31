@@ -2,14 +2,17 @@ import '../localization/message_resolver.dart';
 import '../localization/ux_binding.dart';
 import '../renderer/panel_renderer.dart' show CollectionRowSummary;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:jcore/jux.dart' as jux;
 import 'package:material_ui/material_ui.dart';
 
 import '../renderer/renderer_registry.dart';
 
-/// Adaptive collection view body with three rendering modes.
+part 'collection_carousel.dart';
+
+/// Adaptive collection view body.
 ///
-/// Renders collection records using List, Grid, or Table layout based on
+/// Renders collection records using List, Grid, Table, or Carousel layout based on
 /// the provided CollectionLayoutResolution.
 class CollectionViewBody extends StatefulWidget {
   const CollectionViewBody({
@@ -176,6 +179,15 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
         ),
       ),
       jux.CollectionViewMode.grid => _buildGridView(widget.resolution),
+      jux.CollectionViewMode.carousel => _CollectionCarouselX(
+        key: PageStorageKey((
+          'carousel-selection',
+          _panel?.encoded ?? widget.panel.key,
+        )),
+        rows: widget.rows,
+        selectedId: widget.selectedId,
+        itemBuilder: _carouselCard,
+      ),
       jux.CollectionViewMode.table => _buildTableView(widget.resolution),
       _ => _buildListView(), // fallback
     };
@@ -287,11 +299,98 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
     },
   );
 
-  Widget _buildListView() {
-    final collectionView = widget.legacy ? null : widget.panel.collectionView;
-    final titleField = collectionView?.titleField ?? 'n';
-    final supportingFields = collectionView?.supportingFields ?? ['i'];
+  (String, String) _itemText(Map<String, dynamic> row) {
+    final collection = widget.legacy ? null : widget.panel.collectionView;
+    final titleField = collection?.titleField ?? 'n';
+    final supporting = collection?.supportingFields ?? ['i'];
+    final title = row[titleField] ?? row['name'] ?? row['i'];
+    final subtitle = supporting
+        .where((f) => f != titleField)
+        .map((f) => row[f]?.toString() ?? '')
+        .where((s) => s.isNotEmpty)
+        .join(' • ');
+    return (title.toString(), subtitle);
+  }
 
+  Widget _carouselCard(BuildContext context, int index) {
+    final row = widget.rows[index];
+    final id = row['i'] as Object;
+    final selected = widget.selectedId == id;
+    final (title, subtitle) = _itemText(row);
+    final colors = Theme.of(context).colorScheme;
+    return _row(
+      row,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Material(
+          key: ValueKey(id),
+          color: selected
+              ? colors.primaryContainer
+              : colors.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: selected ? colors.primary : colors.outlineVariant,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => widget.onSelectRow(id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: widget.registry.render(
+                            RendererRole.control,
+                            'display',
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: selected
+                                    ? colors.onPrimaryContainer
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (selected)
+                          Icon(
+                            Icons.check_circle,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Flexible(
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListView() {
     return ListView.builder(
       physics: _verticalPhysics,
       padding: const EdgeInsets.only(bottom: 88),
@@ -299,16 +398,7 @@ class _CollectionViewBodyState extends State<CollectionViewBody> {
       itemBuilder: (context, index) {
         final row = widget.rows[index];
         final id = row['i'] as Object;
-        final title =
-            row[titleField]?.toString() ??
-            row['name']?.toString() ??
-            id.toString();
-        final subtitle = supportingFields
-            .where((f) => f != titleField)
-            .map((f) => row[f]?.toString() ?? '')
-            .where((s) => s.isNotEmpty)
-            .join(' • ');
-
+        final (title, subtitle) = _itemText(row);
         return _row(
           row,
           ListTile(

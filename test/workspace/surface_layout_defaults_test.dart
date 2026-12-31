@@ -4,6 +4,16 @@ import 'package:mjux/mjux.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('spanning layouts share the lower pair width requirements', () async {
+    final defaults = await SurfaceLayoutDefaults.load(
+      layoutByBars: {'2': 'L1', '4': 'L3J', '5': 'L3H', '6': 'L3I'},
+    );
+    expect(
+      [for (var i = 3; i <= 6; i++) defaults.layoutFor(i)],
+      ['L1', 'L3J', 'L3H', 'L3I'],
+    );
+  });
+
   test(
     'bundled MJUX defaults cover all four classes and unbounded Ultra',
     () async {
@@ -74,7 +84,10 @@ void main() {
       {'3': 'L2'},
       {'4': 'L2B'},
       {'6': 'L4'},
-      {'7': 'L3H'},
+      {'7': 'L3K'},
+      {'4': 'L3H'},
+      {'4': 'L3I'},
+      {'3': 'L3J'},
       {'7': 'L4B'},
       {'7+': 'L3A'},
       {'07': 'L3A'},

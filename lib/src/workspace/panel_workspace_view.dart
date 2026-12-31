@@ -558,6 +558,9 @@ class _SurfaceState extends State<_Surface> {
   }
 
   SurfaceStackSizing? _stack(PanelArrangement layout) {
+    if (layout.geometry.topSlot != null) {
+      return SurfaceStackSizing.forTopRow(layout);
+    }
     if (layout.code != 'L4') return null;
     SurfacePanelHeight limit(String key) {
       final rule = layout.heights[key];
@@ -577,6 +580,11 @@ class _SurfaceState extends State<_Surface> {
 
   bool _fits(PanelArrangement l) =>
       widget.bars >= l.minimumBars &&
+      (l.geometry.topSlot == null ||
+          widget.geometry.surfaceBounds.height -
+                  _PanelWorkspaceViewState._statusBarHeight -
+                  widget.geometry.panelInsets.vertical >=
+              _stack(l)!.minimumHeight) &&
       (!l.geometry.fixedEqualRows ||
           widget.geometry.surfaceBounds.height -
                   _PanelWorkspaceViewState._statusBarHeight -
@@ -832,8 +840,11 @@ class _SurfaceState extends State<_Surface> {
     final columns = layout.geometry.columns;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final fab = geometry.buttons?.fab;
-    final first = (rtl ? columns.last : columns.first).slots.first.key;
-    final last = (rtl ? columns.first : columns.last).slots.first.key;
+    final top = layout.geometry.topSlot;
+    final first =
+        top?.key ?? (rtl ? columns.last : columns.first).slots.first.key;
+    final last =
+        top?.key ?? (rtl ? columns.first : columns.last).slots.first.key;
     final lastBottom = (rtl ? columns.first : columns.last).slots.last.key;
     final corners = geometry.cornerReservations;
     final slots = {

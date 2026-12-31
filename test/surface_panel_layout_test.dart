@@ -71,6 +71,61 @@ void main() {
 
   Finder panel(String key) => find.byKey(ValueKey('panel-$key'));
 
+  for (final kind in [
+    SurfaceLayoutKind.tripleTopMajorMinor,
+    SurfaceLayoutKind.tripleTopMinorMajor,
+    SurfaceLayoutKind.tripleTopEqual,
+  ]) {
+    testWidgets(
+      '$kind spans the lower pair and falls back to its active panel',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1200, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final geometry = SurfaceLayoutDefinition.forKind(kind);
+        final first = geometry.columns.first.slots.single.key;
+        final last = geometry.columns.last.slots.single.key;
+        Future<void> show(double width, double height) async {
+          await tester.pumpWidget(
+            host(
+              width,
+              height,
+              surfaceLayout(
+                layout: kind,
+                surfaceKey: 'orders',
+                panels: panels(geometry.slotKeys),
+                activeSlot: last,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await show(1000, 600);
+        final top = tester.getRect(panel('top'));
+        final left = tester.getRect(panel(first));
+        final right = tester.getRect(panel(last));
+        expect(top, const Rect.fromLTWH(0, 0, 1000, 180));
+        expect(left.topLeft, top.bottomLeft);
+        expect(right.topRight, top.bottomRight);
+        expect(left.bottom, 600);
+        expect(left.width, switch (kind) {
+          SurfaceLayoutKind.tripleTopMajorMinor => 680,
+          SurfaceLayoutKind.tripleTopMinorMajor => 320,
+          _ => 500,
+        });
+        await show(1000, 339);
+        expect(panel('top'), findsNothing);
+        expect(tester.getSize(panel(last)), const Size(1000, 339));
+        await show(639, 600);
+        expect(panel(first), findsNothing);
+        expect(tester.getSize(panel(last)), const Size(639, 600));
+        await show(1000, 600);
+        expect(tester.getRect(panel(first)), left);
+        expect(tester.getRect(panel('top')), top);
+      },
+    );
+  }
+
   test('a stack compresses by tolerance before using the saved share', () {
     const sizing = SurfaceStackSizing(
       top: SurfacePanelHeight(minimum: 280, tolerance: 48),

@@ -64,7 +64,7 @@ can supply catalog data without implementing an account operation.
 ## Surface layouts
 
 [`JuxSurfaceLayout`](../../lib/src/layout/surface_panel_layout.dart) renders
-the thirteen JCore `SurfaceLayoutKind` arrangements. Supply a stable `surfaceKey`,
+the sixteen JCore `SurfaceLayoutKind` arrangements. Supply a stable `surfaceKey`,
 map each slot to a widget in `panels`, and provide unique logical IDs in
 `panelIdentities` and `columnIdentities`. In L4, the
 `centerColumn` column contains the `center` and `subpanel` slots. Its height
@@ -99,6 +99,13 @@ at 2:3 and 3:2 respectively. L4A binds `leftTop`, `leftBottom`, `rightTop`
 and `rightBottom`. Its widest cell sets both column minimums. All five divide
 stacked rows equally without a divider. If two rows of
 `minimumStackPaneExtent` cannot fit, the active Panel fills the Surface.
+
+L3H and L3I share the slots `top`, `major` and `minor`. The lower columns
+use three and two Bars at minimum, in opposite orders. L3J uses `top`,
+`first` and `second`. Its two equal columns share a width rule. In all three,
+`top` spans the Surface and has no separate column identity. The top row
+takes its declared height and the remaining height goes to the lower pair.
+Use `SurfaceStackSizing.forTopRow(layout).minimumHeight` for fallback checks.
 
 ## Panels and controls
 

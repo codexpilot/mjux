@@ -393,44 +393,50 @@ class _CollectionBody extends AbstractPanelBody {
         ),
       );
     }
-    return CollectionViewport(
-      key: query == null
-          ? PageStorageKey((view.key, view.parentId))
-          : ValueKey((
-              view.key,
-              view.parentId,
-              query.filter,
-              query.sortBy,
-              query.descending,
-              query.page,
-            )),
-      child: LayoutBuilder(
-        builder: (context, box) => DataTableTheme(
-          data: DataTableTheme.of(context)
-              .copyWith(horizontalMargin: 12, columnSpacing: 20),
-          child: CollectionViewBody(
-            panel: panel,
-            registry: _registry,
-            rows: view.rows,
-            rowSummaries: view.rowSummaries,
-            selectedId: view.selectedId,
-            onSelectRow: (id) => emit(RowSelected(id)),
-            verticalScroll: view.body.verticalScroll,
-            resolution: const CollectionLayoutResolver().resolve(
-              visibleWidth: box.maxWidth,
-              barSpan: WorkspaceBars.maybeOf(context)!.bar.span
-                  .toNum()
-                  .toDouble(),
-              allowedModes: config.modes,
-              // The owner already applied the initial default. Choosing Auto
-              // explicitly must also work when that default was a fixed mode.
-              preference: view.canChangeView
-                  ? view.viewPreference ?? 'auto'
-                  : config.defaultMode,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final resolution = const CollectionLayoutResolver().resolve(
+          visibleWidth: box.maxWidth,
+          barSpan: WorkspaceBars.maybeOf(context)!.bar.span.toNum().toDouble(),
+          allowedModes: config.modes,
+          // The owner already applied the initial default. Choosing Auto
+          // explicitly must also work when that default was a fixed mode.
+          preference: view.canChangeView
+              ? view.viewPreference ?? 'auto'
+              : config.defaultMode,
+        );
+        final identity = (
+          view.key,
+          view.parentId,
+          query?.filter,
+          query?.sortBy,
+          query?.descending,
+          query?.page,
+        );
+        // A table's horizontal column offset must never scroll the cards.
+        // Scope carousel restoration to this placement and result page.
+        return CollectionViewport(
+          key: resolution.isCarousel
+              ? PageStorageKey(('carousel', identity))
+              : query == null
+              ? PageStorageKey((view.key, view.parentId))
+              : ValueKey(identity),
+          child: DataTableTheme(
+            data: DataTableTheme.of(context)
+                .copyWith(horizontalMargin: 12, columnSpacing: 20),
+            child: CollectionViewBody(
+              panel: panel,
+              registry: _registry,
+              rows: view.rows,
+              rowSummaries: view.rowSummaries,
+              selectedId: view.selectedId,
+              onSelectRow: (id) => emit(RowSelected(id)),
+              verticalScroll: view.body.verticalScroll,
+              resolution: resolution,
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

@@ -35,7 +35,7 @@ void main() {
       ],
       'commands': <Map<String, dynamic>>[],
       'collectionView': {
-        'modes': [1, 2, 3],
+        'modes': [1, 2, 3, 4],
         'titleField': 'n',
         'supportingFields': ['c'],
         'tableHorizontalScroll': ?scroll,
@@ -69,6 +69,37 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Carousel scrolls one row of configured cards and emits typed selections',
+    (tester) async {
+      final selected = <Object>[];
+      await show(
+        tester,
+        mode: jux.CollectionViewMode.carousel,
+        select: selected.add,
+      );
+      expect(horizontal, findsOneWidget);
+      expect(find.text(longName), findsOneWidget);
+      expect(find.text('C1'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const ValueKey('carousel-previous')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('Next items'));
+      await tester.pumpAndSettle();
+      final position = tester.state<ScrollableState>(horizontal).position;
+      expect(position.pixels, greaterThan(0));
+      await tester.tap(find.byKey(const ValueKey<Object>(2)));
+      expect(selected, [2]);
+      await tester.tap(find.byTooltip('Previous items'));
+      await tester.pumpAndSettle();
+      expect(position.pixels, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final pinned in [true, false]) {
     testWidgets(
