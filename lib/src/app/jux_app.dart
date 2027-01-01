@@ -34,6 +34,7 @@ class JuxApp extends StatefulWidget {
     this.actionOptions,
     this.notificationsBuilder,
     this.panelApplicationActions,
+    this.panelWindowBuilder,
     this.editableServer = false,
     this.username = '',
     this.password = '',
@@ -62,6 +63,9 @@ class JuxApp extends StatefulWidget {
   /// Host actions for the Application section of a signed-in panel window.
   final Widget? Function(JuxAppController, DomainPanelSession, bool?)?
   panelApplicationActions;
+
+  /// Allows a host to compose the authorized panel window or return it as-is.
+  final Widget Function(PanelWorkspaceView window)? panelWindowBuilder;
   final bool editableServer;
   final String username;
   final String password;
@@ -244,7 +248,7 @@ class _JuxAppState extends State<JuxApp> {
                   'window:$name:$key',
                   () => WorkspaceLayoutPreferences(scope: null),
                 );
-          return PanelWorkspaceView(
+          final window = PanelWorkspaceView(
             key: ObjectKey(session),
             app: app,
             session: session,
@@ -319,6 +323,7 @@ class _JuxAppState extends State<JuxApp> {
               ],
             ],
           );
+          return widget.panelWindowBuilder?.call(window) ?? window;
         }
 
         return Stack(
