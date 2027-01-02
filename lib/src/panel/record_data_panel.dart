@@ -33,11 +33,14 @@ class RecordDataPanel implements IPanel {
     this.corners = EdgeInsets.zero,
     this.toolbarEndInset = 0,
     this.formBottomInset = 0,
-  });
+  }) : collectionTabs = null,
+       inspectionFooter = null;
 
   /// The workspace supplies routing. Collections choose views in the action bar.
   const RecordDataPanel.workspace(
     this.bars, {
+    this.collectionTabs,
+    this.inspectionFooter,
     this.pendingChoices,
     this.actionOptions,
     this.paginationRightInset = 0,
@@ -46,6 +49,12 @@ class RecordDataPanel implements IPanel {
     this.formBottomInset = 0,
   }) : options = const [],
        activate = null;
+
+  /// A host can switch between collections in the full-width title row.
+  final Widget? collectionTabs;
+
+  /// Related content scrolls with the projected read-only fields.
+  final Widget? inspectionFooter;
 
   final PanelActionBarConfig? actionOptions;
   final double formBottomInset;
@@ -69,7 +78,7 @@ class RecordDataPanel implements IPanel {
     final back = view.back;
     final AbstractPanelBody body = switch (def.uix) {
       UIX.collectionPanel => const _CollectionBody(),
-      UIX.inspectionPanel => const _InspectionBody(),
+      UIX.inspectionPanel => _InspectionBody(inspectionFooter),
       UIX.formPanel => _FormBody(pendingChoices, formBottomInset),
       _ => throw StateError('Unknown Panel ${def.key}'),
     };
@@ -104,18 +113,21 @@ class RecordDataPanel implements IPanel {
         ? 0.0
         : PanelFrame.measure(context, ' · ', countStyle).width +
               PanelFrame.measure(context, count, countStyle).width;
+    final tabs = def.uix == UIX.collectionPanel ? collectionTabs : null;
     final heading = Row(
       key: ValueKey('${view.key}-heading'),
       children: [
         Expanded(
-          child: _titleMenu(
-            context,
-            view,
-            emit,
-            title,
-            count: count,
-            countStyle: countStyle,
-          ),
+          child:
+              tabs ??
+              _titleMenu(
+                context,
+                view,
+                emit,
+                title,
+                count: count,
+                countStyle: countStyle,
+              ),
         ),
         if (view.alert case final reason?)
           Tooltip(
@@ -136,13 +148,15 @@ class RecordDataPanel implements IPanel {
           titleColor: colors.surfaceContainerLow,
           toolbarEndInset: toolbarEndInset,
           title: heading,
-          titleSize: Size(
-            label.width +
-                suffix +
-                (menu ? 24 : 0) +
-                (view.alert != null ? 20 : 0),
-            label.height,
-          ),
+          titleSize: tabs != null
+              ? null
+              : Size(
+                  label.width +
+                      suffix +
+                      (menu ? 24 : 0) +
+                      (view.alert != null ? 20 : 0),
+                  label.height,
+                ),
           titlePadding: EdgeInsetsDirectional.only(
             start: back == null ? 14 : 4,
             end: 14,
@@ -454,7 +468,9 @@ Widget _fields(
       children: [
         for (var i = 0; i < children.length; i += columns)
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: EdgeInsets.only(
+              bottom: view.body.labels == 'inline' ? 8 : 16,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -497,7 +513,14 @@ Widget _display(
       color: theme.colorScheme.onSurfaceVariant,
     ),
   );
-  final text = Text(value?.toString() ?? '—', style: theme.textTheme.bodyLarge);
+  final text = Text(
+    value?.toString() ?? '—',
+    style: switch (field.key) {
+      'n' => theme.textTheme.titleMedium,
+      'c' => theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+      _ => theme.textTheme.bodyLarge,
+    },
+  );
   return _registry.render(
     RendererRole.control,
     field.control,
@@ -516,7 +539,8 @@ Widget _display(
 }
 
 class _InspectionBody extends AbstractPanelBody {
-  const _InspectionBody();
+  const _InspectionBody(this.footer);
+  final Widget? footer;
   @override
   Widget render(
     BuildContext context,
@@ -526,16 +550,19 @@ class _InspectionBody extends AbstractPanelBody {
     if (view.record == null) {
       return const Center(child: Text('Select a record to inspect'));
     }
-    return _fields(view, [
-      for (final field in view.body.panel.fields)
-        _display(
-          context,
-          field,
-          view.choices[field.key]?[view.record![field.key]] ??
-              view.record![field.key],
-          inline: view.body.labels == 'inline',
-        ),
-    ]);
+    return SelectionArea(
+      child: _fields(view, [
+        for (final field in view.body.panel.fields)
+          _display(
+            context,
+            field,
+            view.choices[field.key]?[view.record![field.key]] ??
+                view.record![field.key],
+            inline: view.body.labels == 'inline',
+          ),
+        ?footer,
+      ]),
+    );
   }
 }
 

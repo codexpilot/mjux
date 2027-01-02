@@ -1081,9 +1081,9 @@ class _SurfaceState extends State<_Surface> {
       ),
       conflicts: form ? owner.conflicts : const {},
       recovery: null,
-      rows: rows,
+      rows: editor.collectionDisplayRows(p, rows),
       collectionPage: page,
-      rowSummaries: tables ? _tableCardSummaries(rows) : const {},
+      rowSummaries: tables ? editor.tableCardSummaries(rows) : const {},
       record: form
           ? input['draft'] as Map<String, dynamic>?
           : key == 'inspection'
@@ -1091,21 +1091,76 @@ class _SurfaceState extends State<_Surface> {
           : null,
       choices: form
           ? editor.choices
-          : {
-              for (final e in p.content.choices.entries)
-                e.key: editor.session.catalogs[e.value.group]!,
-            },
+          : collection == null
+          ? editor.displayChoices(p)
+          : const {},
       permitted: (event) =>
           event == 'changeMode' ||
           (event != 'back' || back) &&
               editor.permits(key, event, layout, readOnly: readOnly),
     );
   }
+}
 
-  Map<Object, CollectionRowSummary> _tableCardSummaries(
+/// Read-only presentation is independent of the presence of an editable Form.
+extension RecordPanelDisplay on RecordPanels {
+  Map<String, Map<Object, String>> displayChoices(PanelPlacementDef placement) {
+    final definition = placement.content.definition;
+    final contract = session.models[definition.dataSchemaRef]!;
+    final labels = <String, Map<Object, String>>{};
+    for (final field in definition.fields) {
+      final grant = contract.editors[field.key];
+      if (grant == null) continue;
+      // Inspectors opt in per field. Collections have no source binding and
+      // derive compact labels from the authorized model's catalog.
+      final catalog = definition.uix == UIX.collectionPanel
+          ? grant.catalog
+          : placement.content.choices[field.key];
+      if (catalog != null) {
+        labels[field.key] = session.catalogs[catalog.group]!;
+      } else if (grant.controls.contains('datatypex')) {
+        labels[field.key] = session.dataTypes;
+      } else if (grant.controls.contains('parent_table') ||
+          grant.controls.contains('parent_model')) {
+        final parent = grant.controls.contains('parent_table')
+            ? 'tablex'
+            : 'modelx';
+        final parentModel = session.models[parent];
+        if (parentModel == null) continue;
+        final snapshot = session.db.getModelSnapshot(parentModel.owner.i);
+        if (snapshot == null || snapshot.isStale) continue;
+        labels[field.key] = {
+          for (final row in snapshot.root.rowsByCode)
+            row['i'] as Object: row['n'].toString(),
+        };
+      }
+    }
+    return labels;
+  }
+
+  /// Project labels after filtering and paging. Selection and writes keep IDs.
+  List<Map<String, dynamic>> collectionDisplayRows(
+    PanelPlacementDef placement,
     List<Map<String, dynamic>> rows,
   ) {
-    final fields = editor.form?.definition.fields ?? const [];
+    if (rows.isEmpty) return rows;
+    final labels = displayChoices(placement);
+    if (labels.isEmpty) return rows;
+    return [
+      for (final row in rows)
+        {
+          ...row,
+          for (final entry in labels.entries)
+            entry.key: ?entry.value[row[entry.key]],
+        },
+    ];
+  }
+
+  Map<Object, CollectionRowSummary> tableCardSummaries(
+    List<Map<String, dynamic>> rows,
+  ) {
+    final fields =
+        surface.placements['form']?.content.definition.fields ?? const [];
     final typeSet = fields
         .where((field) => field.key == 'ttx')
         .firstOrNull
@@ -1117,7 +1172,7 @@ class _SurfaceState extends State<_Surface> {
       if (formatAxis != null)
         for (final option in formatAxis.options) option.key: option.label,
     };
-    final active = editor.session.catalogs[typeSet?.typexGroup];
+    final active = session.catalogs[typeSet?.typexGroup];
     final formats = <BigInt, String?>{};
     if (typeSet != null && active != null) {
       for (final type in typeSet.rows) {
@@ -1127,7 +1182,7 @@ class _SurfaceState extends State<_Surface> {
         }
       }
     }
-    final counts = editor.session.tableColumnCounts;
+    final counts = session.tableColumnCounts;
     return {
       for (final row in rows)
         if (row['i'] case final Object id)
@@ -1144,7 +1199,7 @@ class _SurfaceState extends State<_Surface> {
         : '$count column${count == 1 ? '' : 's'}';
     final countSemantics = count != null
         ? countText
-        : editor.session.tableColumnCountsLoading
+        : session.tableColumnCountsLoading
         ? 'Column count is loading'
         : 'Column count is unavailable';
     return CollectionRowSummary(
