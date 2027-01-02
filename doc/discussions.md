@@ -14,6 +14,8 @@ We need to resume a discussion on another device and reach the same conclusions 
 
 **How agents find the rules.** Codex discovers instructions along the path from the repository root to its working directory. Starting in the root does not automatically load a nested `.agents/AGENTS.md` or `.claude/CLAUDE.md`. That is why each root file states the policies directly. See [Codex instruction discovery](https://developers.openai.com/codex/guides/agents-md/).
 
+**Policy review · 2027-01-02.** Confirmed [MJUX instructions](../AGENTS.md) at `c18344b`. Update renderers with their metadata producers when a contract changes and record the rendering impact here. See AIX `doc/discussions.md` under **Agent instructions and project history** for the full review.
+
 ## Collection actions
 
 **Recorded 2027-01-02 · Agreed across AIX, JCore and MJUX**
@@ -32,3 +34,9 @@ See the [Action Bar](../lib/src/panel/action_bar.dart), [collection controls](..
 `flutter analyze --no-pub` found no issues and
 `flutter test --no-pub` passed all 293 tests. The shared decision is recorded
 in AIX `doc/discussions.md` under **Collection actions**.
+
+### ContextStudio progress after the pull
+
+**Recorded 2027-01-02 · Verified at `2db146d`**
+
+The progress review confirmed that the [Action Bar](../lib/src/panel/action_bar.dart) and [query controls](../lib/src/panel/collection_controls.dart) are on `main`. AIX's 131 focused Flutter tests passed, including one and two menus, overflow and paired editor behavior. The full record is in AIX `doc/discussions.md` under **ContextStudio progress after the pull**. No renderer decision changed.
