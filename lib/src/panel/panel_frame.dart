@@ -69,10 +69,15 @@ class PanelFrame extends StatefulWidget {
 class _PanelFrameState extends State<PanelFrame> {
   final _strip = GlobalKey();
   bool _hidden = false;
+  double _editorWidth = 0;
 
   @override
   void didUpdateWidget(PanelFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.toolbar?.key != oldWidget.toolbar?.key ||
+        widget.toolbar.runtimeType != oldWidget.toolbar.runtimeType) {
+      _editorWidth = 0;
+    }
     if (widget.config.placement != oldWidget.config.placement ||
         widget.scrollIdentity != oldWidget.scrollIdentity) {
       _hidden = false;
@@ -82,7 +87,9 @@ class _PanelFrameState extends State<PanelFrame> {
   bool get _autoHide => widget.config.placement == ActionBarPlacement.autoHide;
 
   bool _scroll(ScrollNotification event) {
-    if (!_autoHide || event.metrics.axis != Axis.vertical) return false;
+    if (!_autoHide || _editorWidth > 0 || event.metrics.axis != Axis.vertical) {
+      return false;
+    }
     final metrics = event.metrics;
     if (event is UserScrollNotification &&
         event.direction != ScrollDirection.idle) {
@@ -133,7 +140,7 @@ class _PanelFrameState extends State<PanelFrame> {
         widget.titlePadding.horizontal +
         heading.width +
         (widget.trailing == null ? 0 : 48) +
-        ActionStrip.minimumWidth(widget.actionCount);
+        math.max(_editorWidth, ActionStrip.minimumWidth(widget.actionCount));
     return usable >= 3 * span && usable >= required;
   }
 
@@ -156,6 +163,10 @@ class _PanelFrameState extends State<PanelFrame> {
         key: _strip,
         child: ActionStripScope(
           inline: inline,
+          setEditorWidth: (width) => setState(() {
+            _editorWidth = width;
+            _hidden = false;
+          }),
           config: widget.config,
           child: widget.toolbar ?? const SizedBox.shrink(),
         ),

@@ -6,133 +6,123 @@ import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
-import 'action_bar.dart';
 
-/// A stacked collection keeps its query controls in the action strip in
-/// every placement. The filter editor replaces just that strip.
-class StackedCollectionActions extends StatefulWidget {
-  const StackedCollectionActions({
+/// Search uses all declared fields. Filter adds a field scope and sorting.
+/// Both editors use the placement's existing page query.
+class CollectionQueryEditor extends StatelessWidget {
+  const CollectionQueryEditor({
     super.key,
     required this.view,
     required this.emit,
+    required this.filtering,
+    required this.onClose,
   });
 
   final PanelView view;
   final ValueChanged<RendererEvent> emit;
-
-  @override
-  State<StackedCollectionActions> createState() =>
-      _StackedCollectionActionsState();
-}
-
-class _StackedCollectionActionsState extends State<StackedCollectionActions> {
-  bool _filtering = false;
-
-  void _closeFilter() => setState(() => _filtering = false);
+  final bool filtering;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final view = widget.view;
     final query = view.collectionPage!.query;
-    if (_filtering) {
-      return CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): _closeFilter,
-        },
-        child: Row(
-          children: [
-            Expanded(
-              child: _Filter(
-                panel: view.key,
-                value: query.filter,
-                onChanged: (text) =>
-                    widget.emit(ChangeCollection(query.withFilter(text))),
-                onClose: _closeFilter,
+    final panel = view.definition;
+    final fields = <String, String>{
+      for (final f in panel.fields)
+        f.key: resolveName(
+          context,
+          f.textReference(panelKey: panel.key, schemaRef: panel.dataSchemaRef),
+        ),
+    };
+    final choices = {
+      '': resolveSharedMessage(
+        context,
+        'collection.allFields',
+        fallback: 'All fields',
+      ),
+      ...fields,
+    };
+    final field = query.filterField ?? '';
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+      child: Row(
+        children: [
+          if (filtering)
+            PopupMenuButton<String>(
+              key: ValueKey('${view.key}-filter-field'),
+              tooltip: choices[field],
+              icon: Icon(
+                field.isEmpty ? Icons.filter_list : Icons.filter_alt,
+                size: 20,
               ),
+              position: PopupMenuPosition.under,
+              onSelected: (key) => emit(
+                ChangeCollection(query.forField(key.isEmpty ? null : key)),
+              ),
+              itemBuilder: (_) => [
+                for (final entry in choices.entries)
+                  CheckedPopupMenuItem(
+                    key: ValueKey('${view.key}-filter-field-${entry.key}'),
+                    value: entry.key,
+                    checked: field == entry.key,
+                    child: Text(entry.value),
+                  ),
+              ],
             ),
-            IconButton(
-              key: ValueKey('${view.key}-close-filter'),
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              onPressed: _closeFilter,
-              icon: const Icon(Icons.close),
+          Expanded(
+            child: _Filter(
+              panel: view.key,
+              value: query.filter,
+              hint: filtering
+                  ? field.isEmpty
+                        ? resolveSharedMessage(
+                            context,
+                            'collection.filter',
+                            fallback: 'Filter',
+                          )
+                        : fields[field]!
+                  : resolveSharedMessage(
+                      context,
+                      'collection.search',
+                      fallback: 'Search',
+                    ),
+              searching: !filtering,
+              onChanged: (text) =>
+                  emit(ChangeCollection(query.withFilter(text))),
+              onClose: onClose,
             ),
-          ],
-        ),
-      );
-    }
-
-    final color = Theme.of(context).colorScheme.primary;
-    final filter = resolveSharedMessage(
-      context,
-      'collection.filter',
-      fallback: 'Filter',
-    );
-    final filtered = query.filter.trim().isNotEmpty;
-    return ActionBar(
-      view: view,
-      emit: widget.emit,
-      queryControls: [
-        (
-          label: filter,
-          button: IconButton(
-            key: ValueKey('${view.key}-open-filter'),
-            tooltip: filtered ? '$filter · ${query.filter}' : filter,
-            color: color,
-            icon: Badge(
-              isLabelVisible: filtered,
-              child: const Icon(Icons.filter_list, size: 20),
-            ),
-            onPressed: () => setState(() => _filtering = true),
           ),
-        ),
-        (
-          label: resolveSharedMessage(
-            context,
-            'collection.sort',
-            fallback: 'Sort',
+          if (filtering)
+            _Sort(view: view, query: query, emit: emit, fields: fields),
+          IconButton(
+            key: ValueKey('${view.key}-close-filter'),
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: onClose,
+            icon: const Icon(Icons.close),
           ),
-          button: _Sort(
-            view: view,
-            query: query,
-            emit: widget.emit,
-            compact: true,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Keep both controls outside the rows' vertical and horizontal viewports.
-class CollectionControls extends StatefulWidget {
+/// Keep the pager outside the rows' vertical and horizontal viewports.
+class CollectionControls extends StatelessWidget {
   const CollectionControls({
     super.key,
     required this.view,
     required this.emit,
     required this.rightInset,
-    this.compact = false,
     required this.child,
   });
 
   final PanelView view;
   final ValueChanged<RendererEvent> emit;
   final double rightInset;
-  final bool compact;
   final Widget child;
 
   @override
-  State<CollectionControls> createState() => _CollectionControlsState();
-}
-
-class _CollectionControlsState extends State<CollectionControls> {
-  // Showing or hiding a row can cross the short-panel threshold. Reparent
-  // the query and viewport together so their focus and offset survive.
-  final _contentKey = GlobalKey();
-
-  @override
   Widget build(BuildContext context) {
-    final CollectionControls(:view, :child, :emit, :compact, :rightInset) =
-        widget;
     final page = view.collectionPage;
     if (page == null) return child;
     final query = page.query;
@@ -145,48 +135,11 @@ class _CollectionControlsState extends State<CollectionControls> {
       false,
     );
     final line = BorderSide(color: colors.outlineVariant);
-    final content = Column(
-      key: _contentKey,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!compact)
-          Container(
-            key: ValueKey('${view.key}-filter-bar'),
-            decoration: BoxDecoration(border: Border(bottom: line)),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            height: 52,
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Filter(
-                    key: ValueKey((view.key, view.parentId)),
-                    panel: view.key,
-                    value: query.filter,
-                    onChanged: (text) =>
-                        emit(ChangeCollection(query.withFilter(text))),
-                  ),
-                ),
-                _Sort(view: view, query: query, emit: emit),
-              ],
-            ),
-          ),
-        Expanded(child: child),
-      ],
-    );
-    // With a soft keyboard, only the content above the pager may scroll.
-    final minimum = compact ? 48.0 : 100.0;
     return LayoutBuilder(
       builder: (context, box) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: box.maxHeight >= minimum + 48
-                ? content
-                : SingleChildScrollView(
-                    primary: false,
-                    child: SizedBox(height: minimum, child: content),
-                  ),
-          ),
+          Expanded(child: child),
           Container(
             key: ValueKey('${view.key}-pagination'),
             decoration: BoxDecoration(border: Border(top: line)),
@@ -297,15 +250,18 @@ class _Pagination extends StatelessWidget {
 
 class _Filter extends StatefulWidget {
   const _Filter({
-    super.key,
     required this.panel,
     required this.value,
     required this.onChanged,
-    this.onClose,
+    required this.hint,
+    required this.searching,
+    required this.onClose,
   });
   final String panel, value;
   final ValueChanged<String> onChanged;
-  final VoidCallback? onClose;
+  final String hint;
+  final bool searching;
+  final VoidCallback onClose;
 
   @override
   State<_Filter> createState() => _FilterState();
@@ -320,11 +276,9 @@ class _FilterState extends State<_Filter> {
     super.initState();
     // The pointer that opens the inline field also activates the panel.
     // Request focus after the panel has processed that activation.
-    if (widget.onClose != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) focusNode.requestFocus();
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusNode.requestFocus();
+    });
   }
 
   @override
@@ -346,22 +300,18 @@ class _FilterState extends State<_Filter> {
     controller: controller,
     onChanged: widget.onChanged,
     focusNode: focusNode,
-    onSubmitted: widget.onClose == null ? null : (_) => widget.onClose!(),
+    onSubmitted: (_) => widget.onClose(),
     textInputAction: TextInputAction.search,
     style: Theme.of(context).textTheme.bodyMedium,
     decoration: InputDecoration(
-      hintText: resolveSharedMessage(
-        context,
-        'collection.filter',
-        fallback: 'Filter',
-      ),
+      hintText: widget.hint,
       isDense: true,
       filled: true,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide.none,
       ),
-      prefixIcon: const Icon(Icons.filter_list, size: 18),
+      prefixIcon: widget.searching ? const Icon(Icons.search, size: 18) : null,
       suffixIcon: widget.value.isEmpty
           ? null
           : IconButton(
@@ -374,7 +324,7 @@ class _FilterState extends State<_Filter> {
               ),
               onPressed: () {
                 controller.clear();
-                if (widget.onClose != null) focusNode.requestFocus();
+                focusNode.requestFocus();
                 widget.onChanged('');
               },
             ),
@@ -387,26 +337,15 @@ class _Sort extends StatelessWidget {
     required this.view,
     required this.query,
     required this.emit,
-    this.compact = false,
+    required this.fields,
   });
-  final bool compact;
   final PanelView view;
   final CollectionQuery query;
   final ValueChanged<RendererEvent> emit;
+  final Map<String, String> fields;
 
   @override
   Widget build(BuildContext context) {
-    final panel = view.definition;
-    final fields = {
-      for (final field in panel.fields)
-        field.key: resolveName(
-          context,
-          field.textReference(
-            panelKey: panel.key,
-            schemaRef: panel.dataSchemaRef,
-          ),
-        ),
-    };
     final sort = resolveSharedMessage(
       context,
       'collection.sort',
@@ -460,31 +399,7 @@ class _Sort extends StatelessWidget {
               child: Text('${field.value} · ${desc ? descending : ascending}'),
             ),
       ],
-      icon: compact
-          ? Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary)
-          : null,
-      child: compact
-          ? null
-          : Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 96),
-                    child: Text(
-                      selected ?? sort,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      icon: Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
     );
   }
 }

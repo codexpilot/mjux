@@ -137,7 +137,11 @@ class RecordDataPanel implements IPanel {
           ),
       ],
     );
-    final bar = ActionBar(view: view, emit: emit);
+    final bar = ActionBar(
+      key: ValueKey((view.key, view.parentId)),
+      view: view,
+      emit: emit,
+    );
     return _registry.render(
       RendererRole.panel,
       def.uix.i,
@@ -181,24 +185,18 @@ class RecordDataPanel implements IPanel {
             view.parentId,
             view.visit,
             query?.filter,
+            query?.filterField,
             query?.sortBy,
             query?.descending,
             query?.page,
             view.viewPreference,
             def.uix == UIX.collectionPanel ? null : view.selectedId,
           ),
-          actionCount: bar.count + (compact ? 2 : 0),
-          toolbar: compact
-              ? StackedCollectionActions(
-                  key: ValueKey((view.key, view.parentId)),
-                  view: view,
-                  emit: emit,
-                )
-              : bar,
+          actionCount: bar.count,
+          toolbar: bar,
           body: CollectionControls(
             view: view,
             emit: emit,
-            compact: compact,
             rightInset: paginationRightInset,
             child: LayoutBuilder(
               builder: (context, box) => Column(
@@ -423,6 +421,7 @@ class _CollectionBody extends AbstractPanelBody {
           view.key,
           view.parentId,
           query?.filter,
+          query?.filterField,
           query?.sortBy,
           query?.descending,
           query?.page,

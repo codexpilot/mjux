@@ -152,6 +152,18 @@ final class PanelView {
        }) {
     final content = placement.content;
     final collection = definition.uix == UIX.collectionPanel;
+    final direct = {
+      for (final a in actions)
+        if (a.priority != ActionXPriority.pinned && a.key != closeAction)
+          a.key: a,
+    };
+    final menus = <PanelActionMenu, List<ActionX>>{};
+    for (final menu in content.actionMenus) {
+      final items = menu.items.map(direct.remove).whereType<ActionX>().toList();
+      if (items.isNotEmpty) menus[menu] = List.unmodifiable(items);
+    }
+    actionMenus = Map.unmodifiable(menus);
+    actionBar = List.unmodifiable(direct.values);
     final manual = placement.allowModeChange && permitted('changeMode');
     canChangeMode = !collection && manual && content.special != null;
     availableViews = collection && manual
@@ -191,10 +203,8 @@ final class PanelView {
   ActionX? get back =>
       actions.where((a) => a.priority == ActionXPriority.pinned).firstOrNull;
   ActionX? get close => actions.where((c) => c.key == closeAction).firstOrNull;
-  Iterable<ActionX> get actionBar {
-    final leading = back;
-    return actions.where((c) => c != leading && c.key != closeAction);
-  }
+  late final Map<PanelActionMenu, List<ActionX>> actionMenus;
+  late final List<ActionX> actionBar;
 
   bool canInvoke(String name) =>
       _enabled.contains(name) && actions.any((c) => c.key == name);

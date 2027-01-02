@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../localization/message_resolver.dart';
 import '../renderer/panel_renderer.dart';
+import 'collection_controls.dart';
 
 IconData _icon(ActionXIcon icon) => switch (icon) {
   ActionXIcon.refresh => Icons.refresh,
@@ -15,10 +16,7 @@ IconData _icon(ActionXIcon icon) => switch (icon) {
   ActionXIcon.edit => Icons.edit_outlined,
   ActionXIcon.save => Icons.check,
   ActionXIcon.close => Icons.close,
-  ActionXIcon.first => Icons.first_page,
-  ActionXIcon.previous => Icons.chevron_left,
-  ActionXIcon.next => Icons.chevron_right,
-  ActionXIcon.last => Icons.last_page,
+  ActionXIcon.more => Icons.more_horiz,
 };
 
 typedef PanelControl = ({String label, Widget button});
@@ -28,11 +26,13 @@ class ActionStripScope extends InheritedWidget {
   const ActionStripScope({
     super.key,
     required this.inline,
+    required this.setEditorWidth,
     required this.config,
     required super.child,
   });
 
   final bool inline;
+  final ValueChanged<double> setEditorWidth;
   final PanelActionBarConfig config;
 
   @override
@@ -166,25 +166,61 @@ class ActionStrip extends StatelessWidget {
 }
 
 /// The same authorized actions are mounted inline or below the heading.
-class ActionBar extends StatelessWidget {
-  const ActionBar({
-    super.key,
-    required this.view,
-    required this.emit,
-    this.queryControls = const [],
-  });
+class ActionBar extends StatefulWidget {
+  const ActionBar({super.key, required this.view, required this.emit});
 
   final PanelView view;
   final ValueChanged<RendererEvent> emit;
-  final List<PanelControl> queryControls;
+
+  bool get _hasViewMenu => view.collectionPage != null || view.canChangeView;
 
   int get count =>
-      view.actionBar.length +
-      queryControls.length +
-      (view.canChangeView ? 1 : 0);
+      view.actionBar.length + view.actionMenus.length + (_hasViewMenu ? 1 : 0);
+
+  @override
+  State<ActionBar> createState() => _ActionBarState();
+}
+
+class _ActionBarState extends State<ActionBar> {
+  _QueryTool? _tool;
+
+  void _setTool(_QueryTool? tool) {
+    if (!mounted) return;
+    setState(() => _tool = tool);
+    // Remeasure the editor separately from the icon row it replaces.
+    final width = switch (tool) {
+      _QueryTool.filter => 6 * ActionStrip.target,
+      _QueryTool.search => 4 * ActionStrip.target,
+      null => 0.0,
+    };
+    context.getInheritedWidgetOfExactType<ActionStripScope>()?.setEditorWidth(
+      width,
+    );
+  }
+
+  void _open(_QueryTool tool) {
+    if (!mounted) return;
+    final page = widget.view.collectionPage;
+    if (page == null) return;
+    _setTool(tool);
+    if (tool == _QueryTool.search && page.query.filterField != null) {
+      widget.emit(ChangeCollection(page.query.forField(null)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final view = widget.view;
+    final emit = widget.emit;
+    final page = view.collectionPage;
+    if (page != null && _tool != null) {
+      return CollectionQueryEditor(
+        view: view,
+        emit: emit,
+        filtering: _tool == _QueryTool.filter,
+        onClose: () => _setTool(null),
+      );
+    }
     final color = Theme.of(context).colorScheme.primary;
     PanelControl action(ActionX a) {
       final text = resolveText(
@@ -211,41 +247,81 @@ class ActionBar extends StatelessWidget {
       );
     }
 
-    final remaining = view.actionBar.toList();
-    // Keep New in the fixed group before optional record navigation.
+    PanelControl menu(PanelActionMenu definition, List<ActionX> items) {
+      final label = resolveName(
+        context,
+        definition.textReference(view.definition.key),
+      );
+      return (
+        label: label,
+        button: PopupMenuButton<VoidCallback>(
+          key: ValueKey('${view.key}-menu-${definition.key}'),
+          tooltip: label,
+          position: PopupMenuPosition.under,
+          icon: Icon(_icon(definition.icon), size: 20, color: color),
+          onSelected: (invoke) => invoke(),
+          itemBuilder: (_) => [
+            for (final a in items)
+              PopupMenuItem<VoidCallback>(
+                key: ValueKey('${view.key}-${a.key}'),
+                enabled: view.canInvoke(a.key),
+                // Retain the originating binding. BoundPanel checks the live
+                // owner, visit and grant again when the popup closes.
+                value: () => emit(ActionXInvoked(a.key)),
+                child: Text(
+                  resolveName(
+                    context,
+                    a.textReference(panelKey: view.definition.key),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final remaining = view.actionBar;
+    final collection = view.definition.uix == UIX.collectionPanel;
     final refresh = remaining.where((a) => a.key == 'refresh').firstOrNull;
-    final create = remaining.where((a) => a.key == 'create').firstOrNull;
-    final primary = view.definition.uix == UIX.collectionPanel
+    final primary = collection
         ? null
         : remaining
               .where((a) => a.priority == ActionXPriority.primary)
               .firstOrNull;
-    if (primary != null) remaining.remove(primary);
     return ActionStrip(
       panel: view.key,
       pinPrimary: primary != null,
       showLabels: view.actionBarConfig.showLabels,
       controls: [
         if (refresh != null && refresh != primary) action(refresh),
-        if (view.canChangeView)
+        if (widget._hasViewMenu)
           collectionViewControl<ChangeCollectionView>(
             context,
             key: ValueKey('${view.key}-mode'),
             panel: view.key,
-            modes: view.availableViews,
+            modes: view.canChangeView ? view.availableViews : const [],
+            query: page?.query,
+            tools: page == null
+                ? null
+                : (
+                    search: () => _open(_QueryTool.search),
+                    filter: () => _open(_QueryTool.filter),
+                  ),
             preference: view.viewPreference,
             value: ChangeCollectionView.new,
             onSelected: emit,
           ),
-        ...queryControls,
-        if (create != null && create != primary) action(create),
+        for (final entry in view.actionMenus.entries)
+          menu(entry.key, entry.value),
         for (final a in remaining)
-          if (a != refresh && a != create) action(a),
+          if (a != refresh && a != primary) action(a),
         if (primary != null) action(primary),
       ],
     );
   }
 }
+
+enum _QueryTool { search, filter }
 
 /// ActionX and direct commands share one localized, permission-limited menu.
 PanelControl collectionViewControl<T>(
@@ -256,6 +332,8 @@ PanelControl collectionViewControl<T>(
   required int? preference,
   required T Function(int?) value,
   required ValueChanged<T> onSelected,
+  CollectionQuery? query,
+  ({VoidCallback search, VoidCallback filter})? tools,
 }) {
   final color = Theme.of(context).colorScheme.primary;
   final tooltip = resolveSharedMessage(
@@ -285,26 +363,58 @@ PanelControl collectionViewControl<T>(
       key: key,
       position: PopupMenuPosition.under,
       tooltip: tooltip,
-      icon: Icon(
-        switch (preference) {
-          CollectionViewMode.list => Icons.view_list_outlined,
-          CollectionViewMode.grid => Icons.grid_view_outlined,
-          CollectionViewMode.table => Icons.table_chart_outlined,
-          CollectionViewMode.carousel => Icons.view_carousel_outlined,
-          _ => Icons.view_quilt_outlined,
-        },
-        color: color,
-        size: 20,
+      icon: Badge(
+        isLabelVisible:
+            query != null &&
+            (query.filter.trim().isNotEmpty || query.sortBy != null),
+        child: Icon(
+          switch (preference) {
+            CollectionViewMode.list => Icons.view_list_outlined,
+            CollectionViewMode.grid => Icons.grid_view_outlined,
+            CollectionViewMode.table => Icons.table_chart_outlined,
+            CollectionViewMode.carousel => Icons.view_carousel_outlined,
+            _ => Icons.view_quilt_outlined,
+          },
+          color: color,
+          size: 20,
+        ),
       ),
       onSelected: onSelected,
       itemBuilder: (_) => [
-        for (final mode in <int?>[null, ...modes.toSet()])
-          CheckedPopupMenuItem<T>(
-            key: ValueKey('$panel-view-${mode ?? "auto"}'),
-            value: value(mode),
-            checked: mode == preference,
-            child: Text(label(mode)),
-          ),
+        if (modes.isNotEmpty)
+          for (final mode in <int?>[null, ...modes.toSet()])
+            CheckedPopupMenuItem<T>(
+              key: ValueKey('$panel-view-${mode ?? "auto"}'),
+              value: value(mode),
+              checked: mode == preference,
+              child: Text(label(mode)),
+            ),
+        if (tools != null) ...[
+          if (modes.isNotEmpty) const PopupMenuDivider(),
+          for (final (name, fallback, icon, open) in [
+            ('search', 'Search', Icons.search, tools.search),
+            ('filter', 'Filter', Icons.filter_list, tools.filter),
+          ])
+            PopupMenuItem<T>(
+              key: ValueKey('$panel-open-$name'),
+              onTap: open,
+              child: Row(
+                children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      resolveSharedMessage(
+                        context,
+                        'collection.$name',
+                        fallback: fallback,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ],
     ),
   );

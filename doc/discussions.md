@@ -23,3 +23,12 @@ The full discussion is in AIX, `doc/discussions.md` under **Collection actions**
 **MJUX responsibility.** Render Refresh at A1 and Change view at A2. Keep Search and Filter available even with one view. Preserve the PanelX order and menus after JCore applies placement and authorization limits. More than three dynamic actions require a menu at A3 or menus at both A3 and A4. Placing Sort inside Filter was an implementation choice.
 
 See the [Action Bar](../lib/src/panel/action_bar.dart), [collection controls](../lib/src/panel/collection_controls.dart) and [panel renderer](../lib/src/renderer/panel_renderer.dart). Application changes are separate from this policy update.
+
+
+### Collection actions implementation verification
+
+**Recorded 2027-01-02 · Verification**
+
+`flutter analyze --no-pub` found no issues and
+`flutter test --no-pub` passed all 293 tests. The shared decision is recorded
+in AIX `doc/discussions.md` under **Collection actions**.

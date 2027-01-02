@@ -1075,10 +1075,7 @@ class _SurfaceState extends State<_Surface> {
             ),
       fieldIssues: form ? editor.issues : const {},
       canRetry: error != null && !form && error != editor.notice,
-      enabled: (event) => editor.enabled(
-        p.events[event]!.action,
-        orderedRows: key == 'collection' ? collection?.rows : null,
-      ),
+      enabled: (event) => editor.enabled(p.events[event]!.action),
       conflicts: form ? owner.conflicts : const {},
       recovery: null,
       rows: editor.collectionDisplayRows(p, rows),
