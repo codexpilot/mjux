@@ -17,9 +17,9 @@ Creating feature branches, development branches, or any branches other than `mai
 
 ## Workflow
 
-1. Pull latest from `main`
-2. Make changes
-3. Commit directly to `main`
-4. Push to origin/main
+1. Check the current branch and working tree. Preserve local changes.
+2. Update `main` with `git pull --ff-only origin main`.
+3. Make and verify changes. Commit directly to `main` only when the user authorizes it.
+4. Push only with user authorization using `git push origin main:main`. Verify the remote commit.
 
 **No exceptions.**

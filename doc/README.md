@@ -4,6 +4,8 @@ MJUX provides the shared Flutter app, record workspace and controls used by
 Dataset. Import [package:mjux/mjux.dart](../lib/mjux.dart). Use JCore for
 application state, record drafts and data access.
 
+See [discussions and decisions](discussions.md) for design choices and open questions.
+
 | Directory | Responsibility |
 | --- | --- |
 | [app](../lib/src/app/) | Sign-in, channel selection and the signed-in window |
